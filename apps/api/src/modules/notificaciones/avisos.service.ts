@@ -57,6 +57,8 @@ export class AvisosService {
     titulo: string;
     cuerpo: string;
     clave?: (usuarioId: string) => string;
+    ticketId?: string;
+    enlace?: string;
   }): Promise<void> {
     const matriz = await this.leerMatriz();
     const fila = matriz.find((item) => item.evento === entrada.evento);
@@ -95,7 +97,16 @@ export class AvisosService {
         await this.prisma.notificacionEntrega.create({
           data: { notificacionId: aviso.id, canal: 'WEB', estado: 'PENDIENTE' },
         });
-        this.tiempo.emitir(persona.id, 'notificacion', { id: aviso.id, titulo: entrada.titulo, cuerpo: entrada.cuerpo });
+        const enlace =
+          entrada.enlace ??
+          (entrada.ticketId ? `/tickets/${entrada.ticketId}?tab=hilo` : undefined);
+        this.tiempo.emitir(persona.id, 'notificacion', {
+          id: aviso.id,
+          titulo: entrada.titulo,
+          cuerpo: entrada.cuerpo,
+          ticketId: entrada.ticketId,
+          enlace,
+        });
       }
       if (destino.whatsapp && persona.celular && entrada.evento !== 'whatsapp_fallo') {
         try {

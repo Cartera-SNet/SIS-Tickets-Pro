@@ -410,6 +410,7 @@ export class TicketsService {
         id: mensaje.id,
         canal: mensaje.canal,
         autorTipo: mensaje.autorTipo,
+        autorId: mensaje.autorId ?? null,
         autor: mensaje.autor?.nombre ?? 'Agente IA',
         contenido: mensaje.contenido,
         fecha: mensaje.fecha,
@@ -455,6 +456,7 @@ export class TicketsService {
       id: mensaje.id,
       canal: mensaje.canal,
       autorTipo: mensaje.autorTipo,
+      autorId: actor.id,
       autor: mensaje.autor?.nombre ?? 'Usuario',
       contenido: mensaje.contenido,
       fecha: mensaje.fecha,
@@ -473,7 +475,8 @@ export class TicketsService {
         usuarios: destinos,
         titulo: `Mensaje en ${ticket.numero}`,
         cuerpo: contenido.trim().slice(0, 160),
-        clave: () => `msg:${mensaje.id}`,
+        clave: () => `msg:${ticketId}:${mensaje.id}`,
+        ticketId,
       })
       .catch(() => undefined);
     return payload;
@@ -609,6 +612,7 @@ export class TicketsService {
       id: mensaje.id,
       canal: mensaje.canal,
       autorTipo: mensaje.autorTipo,
+      autorId: actor.id,
       autor: mensaje.autor?.nombre ?? 'Usuario',
       contenido: mensaje.contenido,
       fecha: mensaje.fecha,
@@ -632,7 +636,8 @@ export class TicketsService {
         usuarios: destinos,
         titulo: `Evidencia en ${ticket.numero}`,
         cuerpo: contenido.slice(0, 160),
-        clave: () => `msg:${mensaje.id}`,
+        clave: () => `msg:${ticketId}:${mensaje.id}`,
+        ticketId,
       })
       .catch(() => undefined);
 

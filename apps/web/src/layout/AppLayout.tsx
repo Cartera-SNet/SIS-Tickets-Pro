@@ -129,7 +129,7 @@ export function AppLayout() {
           id: payload.id ? `msg-${payload.id}` : undefined,
           titulo: `Mensaje · ${payload.autor ?? 'Chat'}`,
           cuerpo: payload.contenido?.slice(0, 120) ?? 'Nuevo mensaje',
-          href: `/tickets/${ticketId}`,
+          href: `/tickets/${ticketId}?tab=hilo`,
         });
         setNoLeidas((n) => n + 1);
       }) as (...args: never[]) => void,
@@ -179,12 +179,15 @@ export function AppLayout() {
     );
     const offNotificacion = on(
       'notificacion',
-      ((payload: { id?: string; titulo?: string; cuerpo?: string }) => {
+      ((payload: { id?: string; titulo?: string; cuerpo?: string; enlace?: string; ticketId?: string }) => {
+        const href =
+          payload.enlace ??
+          (payload.ticketId ? `/tickets/${payload.ticketId}?tab=hilo` : '/notificaciones');
         mostrar({
           id: payload.id ? `n-${payload.id}` : undefined,
           titulo: payload.titulo ?? 'Notificación',
           cuerpo: payload.cuerpo,
-          href: '/notificaciones',
+          href,
         });
         setNoLeidas((n) => n + 1);
       }) as (...args: never[]) => void,

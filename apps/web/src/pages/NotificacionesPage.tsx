@@ -1,7 +1,9 @@
 import { Button } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
+import { enlaceDeNotificacion } from '../ui/notificacion-enlace';
 
 type Aviso = {
   id: string;
@@ -30,6 +32,7 @@ function claseCanal(estado: string): string {
 }
 
 export function NotificacionesPage() {
+  const navigate = useNavigate();
   const { on, conectado } = useTiempoReal();
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const [error, setError] = useState('');
@@ -65,6 +68,17 @@ export function NotificacionesPage() {
       }
     }
     cargar();
+  }
+
+  async function abrirAviso(aviso: Aviso) {
+    const destino = enlaceDeNotificacion(aviso);
+    const leida = (aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO');
+    if (!leida) {
+      await marcar(aviso.id).catch(() => undefined);
+    }
+    if (destino) {
+      navigate(destino);
+    }
   }
 
   const visibles = useMemo(() => {
@@ -104,14 +118,21 @@ export function NotificacionesPage() {
         <div className="lista-avisos">
           {visibles.map((aviso) => {
             const leida = (aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO');
+            const destino = enlaceDeNotificacion(aviso);
             return (
-              <div key={aviso.id} className={`aviso-fila${leida ? '' : ' sin-leer'}`}>
+              <button
+                key={aviso.id}
+                type="button"
+                className={`aviso-fila aviso-fila-boton${leida ? '' : ' sin-leer'}`}
+                onClick={() => void abrirAviso(aviso)}
+              >
                 <span className="aviso-punto" aria-hidden="true" />
                 <div>
                   <strong>{aviso.titulo}</strong>
                   <p style={{ margin: '4px 0 0' }}>{aviso.cuerpo}</p>
+                  {destino ? <small className="aviso-destino">Abrir conversación</small> : null}
                 </div>
-                <span className="chip">{aviso.evento ?? 'aviso'}</span>
+                <span className="chip">{aviso.evento?.startsWith('msg:') ? 'nuevo_mensaje' : (aviso.evento ?? 'aviso')}</span>
                 <div className="aviso-canales">
                   {(aviso.entregas ?? [{ canal: 'WEB', estado: 'PENDIENTE' }]).map((entrega) => (
                     <span key={`${aviso.id}-${entrega.canal}`} className={claseCanal(entrega.estado)}>
@@ -121,11 +142,25 @@ export function NotificacionesPage() {
                 </div>
                 <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{hace(aviso.fecha)}</span>
                 {!leida && (
-                  <Button size="small" onClick={() => void marcar(aviso.id)}>
+                  <span
+                    className="aviso-marcar"
+                    role="button"
+                    tabIndex={0}
+                    onClick={(evento) => {
+                      evento.stopPropagation();
+                      void marcar(aviso.id);
+                    }}
+                    onKeyDown={(evento) => {
+                      if (evento.key === 'Enter') {
+                        evento.stopPropagation();
+                        void marcar(aviso.id);
+                      }
+                    }}
+                  >
                     Marcar leída
-                  </Button>
+                  </span>
                 )}
-              </div>
+              </button>
             );
           })}
         </div>

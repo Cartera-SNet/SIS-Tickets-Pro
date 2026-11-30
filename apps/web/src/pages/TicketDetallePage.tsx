@@ -1,6 +1,6 @@
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useOutletContext, useParams } from 'react-router-dom';
+import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
@@ -19,6 +19,7 @@ type Mensaje = {
   id: string;
   canal: string;
   autorTipo: string;
+  autorId?: string | null;
   autor: string;
   contenido: string;
   fecha: string;
@@ -66,6 +67,7 @@ function esPdfArchivo(adjunto: Pick<Adjunto, 'nombre' | 'mime'>) {
 
 export function TicketDetallePage() {
   const { id = '' } = useParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
   const sesion = useOutletContext<Sesion | null>();
   const { mostrar } = useToasts();
@@ -82,7 +84,9 @@ export function TicketDetallePage() {
   const hiloRef = useRef<HTMLDivElement | null>(null);
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
   const [escribiendo, setEscribiendo] = useState(false);
-  const [pestana, setPestana] = useState<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
+  const [pestana, setPestana] = useState<'info' | 'hilo' | 'evidencias' | 'seguimiento'>(() =>
+    params.get('tab') === 'hilo' || params.get('tab') === 'conversacion' ? 'hilo' : 'info',
+  );
   const [linea, setLinea] = useState<{ fecha: string; tipo: string; quien: string; detalle: unknown }[]>([]);
   const [visor, setVisor] = useState<Adjunto | null>(null);
   const [urlVisor, setUrlVisor] = useState('');
@@ -113,6 +117,12 @@ export function TicketDetallePage() {
       })
       .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se encontró el caso.'));
   }
+
+  useEffect(() => {
+    if (params.get('tab') === 'hilo' || params.get('tab') === 'conversacion') {
+      setPestana('hilo');
+    }
+  }, [params]);
 
   useEffect(() => {
     cargar();
@@ -590,38 +600,31 @@ export function TicketDetallePage() {
 
   function etiquetaAutor(mensaje: Mensaje) {
     if (mensaje.autorTipo === 'AGENTE_IA') {
-      return <span className="chip chip-ia">Agente IA</span>;
+      return 'Agente IA';
     }
     if (mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'SISTEMA') {
-      return (
-        <>
-          <span className="chip chip-info">Soporte</span> {mensaje.autor}
-        </>
-      );
+      return `Soporte · ${mensaje.autor}`;
     }
     return mensaje.autor;
   }
 
   function burbuja(mensaje: Mensaje) {
-    const delSoporte =
-      mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'AGENTE_IA' || mensaje.autorTipo === 'SISTEMA';
+    // WhatsApp/Telegram: mis mensajes a la derecha; los del otro lado a la izquierda.
+    const esMioMensaje =
+      Boolean(sesion?.id && mensaje.autorId && mensaje.autorId === sesion.id) ||
+      (!mensaje.autorId &&
+        ((esEquipo && (mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'SISTEMA')) ||
+          (esMio && mensaje.autorTipo === 'USUARIO')));
     const adjunto = mensaje.adjunto;
     const esSoloCaptionArchivo =
       adjunto &&
       (mensaje.contenido === `Evidencia: ${adjunto.nombre}` ||
         mensaje.contenido === `📎 ${adjunto.nombre}` ||
         mensaje.contenido === adjunto.nombre);
+    const hora = new Date(mensaje.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
     return (
-      <div className={`hilo-msg ${delSoporte ? 'salida' : 'entrada'}`} key={mensaje.id}>
-        <header>
-          <strong>
-            {etiquetaAutor(mensaje)}
-            {mensaje.canal === 'WHATSAPP' ? ' · WhatsApp' : ''}
-          </strong>
-          <time>
-            {new Date(mensaje.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
-          </time>
-        </header>
+      <div className={`wa-burbuja ${esMioMensaje ? 'mia' : 'suya'}`} key={mensaje.id}>
+        {!esMioMensaje ? <div className="wa-autor">{etiquetaAutor(mensaje)}</div> : null}
         {adjunto && esImagenArchivo(adjunto) && miniaturas[adjunto.id] ? (
           <button type="button" className="hilo-media" onClick={() => setVisor(adjunto)} aria-label={`Ver ${adjunto.nombre}`}>
             <img src={miniaturas[adjunto.id]} alt={adjunto.nombre} />
@@ -643,6 +646,7 @@ export function TicketDetallePage() {
         mensaje.contenido !== `📎 ${adjunto?.nombre ?? ''}` ? (
           <div className="hilo-texto">{mensaje.contenido}</div>
         ) : null}
+        <time className="wa-hora">{hora}</time>
       </div>
     );
   }
@@ -951,13 +955,29 @@ export function TicketDetallePage() {
       )}
 
       {pestana === 'hilo' && (
-        <article className="panel-tarjeta chat-panel">
-          <div className="hilo-vivo hilo-completo" ref={hiloRef}>
-            {ticket.mensajes.map(burbuja)}
-            {ticket.mensajes.length === 0 && <p>Sin mensajes todavía.</p>}
-            {escribiendo && <p className="hilo-escribiendo">Alguien está escribiendo…</p>}
+        <article className="panel-tarjeta wa-panel">
+          <header className="wa-cabeza">
+            <span className="wa-avatar" aria-hidden="true">
+              {(esMio ? ticket.responsable?.nombre ?? 'SO' : ticket.solicitante.nombre)
+                .split(' ')
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join('')
+                .toUpperCase()}
+            </span>
+            <div>
+              <strong>{esMio ? ticket.responsable?.nombre ?? 'Mesa de ayuda' : ticket.solicitante.nombre}</strong>
+              <small>{esMio ? 'Soporte TI' : 'Solicitante'} · {ticket.numero}</small>
+            </div>
+          </header>
+          <div className="wa-hilo" ref={hiloRef}>
+            {[...ticket.mensajes]
+              .sort((a, b) => new Date(a.fecha).getTime() - new Date(b.fecha).getTime())
+              .map(burbuja)}
+            {ticket.mensajes.length === 0 && <p className="wa-vacio">Sin mensajes todavía. Escribe el primero.</p>}
+            {escribiendo && <p className="hilo-escribiendo">Escribiendo…</p>}
           </div>
-          {composer()}
+          <div className="wa-composer">{composer()}</div>
         </article>
       )}
 

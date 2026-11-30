@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { tocarTimbreNotificacion } from './timbre';
 
 export type AvisoToast = {
   id: string;
@@ -10,7 +11,7 @@ export type AvisoToast = {
 
 type ContextoToasts = {
   avisos: AvisoToast[];
-  mostrar: (aviso: Omit<AvisoToast, 'id'> & { id?: string }) => void;
+  mostrar: (aviso: Omit<AvisoToast, 'id'> & { id?: string; silent?: boolean }) => void;
   quitar: (id: string) => void;
 };
 
@@ -25,10 +26,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const mostrar = useCallback(
-    (aviso: Omit<AvisoToast, 'id'> & { id?: string }) => {
+    (aviso: Omit<AvisoToast, 'id'> & { id?: string; silent?: boolean }) => {
       const id = aviso.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      setAvisos((actual) => [{ id, titulo: aviso.titulo, cuerpo: aviso.cuerpo, href: aviso.href }, ...actual].slice(0, 5));
-      window.setTimeout(() => quitar(id), 8000);
+      setAvisos((actual) => {
+        if (aviso.id && actual.some((item) => item.id === aviso.id)) {
+          return actual;
+        }
+        return [{ id, titulo: aviso.titulo, cuerpo: aviso.cuerpo, href: aviso.href }, ...actual].slice(0, 5);
+      });
+      if (!aviso.silent) {
+        tocarTimbreNotificacion();
+      }
+      window.setTimeout(() => quitar(id), 10000);
     },
     [quitar],
   );
@@ -38,7 +47,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={valor}>
       {children}
-      <div className="toast-pila" aria-live="polite">
+      <div className="toast-pila" aria-live="assertive">
         {avisos.map((aviso) => (
           <button
             key={aviso.id}
@@ -51,8 +60,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               quitar(aviso.id);
             }}
           >
-            <strong>{aviso.titulo}</strong>
-            {aviso.cuerpo ? <span>{aviso.cuerpo}</span> : null}
+            <span className="toast-aviso-marca" aria-hidden="true" />
+            <span className="toast-aviso-cuerpo">
+              <strong>{aviso.titulo}</strong>
+              {aviso.cuerpo ? <span>{aviso.cuerpo}</span> : null}
+              <em>{aviso.href ? 'Clic para abrir' : 'Aviso'}</em>
+            </span>
           </button>
         ))}
       </div>
