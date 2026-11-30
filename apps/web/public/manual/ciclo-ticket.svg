@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="420" viewBox="0 0 1120 420" role="img" aria-label="Ciclo de vida de un ticket">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b141c"/>
+      <stop offset="100%" stop-color="#12202c"/>
+    </linearGradient>
+    <marker id="flecha" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#14a3a3"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="420" rx="18" fill="url(#bg)"/>
+  <text x="40" y="42" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">Ciclo de vida del ticket · SIS Mesa de Ayuda</text>
+  <text x="40" y="68" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="13">Desde la creación hasta el cierre con confirmación o acta</text>
+
+  <!-- boxes -->
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="36" y="120" width="150" height="88" rx="14" fill="#182633" stroke="#14a3a3"/>
+    <text x="111" y="158" text-anchor="middle" fill="#5ecfcf" font-size="12" font-weight="700">1</text>
+    <text x="111" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">Nuevo</text>
+    <text x="111" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Solicitante crea</text>
+
+    <rect x="220" y="120" width="150" height="88" rx="14" fill="#182633" stroke="#7fb2ff"/>
+    <text x="295" y="158" text-anchor="middle" fill="#7fb2ff" font-size="12" font-weight="700">2</text>
+    <text x="295" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">Asignado / N1</text>
+    <text x="295" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Mesa o agente</text>
+
+    <rect x="404" y="120" width="150" height="88" rx="14" fill="#182633" stroke="#e0a100"/>
+    <text x="479" y="158" text-anchor="middle" fill="#e0a100" font-size="12" font-weight="700">3</text>
+    <text x="479" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">En atención</text>
+    <text x="479" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Chat + evidencias</text>
+
+    <rect x="588" y="120" width="150" height="88" rx="14" fill="#182633" stroke="#e0a100"/>
+    <text x="663" y="158" text-anchor="middle" fill="#e0a100" font-size="12" font-weight="700">4</text>
+    <text x="663" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">Escalar N2/N3</text>
+    <text x="663" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Con asignación</text>
+
+    <rect x="772" y="120" width="150" height="88" rx="14" fill="#182633" stroke="#3ccf8e"/>
+    <text x="847" y="158" text-anchor="middle" fill="#3ccf8e" font-size="12" font-weight="700">5</text>
+    <text x="847" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">Solucionado</text>
+    <text x="847" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Pendiente confirmación</text>
+
+    <rect x="956" y="120" width="130" height="88" rx="14" fill="#182633" stroke="#3ccf8e"/>
+    <text x="1021" y="158" text-anchor="middle" fill="#3ccf8e" font-size="12" font-weight="700">6</text>
+    <text x="1021" y="180" text-anchor="middle" fill="#e6eef5" font-size="14" font-weight="700">Cerrado</text>
+    <text x="1021" y="198" text-anchor="middle" fill="#8aa0b2" font-size="11">Confirmación / acta</text>
+  </g>
+
+  <line x1="186" y1="164" x2="218" y2="164" stroke="#14a3a3" stroke-width="2" marker-end="url(#flecha)"/>
+  <line x1="370" y1="164" x2="402" y2="164" stroke="#14a3a3" stroke-width="2" marker-end="url(#flecha)"/>
+  <line x1="554" y1="164" x2="586" y2="164" stroke="#14a3a3" stroke-width="2" marker-end="url(#flecha)"/>
+  <line x1="738" y1="164" x2="770" y2="164" stroke="#14a3a3" stroke-width="2" marker-end="url(#flecha)"/>
+  <line x1="922" y1="164" x2="954" y2="164" stroke="#14a3a3" stroke-width="2" marker-end="url(#flecha)"/>
+
+  <rect x="36" y="250" width="1048" height="140" rx="14" fill="#101c27" stroke="#1e3040"/>
+  <text x="56" y="282" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="700">Reglas clave</text>
+  <text x="56" y="310" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="13">• Escalar exige Motivo, Acción realizada y responsable (técnico o admin). Desde N2 solo a N3.</text>
+  <text x="56" y="334" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="13">• El técnico avisa la solución; el solicitante confirma o reabre con comentario. Sin respuesta en 24 h → cierre automático.</text>
+  <text x="56" y="358" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="13">• N2/N3 pueden generar acta desde Seguimiento (ID, equipo, fechas, evidencias y confirmación).</text>
+</svg>

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="460" viewBox="0 0 1120 460" role="img" aria-label="Roles del sistema">
+  <rect width="1120" height="460" rx="18" fill="#0b141c"/>
+  <text x="40" y="42" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">Roles y qué puede hacer cada uno</text>
+  <text x="40" y="68" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="13">El menú muestra solo las pantallas permitidas por rol</text>
+
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="40" y="100" width="330" height="320" rx="16" fill="#12202c" stroke="#14a3a3"/>
+    <rect x="40" y="100" width="330" height="48" rx="16" fill="#145c5e"/>
+    <text x="205" y="130" text-anchor="middle" fill="#f2fffd" font-size="16" font-weight="700">Solicitante</text>
+    <text x="60" y="180" fill="#b7d0d0" font-size="13">• Crear tickets y adjuntar evidencias</text>
+    <text x="60" y="208" fill="#b7d0d0" font-size="13">• Ver solo sus casos</text>
+    <text x="60" y="236" fill="#b7d0d0" font-size="13">• Chat en vivo estilo WhatsApp</text>
+    <text x="60" y="264" fill="#b7d0d0" font-size="13">• Confirmar o rechazar la solución</text>
+    <text x="60" y="292" fill="#b7d0d0" font-size="13">• Usar el Agente IA (FAB)</text>
+    <text x="60" y="320" fill="#b7d0d0" font-size="13">• Ver avances y evidencias</text>
+    <text x="60" y="348" fill="#b7d0d0" font-size="13">• Notificaciones y toasts</text>
+    <text x="60" y="376" fill="#8aa0b2" font-size="12">Ejemplo demo: Ana Gómez</text>
+
+    <rect x="395" y="100" width="330" height="320" rx="16" fill="#12202c" stroke="#e0a100"/>
+    <rect x="395" y="100" width="330" height="48" rx="16" fill="#5a4300"/>
+    <text x="560" y="130" text-anchor="middle" fill="#fff4d6" font-size="16" font-weight="700">Técnico N1 / N2 / N3</text>
+    <text x="415" y="180" fill="#b7d0d0" font-size="13">• Bandeja de sede en vivo</text>
+    <text x="415" y="208" fill="#b7d0d0" font-size="13">• Responder y enviar evidencias</text>
+    <text x="415" y="236" fill="#b7d0d0" font-size="13">• Escalar con asignación</text>
+    <text x="415" y="264" fill="#b7d0d0" font-size="13">• Avisar solución al solicitante</text>
+    <text x="415" y="292" fill="#b7d0d0" font-size="13">• Generar acta (N2/N3)</text>
+    <text x="415" y="320" fill="#b7d0d0" font-size="13">• Preventivo y conocimiento</text>
+    <text x="415" y="348" fill="#b7d0d0" font-size="13">• Supervisión del agente WhatsApp</text>
+    <text x="415" y="376" fill="#8aa0b2" font-size="12">Ejemplo demo: Luis Pérez</text>
+
+    <rect x="750" y="100" width="330" height="320" rx="16" fill="#12202c" stroke="#7fb2ff"/>
+    <rect x="750" y="100" width="330" height="48" rx="16" fill="#1d3a66"/>
+    <text x="915" y="130" text-anchor="middle" fill="#dcecff" font-size="16" font-weight="700">Administrador</text>
+    <text x="770" y="180" fill="#b7d0d0" font-size="13">• Todo lo del técnico</text>
+    <text x="770" y="208" fill="#b7d0d0" font-size="13">• Asignación y descartes</text>
+    <text x="770" y="236" fill="#b7d0d0" font-size="13">• Catálogos, usuarios, matriz</text>
+    <text x="770" y="264" fill="#b7d0d0" font-size="13">• Configuración del agente</text>
+    <text x="770" y="292" fill="#b7d0d0" font-size="13">• Reportes y plantillas</text>
+    <text x="770" y="320" fill="#b7d0d0" font-size="13">• Puede asignarse tickets</text>
+    <text x="770" y="348" fill="#b7d0d0" font-size="13">• Ve toda la mesa</text>
+    <text x="770" y="376" fill="#8aa0b2" font-size="12">Ejemplo demo: Marta Ruiz</text>
+  </g>
+</svg>

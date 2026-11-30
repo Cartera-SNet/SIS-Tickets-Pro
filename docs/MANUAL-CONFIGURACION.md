@@ -1,0 +1,178 @@
+# Manual de configuración · SIS Mesa de Ayuda
+
+Cómo está armado el proyecto, qué variables usar y cómo se relacionan tickets, chat, evidencias y despliegue.
+
+**Imágenes:** [`docs/manual/`](./manual/). Guía de uso: [`MANUAL-USUARIO.md`](./MANUAL-USUARIO.md). Despliegue detallado: [`railway.md`](./railway.md).
+
+---
+
+## 1. Arquitectura
+
+![Arquitectura del proyecto](./manual/arquitectura.svg)
+
+| Pieza | Tecnología | Rol |
+|---|---|---|
+| Web | React + Vite + Ant Design | UI, cookies de sesión, Socket.IO cliente |
+| API | NestJS | REST `/api`, webhook WhatsApp, PDF de actas |
+| Tiempo real | Socket.IO | Rooms por ticket y por usuario (toasts, chat, listas) |
+| Base | Neon Postgres + Prisma | Tickets, mensajes, adjuntos (`BYTEA`), catálogos |
+| Host | Railway (un servicio) | API + `dist/` de la web en el mismo dominio |
+| Auth | `dev` / OIDC / Google | Sesión por cookie |
+
+Monorepo aproximado:
+
+```
+apps/api   → NestJS + Prisma
+apps/web   → React (Vite)
+packages/  → tipos y utilidades compartidas
+docs/      → manuales y guías
+```
+
+Remotos de trabajo:
+
+| Remoto | Destino |
+|---|---|
+| `origin` | `Cartera-SNet/SIS-Tickets-Pro` → rama `main` |
+| `ogaza` | `Ogaza-Jussef/SIS-Tickets` → rama `backup/pro` |
+
+---
+
+## 2. Flujo técnico de un ticket
+
+![Ciclo de vida](./manual/ciclo-ticket.svg)
+
+1. **Creación** → `POST` tickets; se emite evento de lista + toast.
+2. **Chat** → mensajes (texto y/o multipart de evidencia) → sala del ticket + destinos del otro participante.
+3. **Evidencias** → se guardan en Neon (`adjuntos.contenido`), no en disco efímero de Railway.
+4. **Escalamiento** → valida nivel (N2→solo N3), motivo, acciones y `asignadoA`.
+5. **Solución** → estado `RESUELTO`; vigilancia cierra a las 24 h si no hay respuesta.
+6. **Confirmación / rechazo** → `CERRADO` o reabre.
+7. **Acta** → PDF desde seguimiento con datos ya registrados del ticket.
+
+---
+
+## 3. Variables de entorno (mínimo)
+
+Obligatorias en Railway:
+
+| Variable | Para qué |
+|---|---|
+| `DATABASE_URL` | Cadena Neon (o Postgres de Railway). Al arrancar se limpia `channel_binding` y se ajusta el pooler para Prisma. |
+| `SECRET_KEY` | Firma de sesión. Generar: `openssl rand -hex 32` |
+
+Automáticas / opcionales:
+
+| Variable | Nota |
+|---|---|
+| `WEB_ORIGIN` | En Railway se toma del dominio generado. Forzar si usas dominio propio. |
+| `AUTH_MODE` | `dev` (demo clic) · `oidc` (producción). |
+| `SESSION_TTL_HOURS` | Por defecto 8. |
+| `SKIP_SEED` | `true` para no cargar usuarios demo en base vacía. |
+| `UPLOAD_DIR` / `STORAGE_DIR` | Actas/PDF en disco; con volumen Railway en `/data` se resuelven solas. |
+| `TRUST_PROXY_HOPS` | En Railway queda en 1. |
+
+Integraciones (modo `mock` por defecto → `real` cuando haya credenciales):
+
+| Prefijo | Uso |
+|---|---|
+| `WHATSAPP_*` | Agente N1 por WhatsApp |
+| `LLM_*` | Modelo del agente |
+| `GOOGLE_*` / OIDC Esculapio | Login real |
+| `ESCULAPIO_*` | Directorio / identidad institucional |
+
+Arranque (`scripts/start.mjs`): valida env → `prisma migrate deploy` → seed solo si no hay usuarios → levanta API.
+
+---
+
+## 4. Configuración dentro de la app (Administrador)
+
+Pantalla **Configuración**:
+
+| Área | Qué controla |
+|---|---|
+| Sedes / categorías / prioridades | Catálogos del formulario de ticket |
+| Usuarios y roles | Quién ve qué en el menú |
+| Matriz de notificaciones | Quién recibe avisos por evento |
+| Agente IA | Comportamiento y supervisión WhatsApp |
+| Plantillas | Textos de actas / mensajes |
+
+Cambios de catálogo afectan el próximo ticket creado; no reescriben historial.
+
+---
+
+## 5. Tiempo real y notificaciones
+
+![Chat / toasts](./manual/chat-whatsapp.svg)
+
+- Un **único** Socket.IO por sesión (`TiempoRealProvider`).
+- Eventos típicos: nuevo ticket en bandeja, nuevo mensaje, cambio de estado, notificación.
+- Toasts con timbre (Web Audio); clic → detalle del ticket en pestaña hilo.
+- Las notificaciones del panel usan el mismo enlace a la conversación.
+
+Si el chat no sincroniza: recargar una vez; si persiste, revisar que no haya varios sockets abiertos o un proxy cortando WebSocket.
+
+---
+
+## 6. Evidencias y límites
+
+- Subida preferida: **multipart** (evita body JSON enorme).
+- Límite de body en API ~ **8 MB** (Railway).
+- Lectura: `GET` de adjuntos sirve desde Neon (BYTEA ↔ base64).
+- Evidencias antiguas subidas solo a disco efímero pueden no abrirse tras redeploy; las nuevas viven en la base.
+
+---
+
+## 7. Escalamiento y cierre (reglas de negocio)
+
+![Escalamiento](./manual/escalamiento.svg)
+
+![Confirmación](./manual/confirmacion.svg)
+
+| Regla | Detalle |
+|---|---|
+| Escalamiento | Motivo + acciones + asignado; sin bajar de nivel; N2→N3 |
+| Solución | Técnico marca resuelto; solicitante confirma/rechaza |
+| Auto-cierre | 24 h sin respuesta del solicitante |
+| Acta | N2/N3 desde Seguimiento; verificación pública por código |
+
+---
+
+## 8. Despliegue rápido (Railway)
+
+1. Conectar repo `main` a Railway (usa el `Dockerfile` raíz).
+2. Variables: `DATABASE_URL`, `SECRET_KEY`.
+3. (Opcional) Volumen `/data` para PDFs de actas.
+4. Generate Domain → Redeploy si el dominio se creó después.
+5. Healthcheck: `/health`.
+
+Detalle paso a paso: [`docs/railway.md`](./railway.md).
+
+**Producción real:** pasar `AUTH_MODE=oidc` (u otro no-dev) antes de cargar datos sensibles. Con `dev`, cualquiera con la URL entra sin contraseña.
+
+---
+
+## 9. Desarrollo local
+
+```bash
+# En la raíz del monorepo (ajusta según package manager del repo)
+pnpm install   # o npm / yarn según el proyecto
+# Configura .env con DATABASE_URL y SECRET_KEY (no subir .env)
+pnpm dev       # API + web según scripts del package.json
+```
+
+No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local previo a cambios grandes: carpeta `backup/AAAA-MM-DD-HHMM-version-anterior/` (no se sube al remoto).
+
+---
+
+## 10. Checklist de puesta en marcha
+
+- [ ] Neon / Postgres con `DATABASE_URL` válida  
+- [ ] `SECRET_KEY` fuerte  
+- [ ] Dominio Railway y `/health` en verde  
+- [ ] Login demo OK (Ana / Luis / Marta) o auth real configurada  
+- [ ] Crear ticket → aparece en bandeja sin F5  
+- [ ] Chat bidireccional + toast con sonido  
+- [ ] Adjuntar evidencia y verla al reabrir el ticket  
+- [ ] Escalar con asignación  
+- [ ] Marcar solucionado → confirmar / rechazar  
+- [ ] (N2/N3) Generar acta desde seguimiento  

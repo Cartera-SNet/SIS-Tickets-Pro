@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="480" viewBox="0 0 1120 480" role="img" aria-label="Arquitectura SIS-Tickets">
+  <rect width="1120" height="480" rx="18" fill="#0b141c"/>
+  <text x="40" y="42" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="22" font-weight="700">Arquitectura del proyecto</text>
+  <text x="40" y="68" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="13">Un servicio en Railway entrega API + web; Neon guarda datos y evidencias</text>
+
+  <g font-family="Segoe UI, Arial, sans-serif">
+    <rect x="60" y="120" width="200" height="100" rx="14" fill="#182633" stroke="#14a3a3"/>
+    <text x="160" y="165" text-anchor="middle" fill="#5ecfcf" font-size="13" font-weight="700">Navegador</text>
+    <text x="160" y="188" text-anchor="middle" fill="#e6eef5" font-size="12">React + Vite</text>
+    <text x="160" y="206" text-anchor="middle" fill="#8aa0b2" font-size="11">Cookies de sesión</text>
+
+    <rect x="360" y="100" width="400" height="220" rx="16" fill="#12202c" stroke="#7fb2ff"/>
+    <text x="560" y="132" text-anchor="middle" fill="#7fb2ff" font-size="14" font-weight="700">Railway · un solo servicio</text>
+    <rect x="390" y="155" width="160" height="70" rx="10" fill="#182633" stroke="#14a3a3"/>
+    <text x="470" y="185" text-anchor="middle" fill="#e6eef5" font-size="13">NestJS API</text>
+    <text x="470" y="205" text-anchor="middle" fill="#8aa0b2" font-size="11">/api · /health</text>
+    <rect x="570" y="155" width="160" height="70" rx="10" fill="#182633" stroke="#14a3a3"/>
+    <text x="650" y="185" text-anchor="middle" fill="#e6eef5" font-size="13">Web estática</text>
+    <text x="650" y="205" text-anchor="middle" fill="#8aa0b2" font-size="11">dist/ servida</text>
+    <rect x="470" y="245" width="180" height="50" rx="10" fill="#182633" stroke="#3ccf8e"/>
+    <text x="560" y="275" text-anchor="middle" fill="#e6eef5" font-size="13">Socket.IO tiempo real</text>
+
+    <rect x="860" y="120" width="200" height="100" rx="14" fill="#182633" stroke="#3ccf8e"/>
+    <text x="960" y="165" text-anchor="middle" fill="#3ccf8e" font-size="13" font-weight="700">Neon Postgres</text>
+    <text x="960" y="188" text-anchor="middle" fill="#e6eef5" font-size="12">tickets · mensajes</text>
+    <text x="960" y="206" text-anchor="middle" fill="#8aa0b2" font-size="11">adjuntos BYTEA</text>
+
+    <rect x="60" y="320" width="200" height="90" rx="14" fill="#182633" stroke="#e0a100"/>
+    <text x="160" y="358" text-anchor="middle" fill="#e0a100" font-size="13" font-weight="700">WhatsApp</text>
+    <text x="160" y="380" text-anchor="middle" fill="#e6eef5" font-size="12">Agente N1 (opcional)</text>
+
+    <rect x="360" y="350" width="400" height="70" rx="14" fill="#101c27" stroke="#1e3040"/>
+    <text x="560" y="380" text-anchor="middle" fill="#b7d0d0" font-size="13">Variables clave: DATABASE_URL · SECRET_KEY · WEB_ORIGIN (auto en Railway)</text>
+    <text x="560" y="402" text-anchor="middle" fill="#8aa0b2" font-size="12">Remotos: origin → Cartera-SNet/SIS-Tickets-Pro · ogaza → backup/pro</text>
+
+    <rect x="860" y="320" width="200" height="90" rx="14" fill="#182633" stroke="#7fb2ff"/>
+    <text x="960" y="358" text-anchor="middle" fill="#7fb2ff" font-size="13" font-weight="700">Auth</text>
+    <text x="960" y="380" text-anchor="middle" fill="#e6eef5" font-size="12">dev / OIDC / Google</text>
+  </g>
+
+  <defs>
+    <marker id="a" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#14a3a3"/></marker>
+  </defs>
+  <line x1="260" y1="170" x2="358" y2="170" stroke="#14a3a3" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="760" y1="170" x2="858" y2="170" stroke="#14a3a3" stroke-width="2" marker-end="url(#a)"/>
+  <line x1="160" y1="320" x2="160" y2="222" stroke="#e0a100" stroke-width="2"/>
+  <line x1="160" y1="222" x2="360" y2="222" stroke="#e0a100" stroke-width="2" marker-end="url(#a)"/>
+</svg>

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="560" viewBox="0 0 900 560" role="img" aria-label="Chat estilo WhatsApp del ticket">
+  <rect width="900" height="560" rx="18" fill="#0b141c"/>
+  <text x="28" y="36" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="20" font-weight="700">Conversación del ticket · estilo WhatsApp / Telegram</text>
+  <text x="28" y="58" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="12">Mis mensajes a la derecha · mensajes del otro a la izquierda · evidencias en el mismo envío</text>
+
+  <!-- chat frame -->
+  <rect x="40" y="80" width="520" height="440" rx="16" fill="#0b141a" stroke="#1a2c38"/>
+  <rect x="40" y="80" width="520" height="56" rx="16" fill="#17212b"/>
+  <circle cx="76" cy="108" r="18" fill="#14a3a3"/>
+  <text x="76" y="113" text-anchor="middle" fill="#04221f" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">AG</text>
+  <text x="106" y="104" fill="#e7eef5" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">Ana Gómez</text>
+  <text x="106" y="122" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="11">Solicitante · MA-0013</text>
+
+  <!-- bubbles -->
+  <rect x="60" y="160" width="230" height="58" rx="12" fill="#182533"/>
+  <text x="74" y="182" fill="#5ecfcf" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">Ana Gómez</text>
+  <text x="74" y="200" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="13">No tengo internet en el puesto</text>
+  <text x="250" y="210" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="10">11:04</text>
+
+  <rect x="250" y="236" width="280" height="74" rx="12" fill="#145c5e"/>
+  <text x="264" y="258" fill="#f2fffd" font-family="Segoe UI, Arial, sans-serif" font-size="13">Revisé el switch · te envío evidencia</text>
+  <rect x="264" y="268" width="120" height="24" rx="6" fill="#0f3f41"/>
+  <text x="274" y="284" fill="#9fe8e0" font-family="Segoe UI, Arial, sans-serif" font-size="11">📎 captura.jpg</text>
+  <text x="490" y="302" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="10">11:06</text>
+
+  <rect x="60" y="328" width="210" height="48" rx="12" fill="#182533"/>
+  <text x="74" y="348" fill="#5ecfcf" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700">Ana Gómez</text>
+  <text x="74" y="366" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="13">Listo, ya funciona</text>
+
+  <!-- composer -->
+  <rect x="56" y="456" width="40" height="40" rx="12" fill="#242f3d"/>
+  <text x="76" y="481" text-anchor="middle" fill="#8aa0b2" font-size="16">📎</text>
+  <rect x="106" y="456" width="340" height="40" rx="20" fill="#242f3d"/>
+  <text x="124" y="481" fill="#6d8296" font-family="Segoe UI, Arial, sans-serif" font-size="12">Escribe o adjunta una evidencia…</text>
+  <rect x="456" y="456" width="84" height="40" rx="12" fill="#14a3a3"/>
+  <text x="498" y="481" text-anchor="middle" fill="#04221f" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700">Enviar</text>
+
+  <!-- toast callout -->
+  <rect x="590" y="120" width="280" height="150" rx="14" fill="#12333a" stroke="#14a3a3"/>
+  <rect x="590" y="120" width="6" height="150" fill="#2ee6c5"/>
+  <text x="616" y="150" fill="#f4fffc" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">Toast en vivo</text>
+  <text x="616" y="176" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">Mensaje · Luis Pérez</text>
+  <text x="616" y="198" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">Revisé el switch…</text>
+  <text x="616" y="228" fill="#5ecfcf" font-family="Segoe UI, Arial, sans-serif" font-size="11">Clic → abre el chat del ticket</text>
+  <text x="616" y="250" fill="#8aa0b2" font-family="Segoe UI, Arial, sans-serif" font-size="11">Incluye timbre de notificación</text>
+
+  <rect x="590" y="300" width="280" height="180" rx="14" fill="#12202c" stroke="#1e3040"/>
+  <text x="610" y="334" fill="#e6eef5" font-family="Segoe UI, Arial, sans-serif" font-size="14" font-weight="700">Sincronización</text>
+  <text x="610" y="364" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Socket.IO único por sesión</text>
+  <text x="610" y="388" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Ambos lados ven el mensaje al instante</text>
+  <text x="610" y="412" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Notificaciones llevan a ?tab=hilo</text>
+  <text x="610" y="436" fill="#b7d0d0" font-family="Segoe UI, Arial, sans-serif" font-size="12">• Evidencias en Neon (BYTEA/base64)</text>
+</svg>

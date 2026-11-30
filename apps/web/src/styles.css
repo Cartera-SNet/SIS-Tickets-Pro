@@ -2114,3 +2114,24 @@ button:focus-visible,
   margin: 6px 0 0;
   padding-left: 18px;
 }
+
+.manual-page .manual-figura {
+  margin: 16px 0 4px;
+  padding: 0;
+}
+
+.manual-page .manual-figura img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: #0b141c;
+}
+
+.manual-page .manual-figura figcaption {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}

@@ -1,7 +1,42 @@
 // Manual de usuario dentro de la app. Mantenerlo al día cuando cambie una pantalla o función.
-type Seccion = { titulo: string; quien: string; pasos: string[] };
+type Figura = { src: string; alt: string; pie: string };
+type Seccion = { titulo: string; quien: string; pasos: string[]; figuras?: Figura[] };
 
 const SECCIONES: Seccion[] = [
+  {
+    titulo: 'Ciclo del ticket',
+    quien: 'Todos',
+    pasos: [
+      'El solicitante crea el caso; la bandeja se actualiza en vivo.',
+      'El técnico atiende por chat, sube evidencias y, si hace falta, escala con asignación.',
+      'Al marcar solucionado, el solicitante confirma o rechaza. Sin respuesta en 24 h se cierra.',
+      'N2/N3 pueden emitir el acta desde Seguimiento con los datos del ticket.',
+    ],
+    figuras: [
+      {
+        src: '/manual/ciclo-ticket.svg',
+        alt: 'Diagrama del ciclo de vida del ticket',
+        pie: 'Nuevo → atención → escalamiento opcional → solucionado → cerrado',
+      },
+    ],
+  },
+  {
+    titulo: 'Roles',
+    quien: 'Todos',
+    pasos: [
+      'El menú solo muestra las pantallas que tu rol permite.',
+      'Solicitante: crear, chatear, ver evidencias y confirmar la solución.',
+      'Técnico: bandeja, escalar, avisar solución, preventivo y actas (N2/N3).',
+      'Administrador: catálogos, usuarios, matriz, reportes y configuración del agente.',
+    ],
+    figuras: [
+      {
+        src: '/manual/roles.svg',
+        alt: 'Roles Solicitante, Técnico y Administrador',
+        pie: 'Permisos por rol en la mesa de ayuda',
+      },
+    ],
+  },
   {
     titulo: 'Inicio',
     quien: 'Todos',
@@ -14,18 +49,37 @@ const SECCIONES: Seccion[] = [
       'Describe el problema con claridad: qué pasó y en qué equipo o sede.',
       'El campo Equipo puede precargarse con el script Windows «Obtener datos del equipo» (nombre y serial). Sigue siendo editable.',
       'Puedes adjuntar evidencias (imágenes, PDF o texto) al crearlo.',
-      'Al enviar, recibes un número de ticket para hacer seguimiento.',
+      'Al enviar, recibes un número de ticket; la lista y los toasts se actualizan sin refrescar.',
     ],
   },
   {
-    titulo: 'Tickets',
+    titulo: 'Tickets y conversación',
     quien: 'Todos',
     pasos: [
-      'Muestra la bandeja de casos. El solicitante ve los suyos; el equipo ve los de su sede (se actualiza en vivo al crear).',
-      'Entra a un ticket para ver el detalle, la conversación, las evidencias de avance y el historial.',
+      'La bandeja se actualiza en vivo al crear o cambiar un caso.',
+      'El chat es estilo WhatsApp/Telegram: tus mensajes a la derecha, los del otro a la izquierda.',
+      'Puedes enviar texto, evidencia o ambos. Ambos lados ven el mensaje al instante.',
+      'Los toasts con timbre y las notificaciones abren la conversación (?tab=hilo).',
       'Escalar exige motivo, acciones realizadas y asignar un técnico o al administrador (desde N2 solo a N3).',
-      'El técnico avisa la solución; el solicitante confirma o indica que aún no está solucionada. Sin respuesta en 24 h se cierra.',
-      'El acta de cierre (N2/N3) se genera desde la pestaña Seguimiento con los datos ya registrados.',
+      'El técnico avisa la solución; el solicitante confirma o indica que aún no está solucionada.',
+      'El acta de cierre (N2/N3) se genera desde la pestaña Seguimiento.',
+    ],
+    figuras: [
+      {
+        src: '/manual/chat-whatsapp.svg',
+        alt: 'Chat del ticket con burbujas y toast',
+        pie: 'Conversación en vivo, evidencias y avisos con sonido',
+      },
+      {
+        src: '/manual/escalamiento.svg',
+        alt: 'Escalamiento N1 a N2 a N3',
+        pie: 'Solo hacia arriba y con asignación obligatoria',
+      },
+      {
+        src: '/manual/confirmacion.svg',
+        alt: 'Confirmación o rechazo de la solución',
+        pie: 'Confirmar cierra; rechazar reabre; 24 h sin respuesta cierra solo',
+      },
     ],
   },
   {
@@ -66,7 +120,10 @@ const SECCIONES: Seccion[] = [
   {
     titulo: 'Notificaciones',
     quien: 'Todos',
-    pasos: ['Avisos de tus casos (respuestas, cambios de estado, vencimientos).'],
+    pasos: [
+      'Avisos de tus casos (respuestas, cambios de estado, vencimientos).',
+      'Al abrir una notificación de mensaje vas directo a la conversación del ticket.',
+    ],
   },
   {
     titulo: 'Base de conocimiento',
@@ -81,15 +138,29 @@ const SECCIONES: Seccion[] = [
   {
     titulo: 'Configuración',
     quien: 'Administrador',
-    pasos: ['Catálogos (sedes, categorías, prioridades), usuarios y permisos, matriz de notificaciones, agente y plantillas.'],
+    pasos: [
+      'Catálogos (sedes, categorías, prioridades), usuarios y permisos, matriz de notificaciones, agente y plantillas.',
+      'La arquitectura, variables de entorno y despliegue están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',
+    ],
+    figuras: [
+      {
+        src: '/manual/arquitectura.svg',
+        alt: 'Arquitectura Railway, API, web y Neon',
+        pie: 'Un servicio en Railway + Neon Postgres para datos y evidencias',
+      },
+    ],
   },
 ];
 
 export function ManualPage() {
   return (
-    <section>
+    <section className="manual-page">
       <h1>Manual de usuario</h1>
-      <p>Qué hace cada pantalla y cómo usarla. Solo verás en el menú las que tu rol permite.</p>
+      <p>
+        Qué hace cada pantalla y cómo usarla. Solo verás en el menú las que tu rol permite. La guía completa con
+        diagramas también está en <code>docs/MANUAL-USUARIO.md</code>; la de despliegue y variables en{' '}
+        <code>docs/MANUAL-CONFIGURACION.md</code>.
+      </p>
       {SECCIONES.map((seccion) => (
         <article className="panel-tarjeta" key={seccion.titulo}>
           <h2>{seccion.titulo}</h2>
@@ -101,6 +172,12 @@ export function ManualPage() {
               <li key={paso}>{paso}</li>
             ))}
           </ul>
+          {seccion.figuras?.map((figura) => (
+            <figure className="manual-figura" key={figura.src}>
+              <img src={figura.src} alt={figura.alt} loading="lazy" />
+              <figcaption>{figura.pie}</figcaption>
+            </figure>
+          ))}
         </article>
       ))}
     </section>
