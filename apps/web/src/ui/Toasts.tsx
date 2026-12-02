@@ -7,6 +7,7 @@ export type AvisoToast = {
   titulo: string;
   cuerpo?: string;
   href?: string;
+  tono?: 'normal' | 'aviso';
 };
 
 type ContextoToasts = {
@@ -32,7 +33,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         if (aviso.id && actual.some((item) => item.id === aviso.id)) {
           return actual;
         }
-        return [{ id, titulo: aviso.titulo, cuerpo: aviso.cuerpo, href: aviso.href }, ...actual].slice(0, 5);
+        return [
+          {
+            id,
+            titulo: aviso.titulo,
+            cuerpo: aviso.cuerpo,
+            href: aviso.href,
+            tono: aviso.tono ?? 'normal',
+          },
+          ...actual,
+        ].slice(0, 5);
       });
       if (!aviso.silent) {
         tocarTimbreNotificacion();
@@ -52,7 +62,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <button
             key={aviso.id}
             type="button"
-            className="toast-aviso"
+            className={`toast-aviso${aviso.tono === 'aviso' ? ' toast-aviso-alerta' : ''}`}
             onClick={() => {
               if (aviso.href) {
                 navigate(aviso.href);
@@ -64,7 +74,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <span className="toast-aviso-cuerpo">
               <strong>{aviso.titulo}</strong>
               {aviso.cuerpo ? <span>{aviso.cuerpo}</span> : null}
-              <em>{aviso.href ? 'Clic para abrir' : 'Aviso'}</em>
+              <em>{aviso.href ? 'Clic para abrir' : aviso.tono === 'aviso' ? 'Revisa el formulario' : 'Aviso'}</em>
             </span>
           </button>
         ))}

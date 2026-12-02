@@ -82,7 +82,26 @@ export function TicketDetallePage() {
   const [comentarioRechazo, setComentarioRechazo] = useState('');
   const [tecnicos, setTecnicos] = useState<{ id: string; nombre: string; niveles: string[] }[]>([]);
   const hiloRef = useRef<HTMLDivElement | null>(null);
+  const actaRef = useRef<HTMLElement | null>(null);
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
+
+  function avisarEnVista(mensaje: string, anclaId?: string) {
+    setAviso(mensaje);
+    mostrar({
+      id: `validacion-${mensaje.slice(0, 40)}`,
+      titulo: mensaje,
+      cuerpo: 'Puedes corregirlo aquí mismo, sin subir al inicio.',
+      tono: 'aviso',
+      silent: true,
+    });
+    window.requestAnimationFrame(() => {
+      const ancla = anclaId ? document.getElementById(anclaId) : actaRef.current;
+      ancla?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (ancla instanceof HTMLTextAreaElement || ancla instanceof HTMLInputElement) {
+        ancla.focus();
+      }
+    });
+  }
   const [escribiendo, setEscribiendo] = useState(false);
   const [pestana, setPestana] = useState<'info' | 'hilo' | 'evidencias' | 'seguimiento'>(() =>
     params.get('tab') === 'hilo' || params.get('tab') === 'conversacion' ? 'hilo' : 'info',
@@ -452,7 +471,7 @@ export function TicketDetallePage() {
   async function confirmar(acepta: boolean) {
     try {
       if (!acepta && comentarioRechazo.trim().length < 4) {
-        setAviso('Indica por qué la solicitud aún no está solucionada.');
+        avisarEnVista('Indica por qué la solicitud aún no está solucionada.', 'comentario-rechazo');
         return;
       }
       await api(`/api/tickets/${id}/confirmacion`, {
@@ -466,7 +485,7 @@ export function TicketDetallePage() {
       setComentarioRechazo('');
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo confirmar.');
+      avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo confirmar.');
     }
   }
 
@@ -489,11 +508,14 @@ export function TicketDetallePage() {
 
   async function registrarEscala() {
     if (!escalaMotivo.trim() || !escalaAcciones.trim()) {
-      setAviso('Completa Motivo y Acción ya realizada para escalar.');
+      avisarEnVista(
+        'Completa Motivo y Acción ya realizada para escalar.',
+        escalaMotivo.trim() ? 'escala-acciones' : 'escala-motivo',
+      );
       return;
     }
     if (!escalaResponsable) {
-      setAviso('Asigna un técnico o al administrador para escalar.');
+      avisarEnVista('Asigna un técnico o al administrador para escalar.', 'escala-responsable');
       return;
     }
     const motivo = escalaMotivo.trim();
@@ -515,7 +537,7 @@ export function TicketDetallePage() {
       setActaActividades((actual) => actual || acciones);
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo escalar.');
+      avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo escalar.');
     }
   }
 
@@ -526,8 +548,15 @@ export function TicketDetallePage() {
     const diagnostico = (actaDiagnostico || escalaMotivo || ticket.descripcion).trim();
     const actividades = (actaActividades || escalaAcciones || ticket.solucionAplicada || '').trim();
     if (diagnostico.length < 4 || actividades.length < 4) {
-      setAviso('Completa motivo/diagnóstico y acciones realizadas antes de generar el acta.');
+      const ancla =
+        diagnostico.length < 4 ? 'acta-diagnostico' : 'acta-acciones';
       setPestana('seguimiento');
+      window.setTimeout(() => {
+        avisarEnVista(
+          'Completa motivo/diagnóstico y acciones realizadas antes de generar el acta.',
+          ancla,
+        );
+      }, 40);
       return;
     }
     setGenerandoActa(true);
@@ -549,7 +578,7 @@ export function TicketDetallePage() {
       });
       navigate(`/actas/${acta.id}`);
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo generar el acta.');
+      avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo generar el acta.', 'acta-formulario');
     } finally {
       setGenerandoActa(false);
     }
@@ -810,7 +839,7 @@ export function TicketDetallePage() {
         </div>
       </div>
 
-      {aviso && <p className="aviso-db">{aviso}</p>}
+      {aviso && <p className="aviso-db aviso-sticky">{aviso}</p>}
 
       <div className="pestanas">
         {(
@@ -891,6 +920,7 @@ export function TicketDetallePage() {
                   disabled={ticket.nivel === 'N2'}
                 />
                 <Select
+                  id="escala-responsable"
                   aria-label="Asignar a"
                   style={{ minWidth: 220, flex: 1 }}
                   value={escalaResponsable || undefined}
@@ -902,6 +932,7 @@ export function TicketDetallePage() {
                   }))}
                 />
                 <Input
+                  id="escala-motivo"
                   value={escalaMotivo}
                   onChange={(evento) => setEscalaMotivo(evento.target.value)}
                   placeholder="Motivo"
@@ -909,17 +940,14 @@ export function TicketDetallePage() {
                   style={{ minWidth: 180, flex: 1 }}
                 />
                 <Input
+                  id="escala-acciones"
                   value={escalaAcciones}
                   onChange={(evento) => setEscalaAcciones(evento.target.value)}
                   placeholder="Acción ya realizada"
                   required
                   style={{ minWidth: 180, flex: 1 }}
                 />
-                <Button
-                  type="primary"
-                  onClick={() => void registrarEscala()}
-                  disabled={!escalaMotivo.trim() || !escalaAcciones.trim() || !escalaResponsable}
-                >
+                <Button type="primary" onClick={() => void registrarEscala()}>
                   Escalar y asignar
                 </Button>
               </div>
@@ -940,6 +968,7 @@ export function TicketDetallePage() {
                 </Button>
               </div>
               <Input.TextArea
+                id="comentario-rechazo"
                 style={{ marginTop: 12 }}
                 rows={2}
                 value={comentarioRechazo}
@@ -1065,90 +1094,106 @@ export function TicketDetallePage() {
       {pestana === 'seguimiento' && (
         <div className="detalle-dos">
           {tarjetaSeguimiento()}
-          <article className="panel-tarjeta">
+          <article className="panel-tarjeta panel-scroll">
             <h2>{esMio ? 'Historial de tu caso' : 'Historial'}</h2>
             <p className="seguimiento-intro">
               {esMio
                 ? 'Aquí ves qué ha hecho el equipo de soporte con tu solicitud: asignación, cambios de estado, evidencias y respuestas.'
                 : 'Registro auditable de estados, responsables y movimientos del ticket.'}
             </p>
-            {(esMio || esTecnico) && ticket.adjuntos.length > 0 && (
-              <div className="seguimiento-evidencias">
-                <strong>Evidencias de avance</strong>
-                <ul>
-                  {ticket.adjuntos.map((adjunto) => (
-                    <li key={adjunto.id}>
-                      <button type="button" className="enlace-inline" onClick={() => setVisor(adjunto)}>
-                        {adjunto.nombre}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <ol className="linea-tiempo">
-              {linea.map((fila, indice) => (
-                <li key={`${fila.fecha}-${indice}`}>
-                  <time>{new Date(fila.fecha).toLocaleString('es-CO')}</time>
-                  <strong>{fila.tipo}</strong>
-                  <span>{fila.quien}</span>
-                </li>
-              ))}
-              {ticket.mensajes
-                .filter((mensaje) => mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'AGENTE_IA')
-                .map((mensaje) => (
-                  <li key={`msg-${mensaje.id}`}>
-                    <time>{new Date(mensaje.fecha).toLocaleString('es-CO')}</time>
-                    <strong>Respuesta de soporte</strong>
-                    <span>
-                      {mensaje.autor}: {mensaje.contenido}
-                    </span>
+            <div className="panel-scroll-cuerpo">
+              {(esMio || esTecnico) && ticket.adjuntos.length > 0 && (
+                <div className="seguimiento-evidencias">
+                  <strong>Evidencias de avance</strong>
+                  <ul>
+                    {ticket.adjuntos.map((adjunto) => (
+                      <li key={adjunto.id}>
+                        <button type="button" className="enlace-inline" onClick={() => setVisor(adjunto)}>
+                          {adjunto.nombre}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <ol className="linea-tiempo">
+                {linea.map((fila, indice) => (
+                  <li key={`${fila.fecha}-${indice}`}>
+                    <time>{new Date(fila.fecha).toLocaleString('es-CO')}</time>
+                    <strong>{fila.tipo}</strong>
+                    <span>{fila.quien}</span>
                   </li>
                 ))}
-              {linea.length === 0 && ticket.mensajes.every((mensaje) => mensaje.autorTipo === 'USUARIO') && (
-                <li className="sin-punto">Todavía no hay movimientos de soporte.</li>
-              )}
-            </ol>
+                {ticket.mensajes
+                  .filter((mensaje) => mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'AGENTE_IA')
+                  .map((mensaje) => (
+                    <li key={`msg-${mensaje.id}`}>
+                      <time>{new Date(mensaje.fecha).toLocaleString('es-CO')}</time>
+                      <strong>Respuesta de soporte</strong>
+                      <span>
+                        {mensaje.autor}: {mensaje.contenido}
+                      </span>
+                    </li>
+                  ))}
+                {linea.length === 0 && ticket.mensajes.every((mensaje) => mensaje.autorTipo === 'USUARIO') && (
+                  <li className="sin-punto">Todavía no hay movimientos de soporte.</li>
+                )}
+              </ol>
+            </div>
           </article>
           {puedeActa && (
-            <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+            <article
+              ref={actaRef}
+              id="acta-formulario"
+              className="panel-tarjeta panel-scroll"
+              style={{ gridColumn: '1 / -1' }}
+            >
               <h2>Acta de cierre</h2>
               <p>
                 Se precarga con el seguimiento del ticket {ticket.numero} (ID {ticket.id}). No reescribas datos ya
                 registrados.
               </p>
-              <div className="dato-fila">
-                <span>Equipo</span>
-                <span>{etiquetaEquipo}</span>
+              {aviso && (
+                <p className="aviso-db aviso-local" role="alert">
+                  {aviso}
+                </p>
+              )}
+              <div className="panel-scroll-cuerpo">
+                <div className="dato-fila">
+                  <span>Equipo</span>
+                  <span>{etiquetaEquipo}</span>
+                </div>
+                <div className="dato-fila">
+                  <span>Solicitante</span>
+                  <span>{ticket.solicitante.nombre}</span>
+                </div>
+                <div className="dato-fila">
+                  <span>Técnico</span>
+                  <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
+                </div>
+                <label>
+                  Motivo / diagnóstico
+                  <Input.TextArea
+                    id="acta-diagnostico"
+                    rows={2}
+                    value={actaDiagnostico}
+                    onChange={(evento) => setActaDiagnostico(evento.target.value)}
+                  />
+                </label>
+                <label>
+                  Acciones / solución aplicada
+                  <Input.TextArea
+                    id="acta-acciones"
+                    rows={2}
+                    value={actaActividades}
+                    onChange={(evento) => setActaActividades(evento.target.value)}
+                  />
+                </label>
+                <label>
+                  Estado final
+                  <Input value={actaEstadoFinal} onChange={(evento) => setActaEstadoFinal(evento.target.value)} />
+                </label>
               </div>
-              <div className="dato-fila">
-                <span>Solicitante</span>
-                <span>{ticket.solicitante.nombre}</span>
-              </div>
-              <div className="dato-fila">
-                <span>Técnico</span>
-                <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
-              </div>
-              <label>
-                Motivo / diagnóstico
-                <Input.TextArea
-                  rows={2}
-                  value={actaDiagnostico}
-                  onChange={(evento) => setActaDiagnostico(evento.target.value)}
-                />
-              </label>
-              <label>
-                Acciones / solución aplicada
-                <Input.TextArea
-                  rows={2}
-                  value={actaActividades}
-                  onChange={(evento) => setActaActividades(evento.target.value)}
-                />
-              </label>
-              <label>
-                Estado final
-                <Input value={actaEstadoFinal} onChange={(evento) => setActaEstadoFinal(evento.target.value)} />
-              </label>
               <Button
                 type="primary"
                 loading={generandoActa}

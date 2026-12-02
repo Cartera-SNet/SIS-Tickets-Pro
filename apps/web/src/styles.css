@@ -489,11 +489,24 @@ button:focus-visible,
 
 .aviso-db {
   margin: 0 0 14px;
-  padding: 10px 12px;
-  border-radius: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
   border: 1px solid var(--warning);
   background: var(--warning-bg);
   color: #f0d48a;
+  line-height: 1.45;
+}
+
+.aviso-db.aviso-sticky {
+  position: sticky;
+  top: 10px;
+  z-index: 35;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 28%);
+}
+
+.aviso-db.aviso-local {
+  position: static;
+  margin: 0 0 14px;
 }
 
 .pagina-cabecera {
@@ -864,6 +877,46 @@ button:focus-visible,
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
+  align-items: start;
+}
+
+.panel-scroll {
+  display: flex;
+  flex-direction: column;
+  max-height: min(58vh, 520px);
+  overflow: hidden;
+}
+
+.panel-scroll > h2,
+.panel-scroll > p,
+.panel-scroll > .aviso-db,
+.panel-scroll > .seguimiento-acciones,
+.panel-scroll > .ant-btn {
+  flex: 0 0 auto;
+}
+
+.panel-scroll-cuerpo {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 6px;
+  margin-top: 4px;
+  scrollbar-gutter: stable;
+}
+
+.panel-scroll-cuerpo label {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.panel-scroll-cuerpo::-webkit-scrollbar {
+  width: 8px;
+}
+
+.panel-scroll-cuerpo::-webkit-scrollbar-thumb {
+  background: rgb(142 163 181 / 35%);
+  border-radius: 999px;
 }
 
 .dato-fila {
@@ -2060,6 +2113,22 @@ button:focus-visible,
 
 .toast-aviso-marca {
   background: linear-gradient(180deg, #2ee6c5, #14a3a3);
+}
+
+.toast-aviso.toast-aviso-alerta {
+  border-color: rgb(224 161 0 / 55%);
+  background: linear-gradient(135deg, #3a2f12 0%, #1c160a 100%);
+  box-shadow:
+    0 0 0 1px rgb(224 161 0 / 22%),
+    0 16px 40px rgb(0 0 0 / 55%);
+}
+
+.toast-aviso.toast-aviso-alerta .toast-aviso-marca {
+  background: linear-gradient(180deg, #f0c453, #e0a100);
+}
+
+.toast-aviso.toast-aviso-alerta em {
+  color: #f0d48a;
 }
 
 .toast-aviso-cuerpo {
