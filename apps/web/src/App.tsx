@@ -46,8 +46,10 @@ export function App() {
           colorBgBase: '#0b141c',
           colorTextBase: '#e6eef5',
           colorBorder: '#1e3040',
-          fontFamily: 'Inter, sans-serif',
-          borderRadius: 8,
+          fontFamily: '"Plus Jakarta Sans", "Segoe UI", sans-serif',
+          borderRadius: 10,
+          fontSize: 15,
+          controlHeight: 40,
         },
       }}
     >
