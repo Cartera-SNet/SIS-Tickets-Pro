@@ -26,6 +26,11 @@
   --space-md: 18px;
   --space-lg: 24px;
   --space-xl: 32px;
+  --scroll-size: 10px;
+  --scroll-track: rgb(14 24 33 / 88%);
+  --scroll-thumb: rgb(20 163 163 / 42%);
+  --scroll-thumb-hover: rgb(46 196 196 / 72%);
+  --scroll-thumb-active: #14a3a3;
   color: var(--text);
   background: var(--bg-app);
   font-family: "Plus Jakarta Sans", "Segoe UI", sans-serif;
@@ -34,6 +39,8 @@
   letter-spacing: 0.01em;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
 * {
@@ -1006,13 +1013,45 @@ button:focus-visible,
   margin-bottom: 12px;
 }
 
-.panel-scroll-cuerpo::-webkit-scrollbar {
-  width: 8px;
+/* Scrollbars del proyecto (teal + fondo oscuro) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scroll-thumb) var(--scroll-track);
 }
 
-.panel-scroll-cuerpo::-webkit-scrollbar-thumb {
-  background: rgb(142 163 181 / 35%);
+*::-webkit-scrollbar {
+  width: var(--scroll-size);
+  height: var(--scroll-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scroll-track);
   border-radius: 999px;
+  margin: 4px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgb(46 196 196 / 55%), rgb(20 163 163 / 45%));
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  box-shadow: inset 0 0 0 1px rgb(46 196 196 / 25%);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, var(--scroll-thumb-hover), var(--primary));
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--scroll-thumb-active);
+  background-clip: padding-box;
+  border: 2px solid transparent;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .dato-fila {
