@@ -106,8 +106,7 @@ export function TicketDetallePage() {
   const [generandoActa, setGenerandoActa] = useState(false);
   const [asignarResponsableId, setAsignarResponsableId] = useState('');
   const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'RESUELTO'>('RESUELTO');
-  const [gestionCausa, setGestionCausa] = useState('');
-  const [gestionSolucion, setGestionSolucion] = useState('');
+  const [gestionObservacion, setGestionObservacion] = useState('');
   const [guardandoGestion, setGuardandoGestion] = useState(false);
   pestanaRef.current = pestana;
 
@@ -495,18 +494,11 @@ export function TicketDetallePage() {
   }
 
   async function guardarGestionSolucion() {
-    if (gestionEstado === 'RESUELTO' && gestionSolucion.trim().length < 4) {
-      avisarEnVista('Describe la solución aplicada.', 'gestion-solucion');
-      return;
-    }
-    if (gestionEstado === 'RESUELTO' && gestionCausa.trim().length < 4) {
-      avisarEnVista('Indica la causa o gestión de la causa.', 'gestion-causa');
-      return;
-    }
     const origen = ticket?.estado;
     if (!origen) {
       return;
     }
+    const observacion = gestionObservacion.trim();
     setGuardandoGestion(true);
     try {
       let destino: 'EN_ATENCION_N1' | 'EN_PROCESO' | 'RESUELTO' = gestionEstado;
@@ -535,20 +527,21 @@ export function TicketDetallePage() {
         method: 'POST',
         body: {
           estado: destino,
-          solucionAplicada: gestionSolucion.trim() || undefined,
-          causa: gestionCausa.trim() || undefined,
+          solucionAplicada:
+            destino === 'RESUELTO'
+              ? observacion || 'Gestión registrada por el técnico.'
+              : observacion || undefined,
         },
       });
-      if (gestionSolucion.trim()) {
-        setActaActividades(gestionSolucion.trim());
+      if (observacion) {
+        setActaActividades(observacion);
       }
       avisarEnVista(
         destino === 'RESUELTO'
           ? 'Solución registrada. El solicitante debe confirmar el cierre.'
           : 'El ticket quedó en proceso de atención.',
       );
-      setGestionCausa('');
-      setGestionSolucion('');
+      setGestionObservacion('');
       cargar();
     } catch (error) {
       avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo registrar la gestión.');
@@ -981,8 +974,8 @@ export function TicketDetallePage() {
               <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
                 <h2>Gestión de la solución</h2>
                 <p>
-                  Detalla la causa, la solución aplicada y el estado del caso (en proceso o solucionado). El cierre
-                  definitivo lo confirma el solicitante.
+                  Indica el estado del caso (en proceso o solucionado). La observación es opcional. El cierre definitivo
+                  lo confirma el solicitante.
                 </p>
                 <div className="config-form-grid" style={{ maxWidth: '100%' }}>
                   <label>
@@ -998,23 +991,13 @@ export function TicketDetallePage() {
                   </label>
                   <div />
                   <label style={{ gridColumn: '1 / -1' }}>
-                    Gestión / causa
+                    Observación (opcional)
                     <Input.TextArea
-                      id="gestion-causa"
+                      id="gestion-observacion"
                       rows={3}
-                      value={gestionCausa}
-                      onChange={(evento) => setGestionCausa(evento.target.value)}
-                      placeholder="Qué causó el incidente y cómo se gestionó…"
-                    />
-                  </label>
-                  <label style={{ gridColumn: '1 / -1' }}>
-                    Solución aplicada
-                    <Input.TextArea
-                      id="gestion-solucion"
-                      rows={3}
-                      value={gestionSolucion}
-                      onChange={(evento) => setGestionSolucion(evento.target.value)}
-                      placeholder="Qué se hizo para resolver el caso…"
+                      value={gestionObservacion}
+                      onChange={(evento) => setGestionObservacion(evento.target.value)}
+                      placeholder="Detalle de la gestión o solución, si aplica…"
                     />
                   </label>
                 </div>
