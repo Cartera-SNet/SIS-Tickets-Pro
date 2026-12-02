@@ -102,7 +102,7 @@ export function NotificacionesPage() {
         </Button>
       </div>
 
-      <div className="pestanas" style={{ marginBottom: 18 }}>
+      <div className="pestanas">
         <Button type={filtro === 'todas' ? 'primary' : 'default'} onClick={() => setFiltro('todas')}>
           Todas
         </Button>

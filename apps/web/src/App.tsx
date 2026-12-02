@@ -47,9 +47,39 @@ export function App() {
           colorTextBase: '#e6eef5',
           colorBorder: '#1e3040',
           fontFamily: '"Plus Jakarta Sans", "Segoe UI", sans-serif',
-          borderRadius: 10,
+          borderRadius: 12,
           fontSize: 15,
-          controlHeight: 40,
+          controlHeight: 42,
+          controlHeightLG: 46,
+          paddingContentHorizontal: 16,
+          paddingContentVertical: 12,
+          marginXS: 8,
+          marginSM: 12,
+          marginMD: 18,
+          lineHeight: 1.55,
+          colorTextSecondary: '#9eb2c3',
+        },
+        components: {
+          Button: {
+            paddingInline: 18,
+            controlHeight: 42,
+            fontWeight: 600,
+          },
+          Table: {
+            cellPaddingBlock: 14,
+            cellPaddingInline: 14,
+          },
+          Form: {
+            itemMarginBottom: 18,
+            verticalLabelPadding: '0 0 8px',
+          },
+          Input: {
+            paddingBlock: 10,
+            paddingInline: 14,
+          },
+          Card: {
+            paddingLG: 20,
+          },
         },
       }}
     >

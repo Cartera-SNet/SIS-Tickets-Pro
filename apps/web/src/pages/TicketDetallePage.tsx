@@ -5,6 +5,7 @@ import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase6
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { claseAns, claseEstado, claseNivel, restanteAns } from '../ui/etiquetas';
+import { useAvisarEnVista } from '../ui/avisar';
 import { useToasts } from '../ui/Toasts';
 
 type Adjunto = {
@@ -71,6 +72,7 @@ export function TicketDetallePage() {
   const navigate = useNavigate();
   const sesion = useOutletContext<Sesion | null>();
   const { mostrar } = useToasts();
+  const avisarEnVista = useAvisarEnVista();
   const { on, unirseTicket, salirTicket, marcarChatEnFoco, socket } = useTiempoReal();
   const [ticket, setTicket] = useState<Detalle | null>(null);
   const [aviso, setAviso] = useState('');
@@ -84,25 +86,6 @@ export function TicketDetallePage() {
   const hiloRef = useRef<HTMLDivElement | null>(null);
   const actaRef = useRef<HTMLElement | null>(null);
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
-
-  function avisarEnVista(mensaje: string, anclaId?: string) {
-    // Una sola alerta: toast flotante (sin banner duplicado arriba / en el formulario).
-    setAviso('');
-    mostrar({
-      id: `validacion-${mensaje.slice(0, 40)}`,
-      titulo: mensaje,
-      cuerpo: 'Puedes corregirlo aquí mismo, sin subir al inicio.',
-      tono: 'aviso',
-      silent: true,
-    });
-    window.requestAnimationFrame(() => {
-      const ancla = anclaId ? document.getElementById(anclaId) : actaRef.current;
-      ancla?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      if (ancla instanceof HTMLTextAreaElement || ancla instanceof HTMLInputElement) {
-        ancla.focus();
-      }
-    });
-  }
   const [escribiendo, setEscribiendo] = useState(false);
   const [pestana, setPestana] = useState<'info' | 'hilo' | 'evidencias' | 'seguimiento'>(() =>
     params.get('tab') === 'hilo' || params.get('tab') === 'conversacion' ? 'hilo' : 'info',

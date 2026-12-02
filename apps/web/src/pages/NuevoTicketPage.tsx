@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, api } from '../api/http';
+import { useAvisarEnVista } from '../ui/avisar';
 
 type Subcategoria = { id: string; nombre: string };
 type Categoria = { id: string; nombre: string; subcategorias: Subcategoria[] };
@@ -18,6 +19,7 @@ export function NuevoTicketPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [form] = Form.useForm();
+  const avisarEnVista = useAvisarEnVista();
   const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
@@ -104,11 +106,11 @@ export function NuevoTicketPage() {
 
   function confirmarTipos() {
     if (tiposElegidos.length === 0) {
-      setAviso('Elige al menos un tipo de incidencia o solicitud.');
+      avisarEnVista('Elige al menos un tipo de incidencia o solicitud.');
       return;
     }
     if (eligioOtros && observacionOtros.trim().length < 4) {
-      setAviso('Si eliges Otros, escribe una observación de al menos 4 caracteres.');
+      avisarEnVista('Si eliges Otros, escribe una observación de al menos 4 caracteres.');
       return;
     }
     setAviso('');
@@ -136,12 +138,12 @@ export function NuevoTicketPage() {
     equipoTexto?: string;
   }) {
     if (!tiposElegidos.length) {
-      setAviso('Elige una categoría y al menos un tipo de incidencia.');
+      avisarEnVista('Elige una categoría y al menos un tipo de incidencia.');
       setModalAbierto(true);
       return;
     }
     if (eligioOtros && observacionOtros.trim().length < 4) {
-      setAviso('Completa la observación de Otros.');
+      avisarEnVista('Completa la observación de Otros.');
       setModalAbierto(true);
       return;
     }
@@ -192,7 +194,13 @@ export function NuevoTicketPage() {
       </div>
       {aviso && <p className="aviso-db">{aviso}</p>}
 
-      <Form className="panel-tarjeta" layout="vertical" form={form} onFinish={(valores) => void enviar(valores)}>
+      <Form
+        className="panel-tarjeta"
+        layout="vertical"
+        form={form}
+        onFinish={(valores) => void enviar(valores)}
+        onFinishFailed={() => avisarEnVista('Completa los campos obligatorios del formulario.')}
+      >
         <Form.Item
           name="descripcion"
           label="Qué está pasando"

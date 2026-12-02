@@ -316,7 +316,7 @@ button:focus-visible,
 
 .contenido-app {
   margin: 0;
-  padding: var(--space-lg) clamp(20px, 3vw, 32px) 96px;
+  padding: var(--space-lg) clamp(20px, 3vw, 36px) 104px;
   background: transparent;
   border: 0;
   border-radius: 0;
@@ -324,6 +324,19 @@ button:focus-visible,
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.contenido-app > section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  width: 100%;
+}
+
+.contenido-app > section > .pagina-cabecera,
+.contenido-app > section > .detalle-cabecera,
+.contenido-app > section > .hero-panel {
+  margin-bottom: 0;
 }
 
 .sider-app.ant-layout-sider {
@@ -378,9 +391,9 @@ button:focus-visible,
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
-  padding: 22px 24px;
+  gap: var(--space-md);
+  margin-bottom: var(--space-md);
+  padding: 24px 28px;
   border-radius: 18px;
   border: 1px solid rgb(46 196 196 / 28%);
   background:
@@ -565,7 +578,8 @@ button:focus-visible,
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-md);
-  margin-bottom: var(--space-lg);
+  margin-bottom: var(--space-md);
+  padding-bottom: 4px;
 }
 
 .pagina-cabecera p {
@@ -583,12 +597,19 @@ button:focus-visible,
 
 .panel-tarjeta,
 .tabla-caja {
-  padding: var(--space-lg) var(--space-lg) var(--space-md);
+  padding: var(--space-lg) clamp(18px, 2.2vw, 28px) var(--space-md);
+  box-shadow: 0 8px 22px rgb(0 0 0 / 12%);
 }
 
 .panel-tarjeta + .panel-tarjeta,
 .manual-page .panel-tarjeta {
   margin-top: var(--space-md);
+}
+
+.tabla-caja {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .kpis {
@@ -767,23 +788,32 @@ button:focus-visible,
 
 .tabla-sis th,
 .tabla-sis td {
-  padding: 13px 12px;
+  padding: 15px 14px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
+  line-height: 1.45;
 }
 
 .tabla-sis th {
   color: var(--text-muted);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.05em;
+  font-size: 0.74rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  background: rgb(11 20 28 / 45%);
+  background: rgb(11 20 28 / 55%);
+}
+
+.tabla-sis tbody tr {
+  transition: background 0.15s ease;
 }
 
 .tabla-sis tbody tr:hover {
-  background: rgb(20 163 163 / 6%);
+  background: rgb(20 163 163 / 8%);
+}
+
+.tabla-sis tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .tabla-sis a {
@@ -825,16 +855,17 @@ button:focus-visible,
 .filtros-barra {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 4px;
   align-items: center;
 }
 
 .filtros-barra {
-  padding: 12px;
-  border-radius: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
   border: 1px solid var(--border);
   background: var(--bg-card);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
 }
 
 .filtros-buscar {
@@ -844,23 +875,24 @@ button:focus-visible,
 
 .vacio-caja {
   display: grid;
-  gap: 8px;
+  gap: 12px;
   justify-items: start;
-  padding: 28px 8px;
+  padding: 36px 16px;
 }
 
 .vacio-caja p {
-  margin: 0 0 8px;
+  margin: 0 0 4px;
+  max-width: 48ch;
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.5;
+  line-height: 1.45;
   background: var(--bg-card-2);
   color: var(--text);
   border: 1px solid var(--border);
@@ -883,16 +915,25 @@ button:focus-visible,
 .detalle-cabecera {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-md);
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-sm);
+  padding: 4px 2px 8px;
+}
+
+.detalle-cabecera h1 {
+  margin-bottom: 8px;
+}
+
+.detalle-cabecera p {
+  margin-bottom: 12px;
 }
 
 .detalle-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 10px;
   margin: 8px 0;
 }
 
@@ -904,21 +945,26 @@ button:focus-visible,
 
 .pestanas {
   display: flex;
-  gap: 4px;
+  flex-wrap: wrap;
+  gap: 6px 4px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 16px;
+  margin-bottom: var(--space-md);
+  padding-bottom: 2px;
 }
 
 .pestanas .ant-btn {
   border: 0;
-  border-radius: 0;
+  border-radius: 10px 10px 0 0;
   box-shadow: none;
   background: transparent;
   color: var(--text-muted);
+  height: 42px;
+  padding-inline: 14px;
+  font-weight: 550;
 }
 
 .pestanas .ant-btn-primary {
-  background: transparent !important;
+  background: rgb(20 163 163 / 10%) !important;
   color: var(--primary-bright) !important;
   border-bottom: 2px solid var(--primary) !important;
 }
@@ -926,7 +972,7 @@ button:focus-visible,
 .detalle-dos {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 14px;
+  gap: var(--space-md);
   align-items: start;
 }
 
@@ -971,15 +1017,26 @@ button:focus-visible,
 
 .dato-fila {
   display: grid;
-  grid-template-columns: 140px 1fr;
-  gap: 8px;
-  padding: 8px 0;
+  grid-template-columns: minmax(120px, 150px) 1fr;
+  gap: 12px 16px;
+  padding: 12px 2px;
   border-bottom: 1px solid var(--border);
-  font-size: 0.95rem;
+  font-size: 0.96rem;
+  line-height: 1.5;
+  align-items: start;
+}
+
+.dato-fila:last-child {
+  border-bottom: 0;
 }
 
 .dato-fila span:first-child {
   color: var(--text-muted);
+  font-weight: 500;
+}
+
+.dato-fila span:last-child {
+  color: var(--text);
 }
 
 .hilo-vivo {
@@ -1023,7 +1080,8 @@ button:focus-visible,
 .wa-panel {
   display: flex;
   flex-direction: column;
-  min-height: 560px;
+  min-height: min(62vh, 560px);
+  max-height: min(72vh, 720px);
   padding: 0 !important;
   overflow: hidden;
   border: 1px solid #1a2c38;
@@ -1394,20 +1452,22 @@ button:focus-visible,
 
 .evidencias-rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 14px;
+  margin-top: 8px;
 }
 
 .evidencia-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px;
-  border-radius: 12px;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--bg-card-2);
   color: var(--text);
   text-decoration: none;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
 }
 
 .evidencia-card > strong {
@@ -1963,29 +2023,40 @@ button:focus-visible,
 
 .enlace-config {
   display: block;
-  padding: 14px 16px;
+  padding: 18px 20px;
   border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--bg-card-2);
+  border-radius: 14px;
+  background: var(--bg-card);
   color: var(--text);
   text-decoration: none;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 10%);
+  transition: border-color 0.15s ease, transform 0.15s ease, background 0.15s ease;
 }
 
 .enlace-config:hover {
   border-color: var(--primary);
+  background: rgb(20 163 163 / 8%);
+  transform: translateY(-1px);
+}
+
+.enlace-config strong {
+  display: block;
+  font-size: 1.02rem;
+  margin-bottom: 6px;
 }
 
 .enlace-config small {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   color: var(--text-muted);
+  line-height: 1.45;
 }
 
 .config-rejilla {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 18px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 8px;
 }
 
 .calendario-mes {
@@ -2386,4 +2457,79 @@ button:focus-visible,
   color: var(--text-muted);
   font-size: 0.9rem;
   line-height: 1.45;
+}
+
+/* —— Look amigable global (formularios, listas y paneles) —— */
+.contenido-app .ant-form-item {
+  margin-bottom: 18px;
+}
+
+.contenido-app .ant-form-item-label > label {
+  color: var(--text-muted) !important;
+  font-weight: 550;
+  height: auto !important;
+}
+
+.contenido-app .ant-input,
+.contenido-app .ant-input-affix-wrapper,
+.contenido-app .ant-input-textarea textarea,
+.contenido-app .ant-select-selector,
+.contenido-app .ant-picker {
+  border-radius: 12px !important;
+}
+
+.contenido-app .panel-tarjeta.ant-form,
+.contenido-app form.panel-tarjeta {
+  display: grid;
+  gap: 4px;
+}
+
+.contenido-app .ant-table-wrapper {
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.contenido-app .ant-modal-content {
+  border-radius: 16px;
+  padding: 8px 4px 12px;
+}
+
+.detalle-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.seguimiento-acciones {
+  margin-top: var(--space-md);
+  gap: 10px;
+}
+
+.panel-scroll {
+  max-height: min(56vh, 500px);
+}
+
+.kpis {
+  margin-bottom: 4px;
+}
+
+.panel-rejilla {
+  gap: var(--space-md);
+  margin-bottom: 4px;
+}
+
+.tabla-pie {
+  margin-top: 4px;
+  padding-top: 8px;
+}
+
+.login-card,
+.acceso-card {
+  padding: 28px 28px 24px;
+  box-shadow: 0 16px 40px rgb(0 0 0 / 28%);
+}
+
+.login-card .ant-form-item,
+.acceso-card .ant-form-item {
+  margin-bottom: 16px;
 }
