@@ -4,13 +4,14 @@ export type Nivel = keyof typeof ORDEN;
 export function validarEscalamiento(entrada: {
   nivelActual: Nivel;
   nivelDestino: Nivel;
-  motivo: string;
-  acciones: string;
+  motivo?: string;
+  acciones?: string;
+  observacion?: string;
   responsableId: string;
   areaCompleta: boolean;
 }): { ok: true; devolucion: false } | { ok: false; mensaje: string } {
-  if (!entrada.motivo.trim() || !entrada.acciones.trim() || !entrada.responsableId.trim()) {
-    return { ok: false, mensaje: 'Para escalar hacen falta el motivo, las acciones realizadas y el responsable asignado.' };
+  if (!entrada.responsableId.trim()) {
+    return { ok: false, mensaje: 'Para escalar debes asignar un responsable.' };
   }
   const actual = ORDEN[entrada.nivelActual];
   const destino = ORDEN[entrada.nivelDestino];

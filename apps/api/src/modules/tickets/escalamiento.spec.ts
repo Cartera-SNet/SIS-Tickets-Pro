@@ -4,14 +4,17 @@ describe('escalamiento', () => {
   const base = {
     nivelActual: 'N1' as const,
     nivelDestino: 'N2' as const,
-    motivo: 'Hay que ir al puesto',
-    acciones: 'Reinicié el equipo',
+    observacion: 'Detalle opcional',
     responsableId: 'luis',
     areaCompleta: false,
   };
 
-  it('no escala sin motivo, acciones y responsable', () => {
-    expect(validarEscalamiento({ ...base, motivo: ' ' }).ok).toBe(false);
+  it('no escala sin responsable', () => {
+    expect(validarEscalamiento({ ...base, responsableId: ' ' }).ok).toBe(false);
+  });
+
+  it('permite escalar con observación vacía si hay responsable', () => {
+    expect(validarEscalamiento({ ...base, observacion: '' }).ok).toBe(true);
   });
 
   it('permite N1 a N2 y solo deja N1 a N3 si el área está detenida', () => {
@@ -26,7 +29,7 @@ describe('escalamiento', () => {
   });
 
   it('ya no permite devolver a un nivel inferior', () => {
-    const resultado = validarEscalamiento({ ...base, nivelActual: 'N2', nivelDestino: 'N1', motivo: 'Era remoto' });
+    const resultado = validarEscalamiento({ ...base, nivelActual: 'N2', nivelDestino: 'N1' });
     expect(resultado.ok).toBe(false);
   });
 

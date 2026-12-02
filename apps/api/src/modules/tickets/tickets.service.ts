@@ -911,7 +911,13 @@ export class TicketsService {
   async escalar(
     actor: Principal,
     ticketId: string,
-    entrada: { nivelDestino: Nivel; motivo: string; acciones: string; responsableId: string },
+    entrada: {
+      nivelDestino: Nivel;
+      responsableId: string;
+      observacion?: string;
+      motivo?: string;
+      acciones?: string;
+    },
   ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
@@ -920,11 +926,12 @@ export class TicketsService {
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
     }
+    const observacion =
+      entrada.observacion?.trim() || entrada.motivo?.trim() || entrada.acciones?.trim() || '';
     const decision = validarEscalamiento({
       nivelActual: ticket.nivel,
       nivelDestino: entrada.nivelDestino,
-      motivo: entrada.motivo,
-      acciones: entrada.acciones,
+      observacion,
       responsableId: entrada.responsableId,
       areaCompleta: ticket.prioridad?.codigo === 'CRITICA',
     });
@@ -953,8 +960,8 @@ export class TicketsService {
         ticketId,
         nivelOrigen: ticket.nivel,
         nivelDestino: entrada.nivelDestino,
-        motivo: entrada.motivo.trim(),
-        acciones: entrada.acciones.trim(),
+        motivo: observacion,
+        acciones: observacion,
         usuarioId: actor.id,
       },
     });
@@ -975,8 +982,7 @@ export class TicketsService {
           responsableId: responsable.id,
           responsableNombre: responsable.nombre,
           asignadoPorId: actor.id,
-          motivo: entrada.motivo.trim(),
-          acciones: entrada.acciones.trim(),
+          observacion,
         },
       },
     });

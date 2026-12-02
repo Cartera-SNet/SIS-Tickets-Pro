@@ -60,7 +60,7 @@ const SECCIONES: Seccion[] = [
       'El chat es estilo WhatsApp/Telegram: tus mensajes a la derecha, los del otro a la izquierda.',
       'Puedes enviar texto, evidencia o ambos. Ambos lados ven el mensaje al instante.',
       'Los toasts con timbre y las notificaciones abren la conversación (?tab=hilo).',
-      'Escalar exige motivo, acciones realizadas y asignar un técnico o al administrador (desde N2 solo a N3).',
+      'Escalar exige asignar un técnico o al administrador (desde N2 solo a N3). La observación es opcional.',
       'El técnico avisa la solución; el solicitante confirma o indica que aún no está solucionada.',
       'El acta de cierre (N2/N3) se genera desde la pestaña Seguimiento.',
     ],

@@ -98,8 +98,7 @@ export function TicketDetallePage() {
   const [fallosMiniatura, setFallosMiniatura] = useState<Record<string, string>>({});
   const miniaturasPedidas = useRef<Set<string>>(new Set());
   const [escalaNivel, setEscalaNivel] = useState('N2');
-  const [escalaMotivo, setEscalaMotivo] = useState('');
-  const [escalaAcciones, setEscalaAcciones] = useState('');
+  const [escalaObservacion, setEscalaObservacion] = useState('');
   const [escalaResponsable, setEscalaResponsable] = useState('');
   const [actaDiagnostico, setActaDiagnostico] = useState('');
   const [actaActividades, setActaActividades] = useState('');
@@ -559,34 +558,25 @@ export function TicketDetallePage() {
   }
 
   async function registrarEscala() {
-    if (!escalaMotivo.trim() || !escalaAcciones.trim()) {
-      avisarEnVista(
-        'Completa Motivo y Acción ya realizada para escalar.',
-        escalaMotivo.trim() ? 'escala-acciones' : 'escala-motivo',
-      );
-      return;
-    }
     if (!escalaResponsable) {
       avisarEnVista('Asigna un técnico o al administrador para escalar.', 'escala-responsable');
       return;
     }
-    const motivo = escalaMotivo.trim();
-    const acciones = escalaAcciones.trim();
+    const observacion = escalaObservacion.trim();
     const nivelDestino = ticket?.nivel === 'N2' ? 'N3' : escalaNivel;
     try {
       await api(`/api/tickets/${id}/escalar`, {
         method: 'POST',
         body: {
           nivelDestino,
-          motivo,
-          acciones,
+          observacion: observacion || undefined,
           responsableId: escalaResponsable,
         },
       });
-      setEscalaMotivo('');
-      setEscalaAcciones('');
-      setActaDiagnostico((actual) => actual || motivo);
-      setActaActividades((actual) => actual || acciones);
+      setEscalaObservacion('');
+      if (observacion) {
+        setActaDiagnostico((actual) => actual || observacion);
+      }
       cargar();
     } catch (error) {
       avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo escalar.');
@@ -597,8 +587,8 @@ export function TicketDetallePage() {
     if (!ticket) {
       return;
     }
-    const diagnostico = (actaDiagnostico || escalaMotivo || ticket.descripcion).trim();
-    const actividades = (actaActividades || escalaAcciones || ticket.solucionAplicada || '').trim();
+    const diagnostico = (actaDiagnostico || escalaObservacion || ticket.descripcion).trim();
+    const actividades = (actaActividades || ticket.solucionAplicada || '').trim();
     if (diagnostico.length < 4 || actividades.length < 4) {
       const ancla =
         diagnostico.length < 4 ? 'acta-diagnostico' : 'acta-acciones';
@@ -1064,26 +1054,20 @@ export function TicketDetallePage() {
                     label: `${tecnico.nombre} · ${tecnico.niveles.join(', ')}`,
                   }))}
                 />
-                <Input
-                  id="escala-motivo"
-                  value={escalaMotivo}
-                  onChange={(evento) => setEscalaMotivo(evento.target.value)}
-                  placeholder="Motivo"
-                  required
-                  style={{ minWidth: 180, flex: 1 }}
-                />
-                <Input
-                  id="escala-acciones"
-                  value={escalaAcciones}
-                  onChange={(evento) => setEscalaAcciones(evento.target.value)}
-                  placeholder="Acción ya realizada"
-                  required
-                  style={{ minWidth: 180, flex: 1 }}
-                />
                 <Button type="primary" onClick={() => void registrarEscala()}>
                   Escalar y asignar
                 </Button>
               </div>
+              <label style={{ display: 'grid', gap: 6, marginTop: 12 }}>
+                Observación (opcional)
+                <Input.TextArea
+                  id="escala-observacion"
+                  rows={2}
+                  value={escalaObservacion}
+                  onChange={(evento) => setEscalaObservacion(evento.target.value)}
+                  placeholder="Detalle adicional del escalamiento, si aplica…"
+                />
+              </label>
             </article>
           )}
 

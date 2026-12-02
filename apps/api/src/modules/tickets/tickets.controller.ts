@@ -259,7 +259,14 @@ export class TicketsController {
   escalar(
     @Req() peticion: Request,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() cuerpo: { nivelDestino: 'N1' | 'N2' | 'N3'; motivo: string; acciones: string; responsableId: string },
+    @Body()
+    cuerpo: {
+      nivelDestino: 'N1' | 'N2' | 'N3';
+      responsableId: string;
+      observacion?: string;
+      motivo?: string;
+      acciones?: string;
+    },
   ) {
     return this.tickets.escalar(principalDe(peticion), id, cuerpo);
   }
