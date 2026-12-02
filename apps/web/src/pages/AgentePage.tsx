@@ -1,7 +1,7 @@
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ErrorHttp, api } from '../api/http';
+import { Link, useOutletContext } from 'react-router-dom';
+import { ErrorHttp, type Sesion, api } from '../api/http';
 
 type Burbuja = { id: string; lado: 'usuario' | 'agente'; texto: string; fecha: string };
 
@@ -73,6 +73,9 @@ export function AgentePage() {
           ]
         : [];
 
+  const sesion = useOutletContext<Sesion | null>();
+  const esMesa = (sesion?.permisos ?? []).some((permiso) => permiso === 'tickets.ver_sede' || permiso === 'tickets.asignar');
+
   async function tomar() {
     if (!activa) {
       return;
@@ -86,7 +89,11 @@ export function AgentePage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Conversación en curso · agente IA</h1>
-          <p>Vista del analista: el agente atiende por WhatsApp y el equipo puede intervenir.</p>
+          <p>
+            {esMesa
+              ? 'Vista del analista: el agente atiende por WhatsApp y el equipo puede intervenir.'
+              : 'Tus conversaciones con el agente y el ticket que resultó de ellas.'}
+          </p>
         </div>
         <span className="chip chip-ia">N1 · WhatsApp</span>
       </div>
@@ -204,18 +211,22 @@ export function AgentePage() {
                 </section>
 
                 <section className="agente-caja">
-                  <h2>Acciones del analista</h2>
+                  <h2>{esMesa ? 'Acciones del analista' : 'Tu caso'}</h2>
                   <div className="agente-acciones">
-                    <Button disabled={!activa.transferencia} onClick={() => void tomar()}>
-                      Tomar la conversación
-                    </Button>
-                    {activa.ticketId ? (
-                      <Link to={`/tickets/${activa.ticketId}`}>
-                        <Button>Corregir categoría</Button>
-                      </Link>
-                    ) : (
-                      <Button disabled>Corregir categoría</Button>
-                    )}
+                    {esMesa ? (
+                      <>
+                        <Button disabled={!activa.transferencia} onClick={() => void tomar()}>
+                          Tomar la conversación
+                        </Button>
+                        {activa.ticketId ? (
+                          <Link to={`/tickets/${activa.ticketId}`}>
+                            <Button>Corregir categoría</Button>
+                          </Link>
+                        ) : (
+                          <Button disabled>Corregir categoría</Button>
+                        )}
+                      </>
+                    ) : null}
                     {activa.ticketId ? (
                       <Link to={`/tickets/${activa.ticketId}`}>
                         <Button type="primary">Ver ticket {activa.ticket}</Button>

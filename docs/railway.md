@@ -17,7 +17,7 @@ El repositorio trae un `Dockerfile` en la raíz. Railway lo detecta solo y lo us
 
 4. **Volumen** (opcional, para actas en PDF u otros archivos de disco): en el servicio, **Settings → Volumes → Add Volume**, ruta de montaje `/data`. La app lo detecta sola (`RAILWAY_VOLUME_MOUNT_PATH`). Las **evidencias de tickets** se guardan en Neon (`adjuntos.contenido` BYTEA) y ya no dependen del volumen.
 5. **Settings → Networking → Generate Domain**. La app toma ese dominio sola para `WEB_ORIGIN` (enlaces de firma y verificación de actas). Si generas el dominio después del primer despliegue, haz **Redeploy** para que la app lo tome.
-6. Opcional: **Settings → Deploy → Healthcheck Path** = `/health`.
+6. Para que el servicio duerma cuando nadie lo usa, activa **Settings → Deploy → Serverless** y deja **Healthcheck Path** vacío. Detalle en la sección «Que duerma cuando no se usa».
 
 Con eso el despliegue arranca. No hace falta ejecutar nada a mano.
 
@@ -26,9 +26,28 @@ Con eso el despliegue arranca. No hace falta ejecutar nada a mano.
 `scripts/start.mjs` hace, en orden:
 
 1. Verifica que existan `DATABASE_URL` y `SECRET_KEY`. Si falta alguna, se detiene y lo dice en el log.
-2. Aplica las migraciones (`prisma migrate deploy`). Reintenta hasta 6 veces por si la base tarda en aceptar conexiones.
+2. Aplica las migraciones (`prisma migrate deploy`). Antes comprueba en ~40 ms si la base ya las tiene todas y, si es así, las omite (así el servicio despierta más rápido). Reintenta hasta 6 veces por si la base tarda en aceptar conexiones.
 3. Si la base no tiene ningún usuario, carga los datos base y los usuarios de demostración. En los despliegues siguientes **no** vuelve a cargar nada (el seed pisaría prioridades y catálogos editados). `SKIP_SEED=true` desactiva este paso.
 4. Levanta la API.
+
+## Que duerma cuando no se usa (Serverless)
+
+Con **Settings → Deploy → Serverless** activo, Railway apaga el contenedor cuando pasan unos 10 minutos sin tráfico saliente, y no cobra cómputo mientras duerme. Ojo: para Railway una consulta a la base de datos **cuenta como tráfico saliente**. La cola de trabajos y el temporizador de recordatorios de firma consultan la base sin parar, así que sin ayuda el servicio nunca dormiría.
+
+Por eso, en Railway la app arranca con el **modo reposo** activo (`MODO_REPOSO=true` por defecto):
+
+1. Cada petición real (abrir la web, usar la API, un mensaje de WhatsApp) cuenta como uso. `/health` no cuenta.
+2. Tras `REPOSO_MINUTOS` (3 por defecto) sin uso, la app detiene la cola y cierra las conexiones a la base.
+3. Sin tráfico saliente, Railway duerme el servicio unos 10 minutos después. En total, **unos 13 minutos tras el último uso**.
+4. La siguiente petición lo despierta. La primera tarda unos segundos y puede mostrar un 502 una vez: recarga y entra.
+
+Qué esperar:
+
+- **Una pestaña abierta mantiene el servicio despierto**, porque el navegador mantiene una conexión en tiempo real. Ciérrala si quieres que descanse.
+- Cualquier cosa que llame a tu URL (monitores, pings, rastreadores) también lo mantiene despierto.
+- Mientras duerme no corren los recordatorios de firma de actas ni el cierre automático por plazo; al despertar se ponen al día. Los envíos de WhatsApp pendientes se procesan al despertar.
+- Si usas WhatsApp real y necesitas recordatorios puntuales de madrugada, no uses Serverless: pon `MODO_REPOSO=false` y desactiva el interruptor en Railway.
+- Neon también suspende su cómputo tras unos minutos sin consultas, así que se ahorra en los dos lados. La primera consulta tras una pausa puede tardar un segundo más.
 
 ## Entrar en modo demostración
 
@@ -67,6 +86,8 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 | `SESSION_TTL_HOURS` | Duración de la sesión (8 por defecto). |
 | `TRUST_PROXY_HOPS` | Saltos de proxy de confianza. En Railway queda en 1 sin configurar. |
 | `SKIP_SEED` | `true` para no cargar datos base en una base vacía. |
+| `MODO_REPOSO` | En Railway queda en `true`. Ponlo en `false` si no usas Serverless o necesitas tareas en segundo plano las 24 horas. |
+| `REPOSO_MINUTOS` | Minutos sin uso antes de soltar la base (3 por defecto). |
 
 ## Si algo falla
 
@@ -74,6 +95,7 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 |---|---|
 | `Faltan variables obligatorias: ...` | Falta `DATABASE_URL` o `SECRET_KEY` en el servicio. |
 | `No se pudieron aplicar las migraciones` | `DATABASE_URL` mal escrita o la base no está activa. Revisa que la referencia apunte al servicio de PostgreSQL. |
+| El servicio nunca pasa a «Sleeping» | Revisa que Serverless esté activo y que no haya una pestaña abierta ni un monitor llamando a la URL. En el log debe aparecer «Sin actividad: se detienen la cola y las conexiones a la base» unos minutos después del último uso. Si no aparece, comprueba que `MODO_REPOSO` no esté en `false`. |
 | `/health/ready` responde 503 | La app vive pero no alcanza la base. `/health` solo dice que el proceso está vivo. |
 | Las evidencias antiguas (antes de Neon) no abren | Se subieron a disco efímero; pídelas de nuevo. Las nuevas viven en `adjuntos.contenido`. |
 | Las actas en PDF desaparecen tras desplegar | Falta el volumen en `/data` (las evidencias de tickets ya van a Neon). |

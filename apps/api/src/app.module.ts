@@ -20,6 +20,7 @@ import { PreventivoModule } from './modules/preventivo/preventivo.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { WhatsappModule } from './modules/whatsapp/whatsapp.module';
+import { ReposoModule } from './modules/reposo/reposo.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 const entorno = leerEntorno();
@@ -27,6 +28,7 @@ const entorno = leerEntorno();
 @Module({
   imports: [
     PrismaModule,
+    ReposoModule,
     HealthModule,
     ConfiguracionModule,
     AdaptadoresModule.register(entorno),

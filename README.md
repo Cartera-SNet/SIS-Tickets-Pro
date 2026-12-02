@@ -61,4 +61,4 @@ El repositorio trae un `Dockerfile` listo para Railway: un servicio con la API y
 
 ## Pendientes
 
-`docs/PENDIENTES.md`.
+`docs/PENDIENTES.md`. Mejoras para después (seguridad, rendimiento, estilo): `docs/PLAN-DE-MEJORA.md`.

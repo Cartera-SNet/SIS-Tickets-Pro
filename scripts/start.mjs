@@ -2,8 +2,9 @@
 // 1) valida variables, 2) aplica migraciones, 3) carga los datos base solo si la base está vacía,
 // 4) levanta la API, que también entrega la web compilada.
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as esperar } from 'node:timers/promises';
-import { PrismaClient } from '@prisma/client';
+import { estadoDeLaBase } from './estado-base.mjs';
 import { urlsDeBase } from './preparar-base.mjs';
 
 const faltan = ['DATABASE_URL', 'SECRET_KEY'].filter((nombre) => !process.env[nombre]?.trim());
@@ -20,9 +21,19 @@ function ejecutar(comando, argumentos) {
   return spawnSync(comando, argumentos, { stdio: 'inherit', env: process.env }).status === 0;
 }
 
+// Si el host duerme el servicio, cada despertar vuelve a pasar por aquí. Con la base al día
+// se omite `prisma migrate deploy` (lo más lento del arranque). Si la consulta falla, se migra como siempre.
+const estado = await estadoDeLaBase(
+  process.env.DATABASE_URL,
+  fileURLToPath(new URL('../apps/api/prisma/migrations/', import.meta.url)),
+);
+
 // La base puede tardar unos segundos en aceptar conexiones justo después de crearse.
 const INTENTOS = 6;
-let migrado = false;
+let migrado = estado?.alDia === true;
+if (migrado) {
+  console.log('Migraciones al día: se omite prisma migrate deploy.');
+}
 for (let intento = 1; intento <= INTENTOS && !migrado; intento += 1) {
   console.log(`Aplicando migraciones (intento ${intento} de ${INTENTOS})...`);
   migrado = ejecutar('npm', ['run', 'migrate']);
@@ -35,7 +46,9 @@ if (!migrado) {
   process.exit(1);
 }
 
-if (process.env.SKIP_SEED !== 'true') {
+const yaHayUsuarios = estado?.alDia === true && estado.hayUsuarios === true;
+if (process.env.SKIP_SEED !== 'true' && !yaHayUsuarios) {
+  const { PrismaClient } = await import('@prisma/client');
   const prisma = new PrismaClient();
   let usuarios = 0;
   try {

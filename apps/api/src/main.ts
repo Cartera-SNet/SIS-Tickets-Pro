@@ -11,6 +11,8 @@ import helmet from 'helmet';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { AppModule } from './app.module';
 import { avisosProduccion, leerEntorno } from './config/entorno';
+import { esSonda } from './modules/reposo/reposo';
+import { ReposoService } from './modules/reposo/reposo.service';
 import { FiltroExcepciones } from './common/filters/filtro-excepciones';
 import { RegistroPeticionInterceptor } from './common/interceptors/registro-peticion';
 
@@ -24,7 +26,8 @@ async function bootstrap(): Promise<void> {
   for (const aviso of avisosProduccion(entorno)) {
     console.warn(`[aviso] ${aviso}`);
   }
-  // bodyParser:false + useBodyParser: sube el límite (default 100kb) para evidencias base64.
+  // bodyParser:false + useBodyParser: sube el límite (100 kb por defecto) porque las evidencias
+  // suben en JSON + base64: 5 MB de archivo son ~6,7 MB de texto.
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
     rawBody: true,
@@ -38,6 +41,15 @@ async function bootstrap(): Promise<void> {
   if (Number.isInteger(saltos) && saltos > 0) {
     app.set('trust proxy', saltos);
   }
+
+  // Cada petición real cuenta como uso; pasado un rato sin ninguna, el modo reposo suelta la base.
+  const reposo = app.get(ReposoService);
+  app.use((peticion: Request, _respuesta: Response, siguiente: NextFunction) => {
+    if (!esSonda(peticion.path)) {
+      reposo.registrarActividad();
+    }
+    siguiente();
+  });
 
   app.enableShutdownHooks();
   app.useWebSocketAdapter(new IoAdapter(app));

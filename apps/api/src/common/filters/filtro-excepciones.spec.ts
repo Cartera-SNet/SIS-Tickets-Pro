@@ -37,6 +37,25 @@ describe('FiltroExcepciones', () => {
     ]);
   });
 
+  it('responde 413 claro cuando el cuerpo supera el límite', () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    const excedido = Object.assign(new Error('request entity too large'), { type: 'entity.too.large' });
+    new FiltroExcepciones().catch(excedido, hostCon({ status, json }));
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json.mock.calls[0][0].error.code).toBe('validation_error');
+    expect(json.mock.calls[0][0].error.message).toContain('5 MB');
+  });
+
+  it('responde 400 cuando el JSON llega malformado', () => {
+    const json = jest.fn();
+    const status = jest.fn().mockReturnValue({ json });
+    const roto = Object.assign(new SyntaxError('Unexpected token'), { type: 'entity.parse.failed' });
+    new FiltroExcepciones().catch(roto, hostCon({ status, json }));
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json.mock.calls[0][0].error.message).not.toContain('Unexpected token');
+  });
+
   it('mapea 403 a forbidden', () => {
     const json = jest.fn();
     const status = jest.fn().mockReturnValue({ json });

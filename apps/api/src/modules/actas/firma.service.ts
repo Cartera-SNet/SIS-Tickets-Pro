@@ -4,6 +4,7 @@ import { HttpException, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit } 
 import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { ReposoService } from '../reposo/reposo.service';
 import { codigoSeis, hashToken, tokenOpaco } from '../auth/cripto';
 import type { Principal } from '../auth/reglas-acceso';
 import { puedeTransicionar, type EstadoTicket } from '../tickets/maquina-estados';
@@ -39,10 +40,15 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly avisos: AvisosService,
+    private readonly reposo: ReposoService,
   ) {}
 
   onModuleInit(): void {
     this.reloj = setInterval(() => {
+      // Mientras la app descansa no se consulta la base: al despertar se ponen al día los recordatorios.
+      if (this.reposo.estaDormido()) {
+        return;
+      }
       void this.recordar().catch(() => undefined);
     }, 60_000);
     this.reloj.unref?.();

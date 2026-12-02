@@ -65,21 +65,17 @@ export class FiltroExcepciones implements ExceptionFilter {
         message = MENSAJE_POR_CODIGO[code] ?? MENSAJE_POR_CODIGO.internal_error;
       }
     } else {
-      const texto = exception instanceof Error ? exception.message : 'error';
-      const demasiadoGrande =
-        /entity too large|payload too large|request entity too large/i.test(texto) ||
-        (exception as { type?: string; status?: number })?.type === 'entity.too.large' ||
-        (exception as { status?: number })?.status === 413;
-      if (demasiadoGrande) {
-        status = HttpStatus.PAYLOAD_TOO_LARGE;
+      const conocido = errorDeCuerpo(exception);
+      if (conocido) {
+        status = conocido.status;
         code = 'validation_error';
-        message = 'El archivo es demasiado grande. Máximo 5 MB.';
+        message = conocido.message;
       } else {
         this.logger.error(
           JSON.stringify({
             msg: 'error_no_controlado',
             requestId,
-            detalle: redactarSecretos(texto),
+            detalle: redactarSecretos(exception instanceof Error ? exception.message : 'error'),
           }),
         );
       }
@@ -95,6 +91,22 @@ export class FiltroExcepciones implements ExceptionFilter {
     };
     respuesta.status(status).json(cuerpo);
   }
+}
+
+/** Errores del lector de cuerpos de Express: son del cliente, no fallos internos. */
+function errorDeCuerpo(exception: unknown): { status: number; message: string } | null {
+  if (!exception || typeof exception !== 'object') {
+    return null;
+  }
+  const { type, status } = exception as { type?: unknown; status?: unknown };
+  const texto = exception instanceof Error ? exception.message : '';
+  if (type === 'entity.too.large' || status === 413 || /entity too large|payload too large/i.test(texto)) {
+    return { status: HttpStatus.PAYLOAD_TOO_LARGE, message: 'El archivo es demasiado grande. Máximo 5 MB.' };
+  }
+  if (type === 'entity.parse.failed') {
+    return { status: HttpStatus.BAD_REQUEST, message: 'El cuerpo de la solicitud no es un JSON válido.' };
+  }
+  return null;
 }
 
 function mensajeExplicito(body: unknown): { code: string; message: string } | null {
