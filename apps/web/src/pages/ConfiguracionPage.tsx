@@ -1,20 +1,54 @@
+import {
+  ApartmentOutlined,
+  BellOutlined,
+  MessageOutlined,
+  RobotOutlined,
+  TeamOutlined,
+} from '@ant-design/icons';
 import { Button } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
+import { useAvisarEnVista } from '../ui/avisar';
 
 type Fallo = { id: string; nombre: string; reintentos: number; fecha: string };
 
-const ENLACES = [
-  { to: '/configuracion/catalogos', titulo: 'Catálogos y tiempos', nota: 'Categorías, sedes, tipos de personal y ANS.' },
-  { to: '/configuracion/usuarios', titulo: 'Usuarios y roles', nota: 'Vincula Esculapio, correo y WhatsApp.' },
-  { to: '/configuracion/matriz', titulo: 'Matriz de avisos', nota: 'Qué evento notifica y por qué canal.' },
-  { to: '/configuracion/agente', titulo: 'Agente IA', nota: 'Confianza, intentos guiados y privacidad.' },
-  { to: '/configuracion/plantillas', titulo: 'Plantillas de WhatsApp', nota: 'Estado de aprobación en Meta.' },
+const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] = [
+  {
+    to: '/configuracion/catalogos',
+    titulo: 'Catálogos y tiempos',
+    nota: 'Categorías, sedes, tipos de personal y ANS.',
+    icono: <ApartmentOutlined />,
+  },
+  {
+    to: '/configuracion/usuarios',
+    titulo: 'Usuarios y roles',
+    nota: 'Vincula Esculapio, correo y WhatsApp.',
+    icono: <TeamOutlined />,
+  },
+  {
+    to: '/configuracion/matriz',
+    titulo: 'Matriz de avisos',
+    nota: 'Qué evento notifica y por qué canal.',
+    icono: <BellOutlined />,
+  },
+  {
+    to: '/configuracion/agente',
+    titulo: 'Agente IA',
+    nota: 'Confianza, intentos guiados y privacidad.',
+    icono: <RobotOutlined />,
+  },
+  {
+    to: '/configuracion/plantillas',
+    titulo: 'Plantillas de WhatsApp',
+    nota: 'Estado de aprobación en Meta.',
+    icono: <MessageOutlined />,
+  },
 ];
 
 export function ConfiguracionPage() {
   const sesion = useOutletContext<Sesion | null>();
+  const avisar = useAvisarEnVista();
   const [fallidos, setFallidos] = useState<Fallo[]>([]);
   const [aviso, setAviso] = useState('');
   const puede = sesion?.permisos.includes('configuracion.editar') ?? false;
@@ -31,14 +65,16 @@ export function ConfiguracionPage() {
   async function ensayar() {
     try {
       await api('/api/cola/ensayo', { method: 'POST' });
-      setAviso('Se encoló un fallo de prueba. Actualiza para verlo en la lista.');
+      avisar('Se encoló un fallo de prueba. Actualiza para verlo en la lista.');
+      const lista = await api<Fallo[]>('/api/cola/fallidos');
+      setFallidos(lista);
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo encolar.');
+      avisar(error instanceof ErrorHttp ? error.message : 'No se pudo encolar.');
     }
   }
 
   return (
-    <section>
+    <section className="config-page">
       <div className="pagina-cabecera">
         <div>
           <h1>Configuración</h1>
@@ -48,39 +84,63 @@ export function ConfiguracionPage() {
 
       <div className="config-rejilla">
         {ENLACES.map((enlace) => (
-          <Link key={enlace.to} className="enlace-config" to={enlace.to}>
-            <strong>{enlace.titulo}</strong>
-            <small>{enlace.nota}</small>
+          <Link key={enlace.to} className="enlace-config enlace-config-rico" to={enlace.to}>
+            <span className="enlace-config-icono" aria-hidden="true">
+              {enlace.icono}
+            </span>
+            <span className="enlace-config-texto">
+              <strong>{enlace.titulo}</strong>
+              <small>{enlace.nota}</small>
+            </span>
           </Link>
         ))}
       </div>
 
-      {!puede && <p>El resto de parámetros queda para quien tenga permiso de configuración.</p>}
+      {!puede && (
+        <article className="panel-tarjeta">
+          <h2>Permisos</h2>
+          <p>El resto de parámetros queda para quien tenga permiso de configuración.</p>
+        </article>
+      )}
+
       {puede && (
         <article className="panel-tarjeta">
-          <h2>Cola de trabajos fallidos</h2>
+          <div className="panel-titulo">
+            <h2>Cola de trabajos fallidos</h2>
+            <span className="chip-suave">{fallidos.length} pendientes</span>
+          </div>
           <p>WhatsApp, correo, recordatorios y órdenes se reintentan con espera creciente.</p>
           {aviso && <p className="aviso-db">{aviso}</p>}
-          <Button onClick={() => void ensayar()} style={{ marginBottom: 12 }}>
-            Encolar un fallo de prueba
-          </Button>
-          <table className="tabla-sis">
-            <thead>
-              <tr>
-                <th>Trabajo</th>
-                <th>Reintentos</th>
-              </tr>
-            </thead>
-            <tbody>
-              {fallidos.map((fallo) => (
-                <tr key={fallo.id}>
-                  <td>{fallo.nombre}</td>
-                  <td>{fallo.reintentos}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {fallidos.length === 0 && !aviso && <p>No hay trabajos fallidos.</p>}
+          <div className="config-acciones">
+            <Button onClick={() => void ensayar()}>Encolar un fallo de prueba</Button>
+          </div>
+          {fallidos.length === 0 && !aviso ? (
+            <div className="vacio-caja">
+              <strong>No hay trabajos fallidos</strong>
+              <p>Cuando un envío falle aparecerá aquí con sus reintentos.</p>
+            </div>
+          ) : (
+            <div className="tabla-scroll">
+              <table className="tabla-sis">
+                <thead>
+                  <tr>
+                    <th>Trabajo</th>
+                    <th>Reintentos</th>
+                    <th>Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {fallidos.map((fallo) => (
+                    <tr key={fallo.id}>
+                      <td>{fallo.nombre}</td>
+                      <td>{fallo.reintentos}</td>
+                      <td>{fallo.fecha ? new Date(fallo.fecha).toLocaleString('es-CO') : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </article>
       )}
     </section>
