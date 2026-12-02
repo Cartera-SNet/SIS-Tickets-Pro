@@ -273,11 +273,8 @@ export function InicioPage() {
         </article>
 
         <article className="panel-tarjeta panel-cta-ia">
-          <h2>Agente IA · WhatsApp</h2>
-          <p>El asistente atiende N1 y te avisa cuando necesita intervención humana.</p>
-          <Button type="primary" icon={<RobotOutlined />} onClick={() => navigate('/agente')}>
-            Abrir conversaciones
-          </Button>
+          <h2>Agente IA</h2>
+          <p>Usa el ícono del robot abajo a la derecha para consultar equipo, red o apps básicas desde cualquier pantalla.</p>
         </article>
       </div>
     </section>

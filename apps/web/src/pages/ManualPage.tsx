@@ -88,11 +88,11 @@ const SECCIONES: Seccion[] = [
     pasos: ['Asignación: reparte los casos entre técnicos según su nivel y carga.', 'Descartes: revisa casos que se descartaron y por qué.'],
   },
   {
-    titulo: 'Agente IA (N1)',
+    titulo: 'Agente IA (flotante)',
     quien: 'Todos',
     pasos: [
-      'El ícono flotante del agente está disponible para Solicitante, Técnicos y Administrador.',
-      'Úsalo para consultar problemas de equipo, red o apps básicas. Los técnicos también ven la supervisión de WhatsApp.',
+      'No hay un módulo aparte: usa el ícono flotante del robot abajo a la derecha.',
+      'Consultas de equipo, red o apps básicas desde cualquier pantalla.',
     ],
   },
   {
@@ -139,7 +139,7 @@ const SECCIONES: Seccion[] = [
     titulo: 'Configuración',
     quien: 'Administrador',
     pasos: [
-      'Catálogos (sedes, categorías, prioridades), usuarios y permisos, matriz de notificaciones, agente y plantillas.',
+      'Catálogos (sedes, prioridades), usuarios y permisos, matriz de notificaciones, parámetros del agente y plantillas.',
       'La arquitectura, variables de entorno y despliegue están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',
     ],
     figuras: [

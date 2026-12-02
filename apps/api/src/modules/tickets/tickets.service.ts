@@ -259,15 +259,34 @@ export class TicketsService {
         prioridad: codigo,
       };
     });
+    const admins = await this.prisma.usuario.findMany({
+      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
+      select: { id: true },
+    });
     await this.avisos
       .avisar({
         evento: 'ticket_creado',
         usuarios: [solicitanteId],
         titulo: `${creado.numero} fue creado`,
         cuerpo: 'Tu caso quedó registrado.',
-        clave: () => `ticket_creado:${creado.id}`,
+        clave: () => `ticket_creado:${creado.id}:solicitante`,
+        ticketId: creado.id,
+        enlace: `/tickets/${creado.id}`,
       })
       .catch(() => undefined);
+    if (admins.length) {
+      await this.avisos
+        .avisar({
+          evento: 'ticket_creado',
+          usuarios: admins.map((admin) => admin.id),
+          titulo: `Nuevo ticket ${creado.numero}`,
+          cuerpo: `${creado.titulo}. Requiere asignación.`,
+          clave: (usuarioId) => `ticket_creado:${creado.id}:admin:${usuarioId}`,
+          ticketId: creado.id,
+          enlace: `/tickets/${creado.id}`,
+        })
+        .catch(() => undefined);
+    }
 
     const payloadBandeja = {
       id: creado.id,
@@ -286,6 +305,9 @@ export class TicketsService {
     if (creado.sedeId) {
       this.tiempo.emitirSede(creado.sedeId, 'ticket:creado', payloadBandeja);
     }
+    for (const admin of admins) {
+      this.tiempo.emitir(admin.id, 'ticket:creado', payloadBandeja);
+    }
     return creado;
   }
 
@@ -293,7 +315,7 @@ export class TicketsService {
     actor: Principal,
     ticketId: string,
     destino: EstadoTicket,
-    entrada: { solucionAplicada?: string; motivo?: string },
+    entrada: { solucionAplicada?: string; motivo?: string; causa?: string },
   ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
@@ -305,8 +327,13 @@ export class TicketsService {
     const estuvoEnSitio =
       ticket.estado === 'EN_SITIO' ||
       ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
+    const causa = entrada.causa?.trim() || '';
+    const solucionBase = entrada.solucionAplicada?.trim() || '';
+    const solucionAplicada = [causa ? `Causa / gestión: ${causa}` : '', solucionBase]
+      .filter(Boolean)
+      .join('\n\n') || ticket.solucionAplicada;
     const decision = puedeTransicionar(ticket.estado, destino, {
-      solucionAplicada: entrada.solucionAplicada ?? ticket.solucionAplicada,
+      solucionAplicada: solucionAplicada ?? ticket.solucionAplicada,
       motivo: entrada.motivo,
       estuvoEnSitio,
       actaFirmada: false,
@@ -319,7 +346,7 @@ export class TicketsService {
       where: { id: ticket.id },
       data: {
         estado: destino,
-        solucionAplicada: entrada.solucionAplicada?.trim() || ticket.solucionAplicada,
+        solucionAplicada: solucionAplicada || ticket.solucionAplicada,
         motivoDescarte: destino === 'DESCARTADO' ? entrada.motivo?.trim() : ticket.motivoDescarte,
         fechaResolucion: destino === 'RESUELTO' ? new Date() : ticket.fechaResolucion,
       },
@@ -330,7 +357,11 @@ export class TicketsService {
         usuarioId: actor.id,
         tipo: 'cambio_estado',
         datosPrevios: { estado: ticket.estado },
-        datosNuevos: { estado: destino },
+        datosNuevos: {
+          estado: destino,
+          causa: causa || null,
+          solucionAplicada: solucionBase || null,
+        },
       },
     });
     const payload = {
@@ -1086,10 +1117,19 @@ export class TicketsService {
         usuarios: [responsable.id, ticket.solicitanteId],
         titulo: `${ticket.numero} asignado`,
         cuerpo: `Responsable: ${responsable.nombre}.`,
-        clave: () => `asignado:${ticketId}:${responsable.id}:${Date.now()}`,
+        clave: (usuarioId) => `asignado:${ticketId}:${responsable.id}:${usuarioId}:${Date.now()}`,
+        ticketId,
+        enlace: `/tickets/${ticketId}`,
       })
       .catch(() => undefined);
-    this.tiempo.emitir(responsable.id, 'ticket:asignado', { ticketId, numero: ticket.numero, responsableId });
+    const payloadAsignado = {
+      ticketId,
+      numero: ticket.numero,
+      responsableId,
+      responsableNombre: responsable.nombre,
+    };
+    this.tiempo.emitir(responsable.id, 'ticket:asignado', { ...payloadAsignado, rolDestino: 'tecnico' });
+    this.tiempo.emitir(ticket.solicitanteId, 'ticket:asignado', { ...payloadAsignado, rolDestino: 'solicitante' });
     this.tiempo.emitirTicket(ticketId, 'ticket:estado', { ticketId, estado, responsableId });
     return { id: ticketId, responsableId, estado };
   }

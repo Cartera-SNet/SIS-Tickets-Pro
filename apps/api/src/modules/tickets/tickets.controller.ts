@@ -118,6 +118,10 @@ class EstadoDto {
   @IsOptional()
   @IsString()
   motivo?: string;
+
+  @IsOptional()
+  @IsString()
+  causa?: string;
 }
 
 @Controller('api/tickets')

@@ -105,6 +105,11 @@ export function TicketDetallePage() {
   const [actaActividades, setActaActividades] = useState('');
   const [actaEstadoFinal, setActaEstadoFinal] = useState('Operativo');
   const [generandoActa, setGenerandoActa] = useState(false);
+  const [asignarResponsableId, setAsignarResponsableId] = useState('');
+  const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'RESUELTO'>('RESUELTO');
+  const [gestionCausa, setGestionCausa] = useState('');
+  const [gestionSolucion, setGestionSolucion] = useState('');
+  const [guardandoGestion, setGuardandoGestion] = useState(false);
   pestanaRef.current = pestana;
 
   function cargar() {
@@ -473,20 +478,83 @@ export function TicketDetallePage() {
     }
   }
 
-  async function marcarResuelto() {
-    const solucion = window.prompt('Describe la solución aplicada para avisar al solicitante');
-    if (!solucion?.trim()) {
+  async function asignarResponsable() {
+    if (!asignarResponsableId) {
+      avisarEnVista('Elige el técnico o administrador responsable.', 'asignar-responsable');
       return;
     }
     try {
-      await api(`/api/tickets/${id}/estado`, {
+      await api(`/api/tickets/${id}/asignar`, {
         method: 'POST',
-        body: { estado: 'RESUELTO', solucionAplicada: solucion },
+        body: { responsableId: asignarResponsableId },
       });
-      setActaActividades(solucion.trim());
+      avisarEnVista('Ticket asignado. El solicitante recibe una alerta.');
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo avisar la solución.');
+      avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo asignar.');
+    }
+  }
+
+  async function guardarGestionSolucion() {
+    if (gestionEstado === 'RESUELTO' && gestionSolucion.trim().length < 4) {
+      avisarEnVista('Describe la solución aplicada.', 'gestion-solucion');
+      return;
+    }
+    if (gestionEstado === 'RESUELTO' && gestionCausa.trim().length < 4) {
+      avisarEnVista('Indica la causa o gestión de la causa.', 'gestion-causa');
+      return;
+    }
+    const origen = ticket?.estado;
+    if (!origen) {
+      return;
+    }
+    setGuardandoGestion(true);
+    try {
+      let destino: 'EN_ATENCION_N1' | 'EN_PROCESO' | 'RESUELTO' = gestionEstado;
+      if (gestionEstado === 'EN_PROCESO') {
+        if (origen === 'NUEVO') {
+          destino = 'EN_ATENCION_N1';
+        } else if (origen === 'EN_ATENCION_N1') {
+          avisarEnVista('El caso ya está en atención. Cuando termines, márcalo como Solucionado.');
+          setGuardandoGestion(false);
+          return;
+        } else {
+          destino = 'EN_PROCESO';
+        }
+      } else {
+        if (origen === 'NUEVO') {
+          await api(`/api/tickets/${id}/estado`, { method: 'POST', body: { estado: 'EN_ATENCION_N1' } });
+        } else if (['ASIGNADO', 'REABIERTO', 'ESCALADO'].includes(origen)) {
+          await api(`/api/tickets/${id}/estado`, {
+            method: 'POST',
+            body: { estado: origen === 'ESCALADO' ? 'ASIGNADO' : 'EN_PROCESO' },
+          }).catch(() => undefined);
+        }
+        destino = 'RESUELTO';
+      }
+      await api(`/api/tickets/${id}/estado`, {
+        method: 'POST',
+        body: {
+          estado: destino,
+          solucionAplicada: gestionSolucion.trim() || undefined,
+          causa: gestionCausa.trim() || undefined,
+        },
+      });
+      if (gestionSolucion.trim()) {
+        setActaActividades(gestionSolucion.trim());
+      }
+      avisarEnVista(
+        destino === 'RESUELTO'
+          ? 'Solución registrada. El solicitante debe confirmar el cierre.'
+          : 'El ticket quedó en proceso de atención.',
+      );
+      setGestionCausa('');
+      setGestionSolucion('');
+      cargar();
+    } catch (error) {
+      avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo registrar la gestión.');
+    } finally {
+      setGuardandoGestion(false);
     }
   }
 
@@ -812,12 +880,15 @@ export function TicketDetallePage() {
           </div>
         </div>
         <div className="detalle-acciones">
+          {sesion?.permisos.includes('tickets.asignar') && (
+            <Button onClick={() => setPestana('info')}>Asignar</Button>
+          )}
           {sesion?.permisos.includes('tickets.escalar') && (
             <Button onClick={() => setPestana('info')}>Escalar</Button>
           )}
           {sesion?.permisos.includes('tickets.resolver') && ticket.estado !== 'RESUELTO' && ticket.estado !== 'CERRADO' && (
-            <Button type="primary" onClick={() => void marcarResuelto()}>
-              Avisar solución al solicitante
+            <Button type="primary" onClick={() => setPestana('info')}>
+              Gestión de solución
             </Button>
           )}
         </div>
@@ -886,6 +957,84 @@ export function TicketDetallePage() {
               </div>
             )}
           </article>
+
+          {Boolean(sesion?.permisos.includes('tickets.asignar')) &&
+            ticket.estado !== 'RESUELTO' &&
+            ticket.estado !== 'CERRADO' && (
+              <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+                <h2>Asignar responsable</h2>
+                <p>Asigna el caso a un técnico o al administrador. No se pide motivo.</p>
+                <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
+                  <Select
+                    id="asignar-responsable"
+                    aria-label="Asignar a"
+                    style={{ minWidth: 260, flex: 1 }}
+                    value={asignarResponsableId || undefined}
+                    onChange={setAsignarResponsableId}
+                    placeholder="Técnico o administrador"
+                    options={tecnicos.map((tecnico) => ({
+                      value: tecnico.id,
+                      label: `${tecnico.nombre} · ${tecnico.niveles.join(', ')}`,
+                    }))}
+                  />
+                  <Button type="primary" onClick={() => void asignarResponsable()}>
+                    Asignar
+                  </Button>
+                </div>
+              </article>
+            )}
+
+          {Boolean(sesion?.permisos.includes('tickets.resolver')) &&
+            ticket.estado !== 'RESUELTO' &&
+            ticket.estado !== 'CERRADO' &&
+            !String(ticket.estado).startsWith('CERRADO') && (
+              <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+                <h2>Gestión de la solución</h2>
+                <p>
+                  Detalla la causa, la solución aplicada y el estado del caso (en proceso o solucionado). El cierre
+                  definitivo lo confirma el solicitante.
+                </p>
+                <div className="config-form-grid" style={{ maxWidth: '100%' }}>
+                  <label>
+                    Estado de gestión
+                    <Select
+                      value={gestionEstado}
+                      onChange={setGestionEstado}
+                      options={[
+                        { value: 'EN_PROCESO', label: 'En proceso' },
+                        { value: 'RESUELTO', label: 'Solucionado (avisar al solicitante)' },
+                      ]}
+                    />
+                  </label>
+                  <div />
+                  <label style={{ gridColumn: '1 / -1' }}>
+                    Gestión / causa
+                    <Input.TextArea
+                      id="gestion-causa"
+                      rows={3}
+                      value={gestionCausa}
+                      onChange={(evento) => setGestionCausa(evento.target.value)}
+                      placeholder="Qué causó el incidente y cómo se gestionó…"
+                    />
+                  </label>
+                  <label style={{ gridColumn: '1 / -1' }}>
+                    Solución aplicada
+                    <Input.TextArea
+                      id="gestion-solucion"
+                      rows={3}
+                      value={gestionSolucion}
+                      onChange={(evento) => setGestionSolucion(evento.target.value)}
+                      placeholder="Qué se hizo para resolver el caso…"
+                    />
+                  </label>
+                </div>
+                <div className="config-acciones">
+                  <Button type="primary" loading={guardandoGestion} onClick={() => void guardarGestionSolucion()}>
+                    Registrar gestión
+                  </Button>
+                </div>
+              </article>
+            )}
 
           {puedeEscalar && nivelesEscala.length > 0 && (
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>

@@ -12,7 +12,6 @@ import { ManualPage } from './pages/ManualPage';
 import { NuevoTicketPage } from './pages/NuevoTicketPage';
 import { CatalogosPage } from './pages/CatalogosPage';
 import { AsignacionPage } from './pages/AsignacionPage';
-import { AgentePage } from './pages/AgentePage';
 import { ActasPage } from './pages/ActasPage';
 import { ActaDetallePage } from './pages/ActaDetallePage';
 import { FirmarPage } from './pages/FirmarPage';
@@ -100,7 +99,7 @@ export function App() {
               <Route path="tickets/:id" element={<TicketDetallePage />} />
               <Route path="configuracion/catalogos" element={<CatalogosPage />} />
               <Route path="configuracion/usuarios" element={<UsuariosPage />} />
-              <Route path="agente" element={<AgentePage />} />
+              <Route path="agente" element={<Navigate to="/" replace />} />
               <Route path="preventivo" element={<PreventivoPage />} />
               <Route path="preventivo/ordenes/:id" element={<OrdenPreventivaPage />} />
               <Route path="preventivo/equipos/:id" element={<EquipoHistorialPage />} />

@@ -28,7 +28,6 @@ const ICONOS: Record<string, ReactNode> = {
   '/': <DashboardOutlined />,
   '/tickets': <UnorderedListOutlined />,
   '/tickets/nuevo': <FileAddOutlined />,
-  '/agente': <RobotOutlined />,
   '/preventivo': <CalendarOutlined />,
   '/actas': <FileDoneOutlined />,
   '/notificaciones': <BellOutlined />,
@@ -136,13 +135,21 @@ export function AppLayout() {
     );
     const offAsignado = on(
       'ticket:asignado',
-      ((payload: { ticketId?: string; numero?: string }) => {
+      ((payload: {
+        ticketId?: string;
+        numero?: string;
+        responsableNombre?: string;
+        rolDestino?: string;
+      }) => {
         if (!payload.ticketId) {
           return;
         }
+        const paraSolicitante = payload.rolDestino === 'solicitante' || sesion?.rol === 'SOLICITANTE';
         mostrar({
           titulo: `${payload.numero ?? 'Ticket'} asignado`,
-          cuerpo: 'Te asignaron un caso para atención.',
+          cuerpo: paraSolicitante
+            ? `Tu caso quedó a cargo de ${payload.responsableNombre ?? 'un técnico'}.`
+            : 'Te asignaron un caso para atención.',
           href: `/tickets/${payload.ticketId}`,
         });
         setNoLeidas((n) => n + 1);
@@ -166,12 +173,13 @@ export function AppLayout() {
       'ticket:creado',
       ((payload: { id?: string; ticketId?: string; numero?: string; titulo?: string }) => {
         const id = payload.id ?? payload.ticketId;
-        if (!id || !esMesa) {
+        const esAdmin = sesion?.rol === 'ADMINISTRADOR';
+        if (!id || (!esMesa && !esAdmin)) {
           return;
         }
         mostrar({
           titulo: `Nuevo ticket ${payload.numero ?? ''}`.trim(),
-          cuerpo: payload.titulo ?? 'Caso creado',
+          cuerpo: payload.titulo ?? 'Caso creado · requiere asignación',
           href: `/tickets/${id}`,
         });
         setNoLeidas((n) => n + 1);
@@ -208,7 +216,7 @@ export function AppLayout() {
       offNotificacion();
       offPendientes();
     };
-  }, [sesion?.id, esMesa, mostrar, on]);
+  }, [sesion?.id, sesion?.rol, esMesa, mostrar, on]);
 
   function buscar() {
     const texto = busqueda.trim();

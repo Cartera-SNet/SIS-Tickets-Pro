@@ -1,14 +1,16 @@
-import { Button, Checkbox, Form, Input, Modal, Select } from 'antd';
+import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
 
-type Subcategoria = { id: string; nombre: string };
-type Categoria = { id: string; nombre: string; subcategorias: Subcategoria[] };
+type Subcategoria = { id: string; nombre: string; categoriaId: string; categoriaNombre: string };
+type Categoria = { id: string; nombre: string; subcategorias: { id: string; nombre: string }[] };
 type Sede = { id: string; nombre: string; ubicaciones: { id: string; nombre: string; piso: string | null }[] };
 type Equipo = { id: string; placa: string | null; tipo: string };
+
+const CATEGORIAS_OCULTAS = new Set(['cuentas']);
 
 function textoEquipo(nombre?: string | null, serial?: string | null) {
   const partes = [nombre?.trim(), serial?.trim() ? `Serial: ${serial.trim()}` : ''].filter(Boolean);
@@ -20,14 +22,11 @@ export function NuevoTicketPage() {
   const [params] = useSearchParams();
   const [form] = Form.useForm();
   const avisarEnVista = useAvisarEnVista();
-  const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [tipos, setTipos] = useState<Subcategoria[]>([]);
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
-  const [categoriaId, setCategoriaId] = useState<string>();
-  const [tiposElegidos, setTiposElegidos] = useState<string[]>([]);
-  const [observacionOtros, setObservacionOtros] = useState('');
+  const [tipoId, setTipoId] = useState<string>();
   const [evidencias, setEvidencias] = useState<File[]>([]);
-  const [modalAbierto, setModalAbierto] = useState(false);
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
 
@@ -38,7 +37,17 @@ export function NuevoTicketPage() {
       api<Equipo[]>('/api/catalogos/equipos'),
     ])
       .then(([cats, listaSedes, listaEquipos]) => {
-        setCategorias(cats);
+        const planos = cats
+          .filter((categoria) => !CATEGORIAS_OCULTAS.has(categoria.nombre.trim().toLowerCase()))
+          .flatMap((categoria) =>
+            (categoria.subcategorias ?? []).map((sub) => ({
+              id: sub.id,
+              nombre: sub.nombre,
+              categoriaId: categoria.id,
+              categoriaNombre: categoria.nombre,
+            })),
+          );
+        setTipos(planos);
         setSedes(listaSedes);
         setEquipos(listaEquipos);
       })
@@ -58,34 +67,7 @@ export function NuevoTicketPage() {
     });
   }, [params, form]);
 
-  const categoriaActiva = useMemo(
-    () => categorias.find((item) => item.id === categoriaId) ?? null,
-    [categorias, categoriaId],
-  );
-
-  const tiposDisponibles = useMemo(() => {
-    const lista = [...(categoriaActiva?.subcategorias ?? [])];
-    if (!lista.some((item) => item.nombre.toLowerCase() === 'otros')) {
-      lista.push({ id: '__otros__', nombre: 'Otros' });
-    }
-    return lista;
-  }, [categoriaActiva]);
-
-  const eligioOtros = tiposElegidos.some((id) => {
-    const item = tiposDisponibles.find((tipo) => tipo.id === id);
-    return item?.nombre.toLowerCase() === 'otros' || id === '__otros__';
-  });
-
-  const resumenTipos = useMemo(() => {
-    const nombres = tiposDisponibles
-      .filter((tipo) => tiposElegidos.includes(tipo.id))
-      .map((tipo) =>
-        tipo.nombre.toLowerCase() === 'otros' && observacionOtros.trim()
-          ? `Otros: ${observacionOtros.trim()}`
-          : tipo.nombre,
-      );
-    return nombres.join(' · ');
-  }, [tiposDisponibles, tiposElegidos, observacionOtros]);
+  const tipoActivo = useMemo(() => tipos.find((item) => item.id === tipoId) ?? null, [tipos, tipoId]);
 
   const ubicaciones = sedes.flatMap((sede) =>
     sede.ubicaciones.map((ubicacion) => ({
@@ -95,27 +77,6 @@ export function NuevoTicketPage() {
         : `${sede.nombre} · ${ubicacion.nombre}`,
     })),
   );
-
-  function abrirCategoria(id: string) {
-    setCategoriaId(id);
-    form.setFieldValue('categoriaId', id);
-    setTiposElegidos([]);
-    setObservacionOtros('');
-    setModalAbierto(true);
-  }
-
-  function confirmarTipos() {
-    if (tiposElegidos.length === 0) {
-      avisarEnVista('Elige al menos un tipo de incidencia o solicitud.');
-      return;
-    }
-    if (eligioOtros && observacionOtros.trim().length < 4) {
-      avisarEnVista('Si eliges Otros, escribe una observación de al menos 4 caracteres.');
-      return;
-    }
-    setAviso('');
-    setModalAbierto(false);
-  }
 
   function sincronizarEquipoDesdeTexto(valor: string) {
     const serialMatch = valor.match(/Serial:\s*(.+)$/i);
@@ -129,7 +90,6 @@ export function NuevoTicketPage() {
   }
 
   async function enviar(valores: {
-    categoriaId: string;
     descripcion: string;
     ubicacionId: string;
     equipoId?: string;
@@ -137,25 +97,18 @@ export function NuevoTicketPage() {
     equipoSerial?: string;
     equipoTexto?: string;
   }) {
-    if (!tiposElegidos.length) {
-      avisarEnVista('Elige una categoría y al menos un tipo de incidencia.');
-      setModalAbierto(true);
-      return;
-    }
-    if (eligioOtros && observacionOtros.trim().length < 4) {
-      avisarEnVista('Completa la observación de Otros.');
-      setModalAbierto(true);
+    if (!tipoActivo) {
+      avisarEnVista('Elige con qué se relaciona lo que está pasando.', 'tipo-incidencia');
       return;
     }
     setEnviando(true);
     try {
-      const idsReales = tiposElegidos.filter((id) => id !== '__otros__');
       const creado = await api<{ id: string; numero: string; prioridad: string }>('/api/tickets', {
         method: 'POST',
         body: {
-          categoriaId: valores.categoriaId,
-          subcategoriaIds: idsReales,
-          observacionCategoria: eligioOtros ? observacionOtros.trim() : undefined,
+          categoriaId: tipoActivo.categoriaId,
+          subcategoriaIds: [tipoActivo.id],
+          titulo: tipoActivo.nombre.slice(0, 120),
           descripcion: valores.descripcion,
           ubicacionId: valores.ubicacionId,
           equipoId: valores.equipoId || undefined,
@@ -189,7 +142,7 @@ export function NuevoTicketPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Nuevo ticket</h1>
-          <p>Cuéntanos qué pasa con el equipo, la red o un programa y elige el tipo en la categoría.</p>
+          <p>Describe qué está pasando y elige el tipo de incidencia relacionado (equipo, red, impresión u ofimática).</p>
         </div>
       </div>
       {aviso && <p className="aviso-db">{aviso}</p>}
@@ -210,27 +163,23 @@ export function NuevoTicketPage() {
         </Form.Item>
 
         <Form.Item
-          name="categoriaId"
-          label="Categoría"
-          rules={[{ required: true, message: 'Elige una categoría' }]}
+          label="Se relaciona con"
+          required
+          help={tipoActivo ? `Área: ${tipoActivo.categoriaNombre}` : 'Elige el tipo que mejor describe el caso'}
         >
           <Select
-            placeholder="Elige una categoría"
-            value={categoriaId}
-            onChange={abrirCategoria}
-            options={categorias.map((item) => ({ value: item.id, label: item.nombre }))}
+            id="tipo-incidencia"
+            showSearch
+            optionFilterProp="label"
+            placeholder="Tipo de incidencia o solicitud"
+            value={tipoId}
+            onChange={setTipoId}
+            options={tipos.map((item) => ({
+              value: item.id,
+              label: `${item.categoriaNombre} · ${item.nombre}`,
+            }))}
           />
         </Form.Item>
-
-        {categoriaActiva && (
-          <div className="categoria-resumen">
-            <div>
-              <strong>{categoriaActiva.nombre}</strong>
-              <p>{resumenTipos || 'Sin tipos seleccionados todavía.'}</p>
-            </div>
-            <Button onClick={() => setModalAbierto(true)}>Elegir tipos</Button>
-          </div>
-        )}
 
         <Form.Item name="ubicacionId" label="Dónde está" rules={[{ required: true, message: 'Elige la ubicación' }]}>
           <Select
@@ -308,34 +257,6 @@ export function NuevoTicketPage() {
           Enviar caso
         </Button>
       </Form>
-
-      <Modal
-        title={categoriaActiva ? `Tipos · ${categoriaActiva.nombre}` : 'Tipos de incidencia'}
-        open={modalAbierto}
-        onCancel={() => setModalAbierto(false)}
-        onOk={confirmarTipos}
-        okText="Usar estos tipos"
-        cancelText="Cancelar"
-        destroyOnClose={false}
-      >
-        <p className="modal-ayuda">Marca una o varias opciones. Si eliges Otros, escribe la observación.</p>
-        <Checkbox.Group
-          className="tipos-checkboxes"
-          value={tiposElegidos}
-          onChange={(valores) => setTiposElegidos(valores as string[])}
-          options={tiposDisponibles.map((tipo) => ({ value: tipo.id, label: tipo.nombre }))}
-        />
-        {eligioOtros && (
-          <Input.TextArea
-            style={{ marginTop: 14 }}
-            rows={3}
-            value={observacionOtros}
-            onChange={(evento) => setObservacionOtros(evento.target.value)}
-            placeholder="Observación para Otros…"
-            maxLength={500}
-          />
-        )}
-      </Modal>
     </section>
   );
 }

@@ -8,7 +8,6 @@ describe('navegación y tema', () => {
       'Inicio',
       'Tickets',
       'Nuevo ticket',
-      'Agente IA (N1)',
       'Mant. preventivo',
       'Actas de cierre',
       'Notificaciones',
@@ -19,13 +18,12 @@ describe('navegación y tema', () => {
     ]);
   });
 
-  it('al solicitante le deja solicitar, seguir casos y usar el agente', () => {
+  it('al solicitante le deja solicitar, seguir casos y usar el agente flotante', () => {
     const permisos = ['tickets.crear', 'tickets.ver_propios', 'tickets.calificar', 'actas.firmar'];
     expect(menuVisible(permisos).map((item) => item.etiqueta)).toEqual([
       'Inicio',
       'Tickets',
       'Nuevo ticket',
-      'Agente IA (N1)',
       'Notificaciones',
       'Manual',
     ]);
