@@ -247,7 +247,7 @@ export function AppLayout() {
   }
 
   return (
-    <Layout className="shell-app" style={{ minHeight: '100vh' }}>
+    <Layout className="shell-app">
       <a className="saltar" href="#contenido">
         Saltar al contenido
       </a>
@@ -274,7 +274,7 @@ export function AppLayout() {
           </div>
         </div>
       </Sider>
-      <Layout>
+      <Layout className="shell-principal">
         <Header className="cabecera-app">
           <form
             className="cabecera-buscar"
