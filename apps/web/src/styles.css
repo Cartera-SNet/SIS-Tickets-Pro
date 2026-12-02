@@ -1814,41 +1814,48 @@ button:focus-visible,
 .lista-avisos {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 14px;
+  padding: 4px 2px 6px;
 }
 
 .aviso-fila {
   display: grid;
   grid-template-columns: 12px 1.4fr 0.6fr 1fr auto auto;
-  gap: 12px;
+  gap: 14px 16px;
   align-items: center;
-  padding: 14px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 18px 18px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--bg-card-2);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
 
 .aviso-fila:last-child {
-  border-bottom: 0;
+  border-bottom: 1px solid var(--border);
 }
 
 .aviso-punto {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
   border-radius: 50%;
   background: transparent;
 }
 
 .aviso-fila.sin-leer {
-  background: rgb(20 163 163 / 6%);
+  background: rgb(20 163 163 / 10%);
+  border-color: rgb(20 163 163 / 35%);
 }
 
 .aviso-fila.sin-leer .aviso-punto {
-  background: var(--text);
+  background: var(--primary-bright);
+  box-shadow: 0 0 0 4px rgb(46 196 196 / 18%);
 }
 
 .aviso-canales {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
 }
 
 .enlace-config {
@@ -2093,22 +2100,56 @@ button:focus-visible,
   width: 100%;
   text-align: left;
   cursor: pointer;
-  border: 0;
-  background: transparent;
-  color: inherit;
   font: inherit;
+  color: inherit;
+}
+
+.aviso-fila-boton:hover {
+  border-color: rgb(20 163 163 / 45%);
+  background: rgb(24 38 51 / 90%);
+}
+
+.aviso-fila-boton:focus-visible {
+  outline: 2px solid var(--primary-bright);
+  outline-offset: 2px;
+}
+
+.aviso-fila .aviso-cuerpo {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.aviso-fila .aviso-cuerpo p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.aviso-fila .aviso-fecha {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
 }
 
 .aviso-destino {
   display: inline-block;
-  margin-top: 6px;
+  margin-top: 2px;
   color: #5ecfcf;
+  font-weight: 500;
 }
 
 .aviso-marcar {
   color: var(--primary-bright);
   text-decoration: underline;
   cursor: pointer;
+  padding: 4px 2px;
+  white-space: nowrap;
+}
+
+.tabla-caja:has(.lista-avisos) {
+  padding: var(--space-md) var(--space-md);
+  background: transparent;
+  border: 0;
 }
 
 .equipo-script-ayuda {

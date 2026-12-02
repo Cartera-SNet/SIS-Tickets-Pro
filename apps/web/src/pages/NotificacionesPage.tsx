@@ -102,7 +102,7 @@ export function NotificacionesPage() {
         </Button>
       </div>
 
-      <div className="pestanas" style={{ marginBottom: 12 }}>
+      <div className="pestanas" style={{ marginBottom: 18 }}>
         <Button type={filtro === 'todas' ? 'primary' : 'default'} onClick={() => setFiltro('todas')}>
           Todas
         </Button>
@@ -127,9 +127,9 @@ export function NotificacionesPage() {
                 onClick={() => void abrirAviso(aviso)}
               >
                 <span className="aviso-punto" aria-hidden="true" />
-                <div>
+                <div className="aviso-cuerpo">
                   <strong>{aviso.titulo}</strong>
-                  <p style={{ margin: '4px 0 0' }}>{aviso.cuerpo}</p>
+                  <p>{aviso.cuerpo}</p>
                   {destino ? <small className="aviso-destino">Abrir conversación</small> : null}
                 </div>
                 <span className="chip">{aviso.evento?.startsWith('msg:') ? 'nuevo_mensaje' : (aviso.evento ?? 'aviso')}</span>
@@ -140,7 +140,7 @@ export function NotificacionesPage() {
                     </span>
                   ))}
                 </div>
-                <span style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>{hace(aviso.fecha)}</span>
+                <span className="aviso-fecha">{hace(aviso.fecha)}</span>
                 {!leida && (
                   <span
                     className="aviso-marcar"
