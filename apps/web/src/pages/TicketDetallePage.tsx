@@ -86,7 +86,8 @@ export function TicketDetallePage() {
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
 
   function avisarEnVista(mensaje: string, anclaId?: string) {
-    setAviso(mensaje);
+    // Una sola alerta: toast flotante (sin banner duplicado arriba / en el formulario).
+    setAviso('');
     mostrar({
       id: `validacion-${mensaje.slice(0, 40)}`,
       titulo: mensaje,
@@ -1153,11 +1154,6 @@ export function TicketDetallePage() {
                 Se precarga con el seguimiento del ticket {ticket.numero} (ID {ticket.id}). No reescribas datos ya
                 registrados.
               </p>
-              {aviso && (
-                <p className="aviso-db aviso-local" role="alert">
-                  {aviso}
-                </p>
-              )}
               <div className="panel-scroll-cuerpo">
                 <div className="dato-fila">
                   <span>Equipo</span>
