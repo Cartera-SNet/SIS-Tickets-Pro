@@ -292,7 +292,7 @@ export class ReportesService {
             include: { usuario: { select: { nombre: true } } },
           },
           mensajes: {
-            where: { autorTipo: { in: ['TECNICO', 'AGENTE_IA', 'SISTEMA'] } },
+            where: { autorTipo: { in: ['TECNICO', 'AGENTE_IA'] } },
             orderBy: { fecha: 'asc' },
             take: 20,
             select: { contenido: true, fecha: true, autorTipo: true },
