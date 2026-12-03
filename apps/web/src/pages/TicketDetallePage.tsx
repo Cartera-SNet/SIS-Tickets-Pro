@@ -5,6 +5,7 @@ import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase6
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { claseAns, claseEstado, claseNivel, restanteAns } from '../ui/etiquetas';
+import { detalleEventoTrazabilidad, etiquetaEventoTrazabilidad } from '../ui/trazabilidad';
 import { useAvisarEnVista } from '../ui/avisar';
 import { useToasts } from '../ui/Toasts';
 
@@ -105,7 +106,7 @@ export function TicketDetallePage() {
   const [actaEstadoFinal, setActaEstadoFinal] = useState('Operativo');
   const [generandoActa, setGenerandoActa] = useState(false);
   const [asignarResponsableId, setAsignarResponsableId] = useState('');
-  const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'RESUELTO'>('RESUELTO');
+  const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'VALIDACION'>('VALIDACION');
   const [gestionObservacion, setGestionObservacion] = useState('');
   const [guardandoGestion, setGuardandoGestion] = useState(false);
   pestanaRef.current = pestana;
@@ -501,12 +502,12 @@ export function TicketDetallePage() {
     const observacion = gestionObservacion.trim();
     setGuardandoGestion(true);
     try {
-      let destino: 'EN_ATENCION_N1' | 'EN_PROCESO' | 'RESUELTO' = gestionEstado;
+      let destino: 'EN_ATENCION_N1' | 'EN_PROCESO' | 'VALIDACION' = gestionEstado;
       if (gestionEstado === 'EN_PROCESO') {
         if (origen === 'NUEVO') {
           destino = 'EN_ATENCION_N1';
         } else if (origen === 'EN_ATENCION_N1') {
-          avisarEnVista('El caso ya está en atención. Cuando termines, márcalo como Solucionado.');
+          avisarEnVista('El caso ya está en atención. Cuando termines, márcalo como Validación.');
           setGuardandoGestion(false);
           return;
         } else {
@@ -521,14 +522,14 @@ export function TicketDetallePage() {
             body: { estado: origen === 'ESCALADO' ? 'ASIGNADO' : 'EN_PROCESO' },
           }).catch(() => undefined);
         }
-        destino = 'RESUELTO';
+        destino = 'VALIDACION';
       }
       await api(`/api/tickets/${id}/estado`, {
         method: 'POST',
         body: {
           estado: destino,
           solucionAplicada:
-            destino === 'RESUELTO'
+            destino === 'VALIDACION'
               ? observacion || 'Gestión registrada por el técnico.'
               : observacion || undefined,
         },
@@ -537,9 +538,9 @@ export function TicketDetallePage() {
         setActaActividades(observacion);
       }
       avisarEnVista(
-        destino === 'RESUELTO'
-          ? 'Solución registrada. El solicitante debe confirmar el cierre.'
-          : 'El ticket quedó en proceso de atención.',
+        destino === 'VALIDACION'
+          ? 'Caso en validación. Si el solicitante no tiene inconvenientes, se cierra en 24 horas.'
+          : 'El ticket quedó en atención.',
       );
       setGestionObservacion('');
       cargar();
@@ -869,7 +870,10 @@ export function TicketDetallePage() {
           {sesion?.permisos.includes('tickets.escalar') && (
             <Button onClick={() => setPestana('info')}>Escalar</Button>
           )}
-          {sesion?.permisos.includes('tickets.resolver') && ticket.estado !== 'RESUELTO' && ticket.estado !== 'CERRADO' && (
+          {sesion?.permisos.includes('tickets.resolver') &&
+            ticket.estado !== 'VALIDACION' &&
+            ticket.estado !== 'RESUELTO' &&
+            ticket.estado !== 'CERRADO' && (
             <Button type="primary" onClick={() => setPestana('info')}>
               Gestión de solución
             </Button>
@@ -942,6 +946,7 @@ export function TicketDetallePage() {
           </article>
 
           {Boolean(sesion?.permisos.includes('tickets.asignar')) &&
+            ticket.estado !== 'VALIDACION' &&
             ticket.estado !== 'RESUELTO' &&
             ticket.estado !== 'CERRADO' && (
               <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
@@ -968,14 +973,15 @@ export function TicketDetallePage() {
             )}
 
           {Boolean(sesion?.permisos.includes('tickets.resolver')) &&
+            ticket.estado !== 'VALIDACION' &&
             ticket.estado !== 'RESUELTO' &&
             ticket.estado !== 'CERRADO' &&
             !String(ticket.estado).startsWith('CERRADO') && (
               <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
                 <h2>Gestión de la solución</h2>
                 <p>
-                  Indica el estado del caso (en proceso o solucionado). La observación es opcional. El cierre definitivo
-                  lo confirma el solicitante.
+                  Indica si el caso está en atención o en validación. En validación, si el usuario no reporta
+                  inconvenientes, el ticket se cierra en 24 horas. La observación es opcional.
                 </p>
                 <div className="config-form-grid" style={{ maxWidth: '100%' }}>
                   <label>
@@ -984,8 +990,8 @@ export function TicketDetallePage() {
                       value={gestionEstado}
                       onChange={setGestionEstado}
                       options={[
-                        { value: 'EN_PROCESO', label: 'En proceso' },
-                        { value: 'RESUELTO', label: 'Solucionado (avisar al solicitante)' },
+                        { value: 'EN_PROCESO', label: 'En atención' },
+                        { value: 'VALIDACION', label: 'Validación (avisar al solicitante)' },
                       ]}
                     />
                   </label>
@@ -1054,12 +1060,12 @@ export function TicketDetallePage() {
             </article>
           )}
 
-          {esMio && ticket.estado === 'RESUELTO' && (
+          {esMio && (ticket.estado === 'VALIDACION' || ticket.estado === 'RESUELTO') && (
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
-              <h2>Confirmación de la solución</h2>
+              <h2>Validación de la solución</h2>
               <p>
-                El técnico indica que tu solicitud ya fue solucionada. Confirma para cerrar el caso, o indica que aún no
-                lo está (se reabre con tu comentario). Si no respondes en 24 horas, el caso se cierra automáticamente.
+                El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes inconvenientes (se
+                reabre con tu comentario). Si no respondes en 24 horas, el caso se cierra automáticamente.
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
                 <InputNumber min={1} max={5} value={calificacion} onChange={(valor) => setCalificacion(Number(valor ?? 5))} />
@@ -1217,19 +1223,25 @@ export function TicketDetallePage() {
                 </div>
               )}
               <ol className="linea-tiempo">
-                {linea.map((fila, indice) => (
-                  <li key={`${fila.fecha}-${indice}`}>
-                    <time>{new Date(fila.fecha).toLocaleString('es-CO')}</time>
-                    <strong>{fila.tipo}</strong>
-                    <span>{fila.quien}</span>
-                  </li>
-                ))}
+                {linea.map((fila, indice) => {
+                  const detalle = detalleEventoTrazabilidad(fila.tipo, fila.detalle);
+                  return (
+                    <li key={`${fila.fecha}-${indice}`}>
+                      <time>{new Date(fila.fecha).toLocaleString('es-CO')}</time>
+                      <strong>{etiquetaEventoTrazabilidad(fila.tipo)}</strong>
+                      <span>
+                        {fila.quien}
+                        {detalle ? ` — ${detalle}` : ''}
+                      </span>
+                    </li>
+                  );
+                })}
                 {ticket.mensajes
                   .filter((mensaje) => mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'AGENTE_IA')
                   .map((mensaje) => (
                     <li key={`msg-${mensaje.id}`}>
                       <time>{new Date(mensaje.fecha).toLocaleString('es-CO')}</time>
-                      <strong>Respuesta de soporte</strong>
+                      <strong>Respuesta al solicitante</strong>
                       <span>
                         {mensaje.autor}: {mensaje.contenido}
                       </span>

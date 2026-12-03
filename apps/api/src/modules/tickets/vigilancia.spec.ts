@@ -13,6 +13,7 @@ describe('vigilancia de plazos', () => {
   it('cierra un resuelto si nadie confirma a tiempo', () => {
     const ayer = new Date('2026-11-23T15:00:00Z');
     expect(debeCerrarSinConfirmacion('RESUELTO', ayer, ahora, 24)).toBe(true);
+    expect(debeCerrarSinConfirmacion('VALIDACION', ayer, ahora, 24)).toBe(true);
     expect(debeCerrarSinConfirmacion('RESUELTO', new Date('2026-11-24T14:00:00Z'), ahora, 24)).toBe(false);
     expect(debeReabrirSinConfirmacion('RESUELTO', false, ayer, ahora, 24)).toBe(true);
   });

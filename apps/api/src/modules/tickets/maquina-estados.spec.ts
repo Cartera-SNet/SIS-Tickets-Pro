@@ -16,6 +16,14 @@ describe('máquina de estados', () => {
     expect(resultado.ok).toBe(true);
   });
 
+  it('pasa a validación cuando hay solución', () => {
+    const resultado = puedeTransicionar('EN_PROCESO', 'VALIDACION', {
+      ...remoto,
+      solucionAplicada: 'Se reinició el servicio de impresión.',
+    });
+    expect(resultado.ok).toBe(true);
+  });
+
   it('un caso en sitio no se cierra sin acta', () => {
     const resultado = puedeTransicionar('RESUELTO', 'CERRADO', {
       ...remoto,

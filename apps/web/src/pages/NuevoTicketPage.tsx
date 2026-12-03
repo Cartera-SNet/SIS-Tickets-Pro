@@ -1,16 +1,13 @@
 import { Button, Form, Input, Select } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, api } from '../api/http';
+import { capturarEquipoLocal } from '../lib/capturar-equipo';
 import { useAvisarEnVista } from '../ui/avisar';
 
-type Subcategoria = { id: string; nombre: string; categoriaId: string; categoriaNombre: string };
-type Categoria = { id: string; nombre: string; subcategorias: { id: string; nombre: string }[] };
 type Sede = { id: string; nombre: string; ubicaciones: { id: string; nombre: string; piso: string | null }[] };
 type Equipo = { id: string; placa: string | null; tipo: string };
-
-const CATEGORIAS_OCULTAS = new Set(['cuentas']);
 
 function textoEquipo(nombre?: string | null, serial?: string | null) {
   const partes = [nombre?.trim(), serial?.trim() ? `Serial: ${serial.trim()}` : ''].filter(Boolean);
@@ -22,32 +19,17 @@ export function NuevoTicketPage() {
   const [params] = useSearchParams();
   const [form] = Form.useForm();
   const avisarEnVista = useAvisarEnVista();
-  const [tipos, setTipos] = useState<Subcategoria[]>([]);
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
-  const [tipoId, setTipoId] = useState<string>();
   const [evidencias, setEvidencias] = useState<File[]>([]);
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [detectandoEquipo, setDetectandoEquipo] = useState(true);
+  const [equipoOrigen, setEquipoOrigen] = useState<'url' | 'agente' | 'vacio'>('vacio');
 
   useEffect(() => {
-    Promise.all([
-      api<Categoria[]>('/api/catalogos/categorias'),
-      api<Sede[]>('/api/catalogos/sedes'),
-      api<Equipo[]>('/api/catalogos/equipos'),
-    ])
-      .then(([cats, listaSedes, listaEquipos]) => {
-        const planos = cats
-          .filter((categoria) => !CATEGORIAS_OCULTAS.has(categoria.nombre.trim().toLowerCase()))
-          .flatMap((categoria) =>
-            (categoria.subcategorias ?? []).map((sub) => ({
-              id: sub.id,
-              nombre: sub.nombre,
-              categoriaId: categoria.id,
-              categoriaNombre: categoria.nombre,
-            })),
-          );
-        setTipos(planos);
+    Promise.all([api<Sede[]>('/api/catalogos/sedes'), api<Equipo[]>('/api/catalogos/equipos')])
+      .then(([listaSedes, listaEquipos]) => {
         setSedes(listaSedes);
         setEquipos(listaEquipos);
       })
@@ -55,19 +37,46 @@ export function NuevoTicketPage() {
   }, []);
 
   useEffect(() => {
-    const equipo = params.get('equipo')?.trim() || '';
-    const serial = params.get('serial')?.trim() || '';
-    if (!equipo && !serial) {
-      return;
+    let cancelado = false;
+    async function precargarEquipo() {
+      setDetectandoEquipo(true);
+      const desdeUrl = {
+        nombre: params.get('equipo')?.trim() || '',
+        serial: params.get('serial')?.trim() || '',
+      };
+      if (desdeUrl.nombre || desdeUrl.serial) {
+        if (!cancelado) {
+          form.setFieldsValue({
+            equipoNombre: desdeUrl.nombre,
+            equipoSerial: desdeUrl.serial,
+            equipoTexto: textoEquipo(desdeUrl.nombre, desdeUrl.serial),
+          });
+          setEquipoOrigen('url');
+          setDetectandoEquipo(false);
+        }
+        return;
+      }
+      const local = await capturarEquipoLocal();
+      if (cancelado) {
+        return;
+      }
+      if (local?.nombre || local?.serial) {
+        form.setFieldsValue({
+          equipoNombre: local.nombre,
+          equipoSerial: local.serial,
+          equipoTexto: textoEquipo(local.nombre, local.serial),
+        });
+        setEquipoOrigen('agente');
+      } else {
+        setEquipoOrigen('vacio');
+      }
+      setDetectandoEquipo(false);
     }
-    form.setFieldsValue({
-      equipoNombre: equipo,
-      equipoSerial: serial,
-      equipoTexto: textoEquipo(equipo, serial),
-    });
+    void precargarEquipo();
+    return () => {
+      cancelado = true;
+    };
   }, [params, form]);
-
-  const tipoActivo = useMemo(() => tipos.find((item) => item.id === tipoId) ?? null, [tipos, tipoId]);
 
   const ubicaciones = sedes.flatMap((sede) =>
     sede.ubicaciones.map((ubicacion) => ({
@@ -78,42 +87,39 @@ export function NuevoTicketPage() {
     })),
   );
 
-  function sincronizarEquipoDesdeTexto(valor: string) {
-    const serialMatch = valor.match(/Serial:\s*(.+)$/i);
-    if (serialMatch) {
-      const serial = serialMatch[1].trim();
-      const nombre = valor.slice(0, serialMatch.index).replace(/[·|]\s*$/, '').trim();
-      form.setFieldsValue({ equipoNombre: nombre, equipoSerial: serial });
-      return;
-    }
-    form.setFieldsValue({ equipoNombre: valor.trim(), equipoSerial: form.getFieldValue('equipoSerial') });
-  }
-
   async function enviar(valores: {
     descripcion: string;
     ubicacionId: string;
     equipoId?: string;
     equipoNombre?: string;
     equipoSerial?: string;
-    equipoTexto?: string;
   }) {
-    if (!tipoActivo) {
-      avisarEnVista('Elige con qué se relaciona lo que está pasando.', 'tipo-incidencia');
-      return;
-    }
     setEnviando(true);
     try {
+      let equipoNombre = valores.equipoNombre?.trim() || '';
+      let equipoSerial = valores.equipoSerial?.trim() || '';
+      if (!equipoNombre && !equipoSerial) {
+        const local = await capturarEquipoLocal();
+        if (local?.nombre || local?.serial) {
+          equipoNombre = local.nombre;
+          equipoSerial = local.serial;
+          form.setFieldsValue({
+            equipoNombre,
+            equipoSerial,
+            equipoTexto: textoEquipo(equipoNombre, equipoSerial),
+          });
+          setEquipoOrigen('agente');
+        }
+      }
       const creado = await api<{ id: string; numero: string; prioridad: string }>('/api/tickets', {
         method: 'POST',
         body: {
-          categoriaId: tipoActivo.categoriaId,
-          subcategoriaIds: [tipoActivo.id],
-          titulo: tipoActivo.nombre.slice(0, 120),
           descripcion: valores.descripcion,
           ubicacionId: valores.ubicacionId,
           equipoId: valores.equipoId || undefined,
-          equipoNombre: valores.equipoNombre?.trim() || undefined,
-          equipoSerial: valores.equipoSerial?.trim() || undefined,
+          equipoNombre: equipoNombre || undefined,
+          equipoSerial: equipoSerial || undefined,
+          titulo: valores.descripcion.trim().slice(0, 120),
         },
       });
       for (const archivo of evidencias) {
@@ -142,7 +148,7 @@ export function NuevoTicketPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Nuevo ticket</h1>
-          <p>Describe qué está pasando y elige el tipo de incidencia relacionado (equipo, red, impresión u ofimática).</p>
+          <p>Describe qué está pasando. El nombre y serial del equipo se capturan automáticamente.</p>
         </div>
       </div>
       {aviso && <p className="aviso-db">{aviso}</p>}
@@ -162,25 +168,6 @@ export function NuevoTicketPage() {
           <Input.TextArea rows={4} placeholder="Describe el problema o la solicitud…" />
         </Form.Item>
 
-        <Form.Item
-          label="Se relaciona con"
-          required
-          help={tipoActivo ? `Área: ${tipoActivo.categoriaNombre}` : 'Elige el tipo que mejor describe el caso'}
-        >
-          <Select
-            id="tipo-incidencia"
-            showSearch
-            optionFilterProp="label"
-            placeholder="Tipo de incidencia o solicitud"
-            value={tipoId}
-            onChange={setTipoId}
-            options={tipos.map((item) => ({
-              value: item.id,
-              label: `${item.categoriaNombre} · ${item.nombre}`,
-            }))}
-          />
-        </Form.Item>
-
         <Form.Item name="ubicacionId" label="Dónde está" rules={[{ required: true, message: 'Elige la ubicación' }]}>
           <Select
             options={ubicaciones.map((item) => ({ value: item.id, label: item.etiqueta }))}
@@ -188,11 +175,20 @@ export function NuevoTicketPage() {
           />
         </Form.Item>
 
-        <Form.Item name="equipoTexto" label="Equipo (nombre y serial)">
-          <Input
-            placeholder="Nombre del equipo · Serial: …"
-            onChange={(evento) => sincronizarEquipoDesdeTexto(evento.target.value)}
-          />
+        <Form.Item
+          name="equipoTexto"
+          label="Equipo (nombre y serial)"
+          help={
+            detectandoEquipo
+              ? 'Detectando equipo…'
+              : equipoOrigen === 'vacio'
+                ? 'No se detectó el equipo. Ejecuta el script de Windows o instala el agente local.'
+                : equipoOrigen === 'agente'
+                  ? 'Detectado por el agente local de este equipo.'
+                  : 'Precargado desde el script de captura.'
+          }
+        >
+          <Input readOnly placeholder="Se completa automáticamente al detectar el equipo" />
         </Form.Item>
         <Form.Item name="equipoNombre" hidden>
           <Input />
@@ -203,11 +199,14 @@ export function NuevoTicketPage() {
 
         <div className="equipo-script-ayuda">
           <a href="/scripts/obtener-equipo-sis.ps1" download>
-            Obtener datos del equipo
+            Capturar equipo ahora
           </a>
           <span>
-            Descarga el script de Windows y ábrelo para precargar nombre y serial.{' '}
-            <Link to="/manual">Ver instrucciones</Link>
+            ·{' '}
+            <a href="/scripts/instalar-agente-equipo-sis.ps1" download>
+              Instalar agente local
+            </a>{' '}
+            (detecta nombre y serial al abrir Nuevo ticket). <Link to="/manual">Ver instrucciones</Link>
           </span>
         </div>
 

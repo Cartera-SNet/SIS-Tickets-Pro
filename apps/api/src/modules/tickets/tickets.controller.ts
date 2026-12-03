@@ -25,8 +25,9 @@ import type { EstadoTicket } from './maquina-estados';
 import { TicketsService } from './tickets.service';
 
 class CrearTicketDto {
+  @IsOptional()
   @IsUUID()
-  categoriaId!: string;
+  categoriaId?: string;
 
   @IsOptional()
   @IsUUID()

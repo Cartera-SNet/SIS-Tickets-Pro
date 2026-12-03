@@ -112,8 +112,9 @@ const SECCIONES: Seccion[] = [
     titulo: 'Script Windows · datos del equipo',
     quien: 'Solicitante / TI',
     pasos: [
-      'Descarga /scripts/obtener-equipo-sis.ps1 desde Nuevo ticket.',
-      'Ejecútalo con PowerShell; abre el formulario con ?equipo= y ?serial= precargados.',
+      'En Nuevo ticket el campo Equipo es solo lectura y se completa solo.',
+      'Opción rápida: descarga y ejecuta /scripts/obtener-equipo-sis.ps1 (abre el formulario con nombre y serial).',
+      'Opción permanente: ejecuta /scripts/instalar-agente-equipo-sis.ps1 una vez; el agente local detecta el equipo al crear tickets.',
       'Documentación: docs/equipo-script-windows.md',
     ],
   },

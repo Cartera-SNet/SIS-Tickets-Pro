@@ -12,7 +12,7 @@ export const NAV: ItemNav[] = [
   { ruta: '/actas', etiqueta: 'Actas de cierre', nota: 'Las actas llegan en los sprints 10 y 11.' },
   { ruta: '/notificaciones', etiqueta: 'Notificaciones', nota: 'El centro de notificaciones llega en el sprint 8.' },
   { ruta: '/conocimiento', etiqueta: 'Base de conocimiento', nota: 'Los artículos llegan en el sprint 5.' },
-  { ruta: '/reportes', etiqueta: 'Reportes', nota: 'Los reportes llegan en el sprint 8.' },
+  { ruta: '/reportes', etiqueta: 'Reportes', nota: 'Trazabilidad por ticket y atenciones por técnico.' },
   { ruta: '/configuracion', etiqueta: 'Configuración', nota: 'La administración llega a partir del sprint 2.' },
   { ruta: '/manual', etiqueta: 'Manual', nota: 'Qué hace cada pantalla y cómo usarla.' },
 ];

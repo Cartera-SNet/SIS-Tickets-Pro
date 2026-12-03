@@ -15,7 +15,7 @@ export function debeCerrarSinConfirmacion(
   ahora: Date,
   horas: number,
 ): boolean {
-  if (estado !== 'RESUELTO' || !fechaResolucion) {
+  if ((estado !== 'VALIDACION' && estado !== 'RESUELTO') || !fechaResolucion) {
     return false;
   }
   return ahora.getTime() - fechaResolucion.getTime() >= horas * 3_600_000;

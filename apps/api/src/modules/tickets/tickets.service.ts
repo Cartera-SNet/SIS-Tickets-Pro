@@ -8,7 +8,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { dondeTickets, type Principal } from '../auth/reglas-acceso';
 import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
-import { puedeTransicionar, type EstadoTicket } from './maquina-estados';
+import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
 import { validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
 import { AvisosService } from '../notificaciones/avisos.service';
@@ -127,7 +127,7 @@ export class TicketsService {
   async crear(
     solicitanteId: string,
     entrada: {
-      categoriaId: string;
+      categoriaId?: string;
       subcategoriaId?: string;
       subcategoriaIds?: string[];
       observacionCategoria?: string;
@@ -151,9 +151,28 @@ export class TicketsService {
         [...(entrada.subcategoriaIds ?? []), entrada.subcategoriaId].filter((id): id is string => Boolean(id)),
       ),
     ];
+    let categoriaId = entrada.categoriaId?.trim() || '';
+    if (!categoriaId) {
+      const categoriaDefecto = await this.prisma.categoria.findFirst({
+        where: {
+          deletedAt: null,
+          activo: true,
+          NOT: { nombre: { equals: 'Cuentas', mode: 'insensitive' } },
+        },
+        orderBy: { nombre: 'asc' },
+        select: { id: true },
+      });
+      if (!categoriaDefecto) {
+        throw new HttpException(
+          { code: 'not_found', message: 'No hay categorías activas para registrar el caso.' },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      categoriaId = categoriaDefecto.id;
+    }
     const tipos = idsElegidos.length
       ? await this.prisma.subcategoria.findMany({
-          where: { id: { in: idsElegidos }, categoriaId: entrada.categoriaId, deletedAt: null, activo: true },
+          where: { id: { in: idsElegidos }, categoriaId, deletedAt: null, activo: true },
           select: { id: true, nombre: true },
         })
       : [];
@@ -162,12 +181,6 @@ export class TicketsService {
     if (eligioOtros && observacion.length < 4) {
       throw new HttpException(
         { code: 'validation_error', message: 'Si eliges Otros, escribe una observación de al menos 4 caracteres.' },
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    if (!tipos.length && !observacion && !entrada.titulo?.trim()) {
-      throw new HttpException(
-        { code: 'validation_error', message: 'Elige al menos un tipo de incidencia o solicitud.' },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -182,6 +195,12 @@ export class TicketsService {
     }
     const subcategoriaId = tipos.find((item) => item.nombre.toLowerCase() !== 'otros')?.id ?? tipos[0]?.id ?? null;
     const descripcionBase = entrada.descripcion.trim();
+    if (descripcionBase.length < 8) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Describe qué está pasando con al menos 8 caracteres.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const descripcion =
       nombresTipo.length > 0
         ? `Tipos: ${nombresTipo.join(' · ')}\n\n${descripcionBase}`
@@ -190,6 +209,10 @@ export class TicketsService {
       entrada.titulo?.trim() ||
       (nombresTipo[0] ? nombresTipo[0].slice(0, 120) : descripcionBase.slice(0, 80)) ||
       'Solicitud de mesa de ayuda';
+    const solicitante = await this.prisma.usuario.findFirst({
+      where: { id: solicitanteId },
+      select: { id: true, nombre: true },
+    });
 
     const creado = await this.prisma.$transaction(async (tx) => {
       const consecutivo = await tx.consecutivo.update({
@@ -205,21 +228,23 @@ export class TicketsService {
         throw new HttpException({ code: 'not_found', message: 'No hay prioridades configuradas.' }, HttpStatus.NOT_FOUND);
       }
       const ahora = new Date();
+      const equipoNombre = entrada.equipoNombre?.trim() || null;
+      const equipoSerial = entrada.equipoSerial?.trim() || null;
       const ticket = await tx.ticket.create({
         data: {
           numero: `MA-${String(consecutivo.valor).padStart(4, '0')}`,
           tipo: 'CORRECTIVO',
           canalOrigen: 'WEB',
           solicitanteId,
-          categoriaId: entrada.categoriaId,
+          categoriaId,
           subcategoriaId,
           titulo,
           descripcion,
           sedeId: ubicacion.sedeId,
           ubicacionId: ubicacion.id,
           equipoId: entrada.equipoId || null,
-          equipoNombre: entrada.equipoNombre?.trim() || null,
-          equipoSerial: entrada.equipoSerial?.trim() || null,
+          equipoNombre,
+          equipoSerial,
           impactoPuedeTrabajar: puedeTrabajar,
           impactoPersonas: personas,
           prioridadId: prioridad.id,
@@ -244,6 +269,10 @@ export class TicketsService {
             prioridad: codigo,
             tipos: nombresTipo,
             observacionCategoria: observacion || null,
+            creadoPorId: solicitanteId,
+            creadoPorNombre: solicitante?.nombre ?? null,
+            equipoNombre,
+            equipoSerial,
           },
         },
       });
@@ -348,19 +377,20 @@ export class TicketsService {
         estado: destino,
         solucionAplicada: solucionAplicada || ticket.solucionAplicada,
         motivoDescarte: destino === 'DESCARTADO' ? entrada.motivo?.trim() : ticket.motivoDescarte,
-        fechaResolucion: destino === 'RESUELTO' ? new Date() : ticket.fechaResolucion,
+        fechaResolucion: ESTADOS_EN_VALIDACION.has(destino) ? new Date() : ticket.fechaResolucion,
       },
     });
     await this.prisma.historial.create({
       data: {
         ticketId: ticket.id,
         usuarioId: actor.id,
-        tipo: 'cambio_estado',
+        tipo: ESTADOS_EN_VALIDACION.has(destino) ? 'validacion' : 'cambio_estado',
         datosPrevios: { estado: ticket.estado },
         datosNuevos: {
           estado: destino,
           causa: causa || null,
-          solucionAplicada: solucionBase || null,
+          solucionAplicada: solucionBase || solucionAplicada || null,
+          nivel: ticket.nivel,
         },
       },
     });
@@ -372,13 +402,13 @@ export class TicketsService {
       ticketId: ticket.id,
     };
     this.tiempo.emitirTicket(ticket.id, 'ticket:estado', payload);
-    if (destino === 'RESUELTO') {
+    if (ESTADOS_EN_VALIDACION.has(destino)) {
       await this.avisos
         .avisar({
           evento: 'ticket_resuelto',
           usuarios: [ticket.solicitanteId],
-          titulo: `${ticket.numero} quedó solucionado`,
-          cuerpo: 'Confirma si tu solicitud ya está resuelta.',
+          titulo: `${ticket.numero} pasó a validación`,
+          cuerpo: 'Confirma si tu solicitud ya está resuelta. Si no respondes en 24 horas, el caso se cierra.',
           clave: () => `resuelto:${ticket.id}:${Date.now()}`,
         })
         .catch(() => undefined);
@@ -789,9 +819,9 @@ export class TicketsService {
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
     }
-    if (ticket.estado !== 'RESUELTO') {
+    if (!ESTADOS_EN_VALIDACION.has(ticket.estado as EstadoTicket)) {
       throw new HttpException(
-        { code: 'conflict', message: 'Solo se confirma cuando el técnico ya marcó la solución.' },
+        { code: 'conflict', message: 'Solo se confirma cuando el técnico ya dejó el caso en validación.' },
         HttpStatus.CONFLICT,
       );
     }
@@ -821,7 +851,7 @@ export class TicketsService {
         ticketId: ticket.id,
         usuarioId: actor.id,
         tipo: entrada.confirmar ? 'confirmacion' : 'reapertura',
-        datosPrevios: { estado: 'RESUELTO' },
+        datosPrevios: { estado: ticket.estado },
         datosNuevos: {
           estado: destino,
           calificacion: entrada.calificacion ?? null,
@@ -870,7 +900,7 @@ export class TicketsService {
           data: {
             ticketId: ticket.id,
             tipo: 'cierre_automatico',
-            datosPrevios: { estado: 'RESUELTO' },
+            datosPrevios: { estado: ticket.estado },
             datosNuevos: { estado: 'CERRADO', motivo: 'Sin confirmación del solicitante en 24 h' },
           },
         });
@@ -1102,6 +1132,10 @@ export class TicketsService {
       where: { id: ticketId },
       data: { responsableId, estado },
     });
+    const actorNombre = await this.prisma.usuario.findFirst({
+      where: { id: actor.id },
+      select: { nombre: true },
+    });
     await this.prisma.historial.create({
       data: {
         ticketId,
@@ -1112,7 +1146,9 @@ export class TicketsService {
           responsableId,
           responsableNombre: responsable.nombre,
           asignadoPorId: actor.id,
+          asignadoPorNombre: actorNombre?.nombre ?? null,
           estado,
+          nivel: ticket.nivel,
           fecha: new Date().toISOString(),
         },
       },

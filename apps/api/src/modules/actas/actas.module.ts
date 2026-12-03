@@ -168,7 +168,7 @@ export class ActasService {
       evidencias: ticket.adjuntos.map((item) => item.nombre),
       confirmacionSolicitante: confirmacion
         ? `Confirmado el ${confirmacion.fecha.toISOString()}`
-        : ticket.estado === 'RESUELTO'
+        : ticket.estado === 'RESUELTO' || ticket.estado === 'VALIDACION'
           ? 'Pendiente de confirmación del solicitante'
           : null,
     });

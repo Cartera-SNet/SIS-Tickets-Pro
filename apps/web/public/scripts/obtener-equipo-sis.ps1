@@ -1,5 +1,6 @@
 ﻿# SIS Mesa de Ayuda — obtiene nombre y serial del equipo y abre el formulario Nuevo ticket.
-# Uso: clic derecho → Ejecutar con PowerShell (o desde una consola: powershell -ExecutionPolicy Bypass -File .\obtener-equipo-sis.ps1)
+# Uso: clic derecho → Ejecutar con PowerShell
+#   o: powershell -ExecutionPolicy Bypass -File .\obtener-equipo-sis.ps1
 
 $ErrorActionPreference = 'SilentlyContinue'
 $baseUrl = if ($env:SIS_TICKETS_URL) { $env:SIS_TICKETS_URL.TrimEnd('/') } else { 'https://tickets-sis.up.railway.app' }

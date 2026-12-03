@@ -4,10 +4,11 @@ export const ETIQUETA_ESTADO: Record<string, string> = {
   ESCALADO: 'Escalado',
   ASIGNADO: 'Asignado',
   EN_SITIO: 'En sitio',
-  EN_PROCESO: 'En proceso',
+  EN_PROCESO: 'En atención',
   ESPERANDO_USUARIO: 'Esperando usuario',
   ESPERANDO_REPUESTO: 'Esperando repuesto',
   RESUELTO: 'Solucionado, pendiente de confirmación',
+  VALIDACION: 'Validación',
   CERRADO: 'Cerrado',
   PENDIENTE_DE_FIRMA: 'Pendiente de firma',
   CERRADO_CON_ACTA: 'Cerrado con acta',
@@ -27,7 +28,14 @@ export function claseNivel(nivel: string): string {
 
 export function claseEstado(estado: string): string {
   const clave = estado.toUpperCase();
-  if (clave.includes('RESUELTO') || clave.includes('CERRADO_CON') || clave === 'CERRADO') return 'chip chip-ok';
+  if (
+    clave.includes('RESUELTO') ||
+    clave.includes('VALIDACION') ||
+    clave.includes('CERRADO_CON') ||
+    clave === 'CERRADO'
+  ) {
+    return 'chip chip-ok';
+  }
   if (clave.includes('DESCART') || clave.includes('RECHAZ') || clave.includes('FIRMA_RECHAZADA')) return 'chip chip-peligro';
   if (clave.includes('SITIO') || clave.includes('PROCESO') || clave.includes('ESPERANDO') || clave.includes('PENDIENTE')) {
     return 'chip chip-aviso';

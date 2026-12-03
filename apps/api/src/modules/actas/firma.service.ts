@@ -71,7 +71,12 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (actor.rol === 'SOLICITANTE') {
       throw new HttpException({ code: 'forbidden', message: 'El técnico firma primero con su sesión.' }, HttpStatus.FORBIDDEN);
     }
-    if (acta.ticket && acta.ticket.estado !== 'RESUELTO' && acta.ticket.estado !== 'PENDIENTE_DE_FIRMA') {
+    if (
+      acta.ticket &&
+      acta.ticket.estado !== 'RESUELTO' &&
+      acta.ticket.estado !== 'VALIDACION' &&
+      acta.ticket.estado !== 'PENDIENTE_DE_FIRMA'
+    ) {
       throw new HttpException(
         { code: 'conflict', message: 'Primero marca el caso resuelto en sitio.' },
         HttpStatus.CONFLICT,
