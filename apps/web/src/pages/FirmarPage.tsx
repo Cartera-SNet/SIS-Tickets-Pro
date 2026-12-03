@@ -1,11 +1,12 @@
 import { Button, Input } from 'antd';
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 
 type Vista = { numero: string; version: number; contenido: { trabajo?: { diagnostico?: string; estadoFinal?: string } } };
 
 export function FirmarPage() {
   const { token = '' } = useParams();
+  const navigate = useNavigate();
   const [vista, setVista] = useState<Vista | null>(null);
   const [motivo, setMotivo] = useState('');
   const [aviso, setAviso] = useState('');
@@ -34,6 +35,7 @@ export function FirmarPage() {
       return;
     }
     setAviso(cuerpo.codigo ? `Firmada. Código ${cuerpo.codigo}.` : 'Quedó registrado. El enlace ya no sirve.');
+    window.setTimeout(() => navigate('/'), 800);
   }
 
   return (
@@ -48,11 +50,11 @@ export function FirmarPage() {
           </p>
           <p>{vista.contenido.trabajo?.diagnostico}</p>
           <p>Estado final: {vista.contenido.trabajo?.estadoFinal}</p>
-          <Button type="primary" onClick={() => enviar(`/api/publico/firmar/${token}`, {})}>
+          <Button type="primary" onClick={() => void enviar(`/api/publico/firmar/${token}`, {})}>
             Firmar
           </Button>
           <Input.TextArea style={{ marginTop: 12 }} value={motivo} onChange={(evento) => setMotivo(evento.target.value)} placeholder="Motivo si no quedó resuelto" rows={2} />
-          <Button danger style={{ marginTop: 8 }} onClick={() => enviar(`/api/publico/firmar/${token}/rechazar`, { motivo })}>
+          <Button danger style={{ marginTop: 8 }} onClick={() => void enviar(`/api/publico/firmar/${token}/rechazar`, { motivo })}>
             Rechazar
           </Button>
         </>

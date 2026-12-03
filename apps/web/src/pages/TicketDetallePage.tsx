@@ -471,6 +471,10 @@ export function TicketDetallePage() {
         },
       });
       setComentarioRechazo('');
+      if (acepta) {
+        navigate('/');
+        return;
+      }
       cargar();
     } catch (error) {
       avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo confirmar.');

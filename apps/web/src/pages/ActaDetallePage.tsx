@@ -1,10 +1,11 @@
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 
 export function ActaDetallePage() {
   const { id = '' } = useParams();
+  const navigate = useNavigate();
   const [aviso, setAviso] = useState('');
   const [codigo, setCodigo] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -147,6 +148,7 @@ export function ActaDetallePage() {
                     body: { codigo, imagen: imagen() },
                   });
                   setAviso(`Acta cerrada. Código ${cuerpo.codigo}.`);
+                  window.setTimeout(() => navigate('/'), 800);
                 })
               }
             >
