@@ -442,20 +442,50 @@ export class PreventivoService {
   }
 
   async historialEquipo(equipoId: string) {
+    const equipo = await this.prisma.equipo.findFirst({
+      where: { id: equipoId, deletedAt: null },
+      select: {
+        id: true,
+        placa: true,
+        serial: true,
+        tipo: true,
+        marca: true,
+        modelo: true,
+        estado: true,
+        sede: { select: { nombre: true } },
+        area: { select: { nombre: true } },
+        empresa: { select: { codigo: true, nombre: true } },
+      },
+    });
+    if (!equipo) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el equipo.' }, HttpStatus.NOT_FOUND);
+    }
     const [ordenes, tickets] = await Promise.all([
       this.prisma.ordenPreventiva.findMany({
         where: { equipoId },
         orderBy: { fechaProgramada: 'desc' },
-        include: { actas: { select: { numero: true, version: true, estado: true } } },
+        include: {
+          plan: { select: { nombre: true, frecuencia: true } },
+          actas: { select: { id: true, numero: true, version: true, estado: true } },
+        },
       }),
       this.prisma.ticket.findMany({
         where: { equipoId, deletedAt: null },
         orderBy: { fechaCreacion: 'desc' },
-        select: { numero: true, titulo: true, estado: true, fechaCreacion: true },
+        select: { id: true, numero: true, titulo: true, estado: true, fechaCreacion: true },
       }),
     ]);
     return {
-      preventivos: ordenes.map((orden) => ({ numero: orden.numero, estado: orden.estado, fecha: orden.fechaProgramada, actas: orden.actas })),
+      equipo,
+      preventivos: ordenes.map((orden) => ({
+        id: orden.id,
+        numero: orden.numero,
+        estado: orden.estado,
+        fecha: orden.fechaProgramada,
+        plan: orden.plan.nombre,
+        frecuencia: orden.plan.frecuencia,
+        actas: orden.actas,
+      })),
       correctivos: tickets,
     };
   }
