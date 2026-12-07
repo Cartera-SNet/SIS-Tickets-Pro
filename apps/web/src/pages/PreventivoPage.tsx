@@ -210,9 +210,12 @@ export function PreventivoPage() {
             tipo del inventario y la anticipación configurada.
           </p>
         </div>
-        <Button type="primary" onClick={() => void generar()} disabled={planes.length === 0 || equipos.length === 0}>
-          Generar órdenes
-        </Button>
+        <div className="filtros-fila">
+          <Button href="#crear-plan">Crear plan</Button>
+          <Button type="primary" onClick={() => void generar()} disabled={planes.length === 0 || equipos.length === 0}>
+            Generar órdenes
+          </Button>
+        </div>
       </div>
 
       {aviso && <p className="aviso-db">{aviso}</p>}
@@ -268,8 +271,71 @@ export function PreventivoPage() {
         </div>
         {tiposSinPlan.length > 0 && (
           <p className="aviso-db" style={{ marginBottom: 0 }}>
-            Sin plan para: {tiposSinPlan.map((t) => t.tipo).join(', ')}. Crea el plan abajo para poder generar órdenes.
+            Sin plan para: {tiposSinPlan.map((t) => t.tipo).join(', ')}. Usa el bloque «Crear plan» de abajo.
           </p>
+        )}
+      </article>
+
+      <article className="panel-tarjeta" id="crear-plan" style={{ marginBottom: 14 }}>
+        <h2 style={{ marginTop: 0 }}>Crear plan</h2>
+        <p style={{ marginTop: 0 }}>
+          Aquí se crea el plan preventivo. Elige un tipo que ya exista en Inventario (ej. PC de PC-1001), frecuencia y
+          anticipación. Luego pulsa <strong>Crear plan</strong> y después <strong>Generar órdenes</strong>.
+        </p>
+        {!tipos.length ? (
+          <p className="aviso-db">
+            Todavía no hay tipos en inventario. Primero carga equipos en <Link to="/inventario">Inventario</Link>.
+          </p>
+        ) : puedeEditar ? (
+          <Form
+            form={formPlan}
+            layout="vertical"
+            style={{ maxWidth: 640 }}
+            onFinish={(valores) => void crearPlan(valores)}
+            initialValues={{
+              frecuencia: 'TRIMESTRAL',
+              anticipacionDias: parametros.anticipacionOrdenesDias,
+            }}
+          >
+            <Form.Item name="nombre" label="Nombre del plan" rules={[{ required: true, min: 3 }]}>
+              <Input placeholder="Preventivo PC" />
+            </Form.Item>
+            <Form.Item
+              name="tipoEquipo"
+              label="Tipo de equipo (viene del inventario)"
+              rules={[{ required: true, message: 'Elige un tipo del inventario' }]}
+            >
+              <Select
+                placeholder="Tipo de equipo"
+                options={tipos.map((item) => ({
+                  value: item.tipo,
+                  label: `${item.tipo} · ${item.equipos} equipo(s)`,
+                }))}
+                onChange={(tipo) => formPlan.setFieldsValue({ nombre: `Preventivo ${tipo}` })}
+              />
+            </Form.Item>
+            <div className="filtros-fila">
+              <Form.Item name="frecuencia" label="Frecuencia" rules={[{ required: true }]} style={{ flex: 1 }}>
+                <Select options={Object.entries(ETIQUETA_FREQ).map(([value, label]) => ({ value, label }))} />
+              </Form.Item>
+              <Form.Item
+                name="anticipacionDias"
+                label="Anticipación (días)"
+                rules={[{ required: true }]}
+                style={{ width: 180 }}
+              >
+                <InputNumber min={1} max={90} style={{ width: '100%' }} />
+              </Form.Item>
+            </div>
+            <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: -8 }}>
+              Se guarda con checklist base: limpieza, verificación y observaciones.
+            </p>
+            <Button type="primary" htmlType="submit" loading={creandoPlan} size="large">
+              Crear plan
+            </Button>
+          </Form>
+        ) : (
+          <p className="aviso-db">Tu usuario no tiene permiso para crear planes. Pide a un administrador o técnico con preventivo.</p>
         )}
       </article>
 
@@ -328,64 +394,10 @@ export function PreventivoPage() {
                 ))}
               </tbody>
             </table>
-            {planes.length === 0 && <p>Sin planes. Crea uno con un tipo que ya exista en Inventario.</p>}
-
-            {puedeEditar && (
-              <Form
-                form={formPlan}
-                layout="vertical"
-                style={{ marginTop: 16 }}
-                onFinish={(valores) => void crearPlan(valores)}
-                initialValues={{
-                  frecuencia: 'TRIMESTRAL',
-                  anticipacionDias: parametros.anticipacionOrdenesDias,
-                }}
-              >
-                <h3 style={{ marginTop: 0 }}>Nuevo plan desde inventario</h3>
-                <Form.Item name="nombre" label="Nombre" rules={[{ required: true, min: 3 }]}>
-                  <Input placeholder="Preventivo PC" />
-                </Form.Item>
-                <Form.Item
-                  name="tipoEquipo"
-                  label="Tipo (del inventario)"
-                  rules={[{ required: true, message: 'Elige un tipo del inventario' }]}
-                >
-                  <Select
-                    placeholder={tipos.length ? 'Tipo de equipo' : 'Sin tipos en inventario'}
-                    disabled={!tipos.length}
-                    options={tipos.map((item) => ({
-                      value: item.tipo,
-                      label: `${item.tipo} · ${item.equipos} equipo(s)`,
-                    }))}
-                    onChange={(tipo) =>
-                      formPlan.setFieldsValue({
-                        nombre: `Preventivo ${tipo}`,
-                      })
-                    }
-                  />
-                </Form.Item>
-                <div className="filtros-fila">
-                  <Form.Item name="frecuencia" label="Frecuencia" rules={[{ required: true }]} style={{ flex: 1 }}>
-                    <Select
-                      options={Object.entries(ETIQUETA_FREQ).map(([value, label]) => ({ value, label }))}
-                    />
-                  </Form.Item>
-                  <Form.Item
-                    name="anticipacionDias"
-                    label="Anticipación (días)"
-                    rules={[{ required: true }]}
-                    style={{ width: 160 }}
-                  >
-                    <InputNumber min={1} max={90} style={{ width: '100%' }} />
-                  </Form.Item>
-                </div>
-                <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: -8 }}>
-                  Se crea con checklist base (limpieza, verificación y observaciones). Luego genera las órdenes.
-                </p>
-                <Button type="primary" htmlType="submit" loading={creandoPlan} disabled={!tipos.length}>
-                  Crear plan
-                </Button>
-              </Form>
+            {planes.length === 0 && (
+              <p>
+                Sin planes todavía. Usa el bloque <a href="#crear-plan">Crear plan</a> de arriba.
+              </p>
             )}
           </article>
 
