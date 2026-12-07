@@ -42,9 +42,14 @@ type Preview = {
   encabezados: string[];
   mapeoSugerido: Record<string, string>;
   campos: Campo[];
+  camposSugeridos?: Campo[];
   totalFilas: number;
   muestra: Record<string, unknown>[];
   filas: Record<string, unknown>[];
+  hojas?: string[];
+  hojaUsada?: string;
+  filaEncabezado?: number;
+  esquemaReemplazado?: boolean;
 };
 
 const ROLES = [
@@ -77,6 +82,8 @@ export function InventarioPage() {
   const [guardando, setGuardando] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [mapeo, setMapeo] = useState<Record<string, string>>({});
+  const [archivoExcel, setArchivoExcel] = useState<File | null>(null);
+  const [hojaExcel, setHojaExcel] = useState<string>();
   const [formEquipo] = Form.useForm();
   const [formEmpresa] = Form.useForm();
 
@@ -183,7 +190,7 @@ export function InventarioPage() {
     }
   }
 
-  async function previsualizarExcel(archivo: File) {
+  async function previsualizarExcel(archivo: File, opciones?: { hoja?: string; reemplazarEsquema?: boolean }) {
     if (!esquemaId) {
       avisar('Elige un esquema destino.');
       return;
@@ -191,6 +198,8 @@ export function InventarioPage() {
     const cuerpo = new FormData();
     cuerpo.append('archivo', archivo);
     cuerpo.append('esquemaId', esquemaId);
+    if (opciones?.hoja) cuerpo.append('hoja', opciones.hoja);
+    if (opciones?.reemplazarEsquema) cuerpo.append('reemplazarEsquema', 'true');
     const csrf = document.cookie.match(/(?:^|; )sis_csrf=([^;]*)/)?.[1];
     const headers: Record<string, string> = {};
     if (csrf) {
@@ -208,9 +217,18 @@ export function InventarioPage() {
       if (!respuesta.ok) {
         throw new Error(json.error?.message ?? 'No se pudo leer el Excel.');
       }
+      setArchivoExcel(archivo);
       setPreview(json);
+      setHojaExcel(json.hojaUsada);
       setMapeo(json.mapeoSugerido ?? {});
-      avisar(`Excel leído: ${json.totalFilas} filas. Revisa el mapeo de columnas.`);
+      if (opciones?.reemplazarEsquema) {
+        await cargar(empresaId);
+      }
+      avisar(
+        opciones?.reemplazarEsquema
+          ? `Esquema actualizado con columnas de "${json.hojaUsada}" (${json.totalFilas} filas).`
+          : `Hoja "${json.hojaUsada}" · fila encabezado ${json.filaEncabezado} · ${json.totalFilas} filas.`,
+      );
     } catch (error) {
       avisar(error instanceof Error ? error.message : 'No se pudo leer el Excel.');
     } finally {
@@ -521,8 +539,8 @@ export function InventarioPage() {
         <article className="panel-tarjeta">
           <h2>Importar Excel</h2>
           <p>
-            Sube un .xlsx/.xls. El sistema lee los encabezados y propone el mapeo al esquema de la empresa. Puedes
-            ajustar qué columna va a cada campo.
+            Prioriza la hoja <strong>Datos</strong> (inventario TI). Detecta la fila real de encabezados y propone el
+            mapeo. Si el esquema no coincide, aplica las columnas del Excel al esquema de la empresa.
           </p>
           {!puedeEditar ? (
             <p>Necesitas permiso de catálogos para importar.</p>
@@ -540,8 +558,35 @@ export function InventarioPage() {
               />
               {preview && (
                 <>
-                  <p style={{ marginTop: 16 }}>
-                    {preview.totalFilas} filas · mapea cada columna del Excel a un campo del esquema
+                  <div className="filtros-fila" style={{ flexWrap: 'wrap', marginTop: 16 }}>
+                    <Select
+                      style={{ minWidth: 220 }}
+                      value={hojaExcel || preview.hojaUsada}
+                      placeholder="Hoja"
+                      options={(preview.hojas ?? []).map((hoja) => ({ value: hoja, label: hoja }))}
+                      onChange={(valor) => {
+                        setHojaExcel(valor);
+                        if (archivoExcel) void previsualizarExcel(archivoExcel, { hoja: valor });
+                      }}
+                    />
+                    <Button
+                      loading={guardando}
+                      onClick={() => {
+                        if (archivoExcel) {
+                          void previsualizarExcel(archivoExcel, {
+                            hoja: hojaExcel || preview.hojaUsada,
+                            reemplazarEsquema: true,
+                          });
+                        }
+                      }}
+                    >
+                      Aplicar columnas del Excel al esquema
+                    </Button>
+                  </div>
+                  <p style={{ marginTop: 12 }}>
+                    Hoja <strong>{preview.hojaUsada}</strong> · encabezados en fila {preview.filaEncabezado} ·{' '}
+                    {preview.totalFilas} filas
+                    {preview.esquemaReemplazado ? ' · esquema actualizado' : ''}
                   </p>
                   <table className="tabla-sis">
                     <thead>
@@ -556,7 +601,7 @@ export function InventarioPage() {
                           <td>{encabezado}</td>
                           <td>
                             <Select
-                              style={{ minWidth: 220 }}
+                              style={{ minWidth: 260 }}
                               value={mapeo[encabezado] || '__ignorar'}
                               onChange={(valor) => setMapeo((actual) => ({ ...actual, [encabezado]: valor }))}
                               options={[

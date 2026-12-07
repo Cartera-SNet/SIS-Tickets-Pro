@@ -229,13 +229,28 @@ async function main(): Promise<void> {
   });
 
   const camposBase = [
-    { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA' as const, orden: 1 },
-    { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL' as const, orden: 2 },
-    { clave: 'tipo', etiqueta: 'Tipo de equipo', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'TIPO_EQUIPO' as const, orden: 3 },
-    { clave: 'marca', etiqueta: 'Marca', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'MARCA' as const, orden: 4 },
-    { clave: 'modelo', etiqueta: 'Modelo', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'MODELO' as const, orden: 5 },
-    { clave: 'estado', etiqueta: 'Estado', tipo: 'LISTA' as const, obligatorio: false, rolSistema: 'ESTADO' as const, orden: 6 },
-    { clave: 'sede', etiqueta: 'Sede', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'SEDE' as const, orden: 7 },
+    { clave: 'activo_fijo_interno', etiqueta: 'Activo fijo interno', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'IDENTIFICADOR_PLACA' as const, orden: 1 },
+    { clave: 'empresa', etiqueta: 'Empresa', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'SEDE' as const, orden: 2 },
+    { clave: 'departamento_area', etiqueta: 'Departamento/Área', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'AREA' as const, orden: 3 },
+    { clave: 'equipo', etiqueta: 'Equipo', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'TIPO_EQUIPO' as const, orden: 4 },
+    { clave: 'serial_equipo', etiqueta: 'Serial equipo', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL' as const, orden: 5 },
+    { clave: 'marca_monitor', etiqueta: 'Marca monitor', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'MARCA' as const, orden: 6 },
+    { clave: 'serial_monitor', etiqueta: 'Serial monitor', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 7 },
+    { clave: 'ip', etiqueta: 'IP', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 8 },
+    { clave: 'glpi', etiqueta: 'GLPI', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 9 },
+    { clave: 'sophos', etiqueta: 'Sophos', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 10 },
+    { clave: 'regulador', etiqueta: 'Regulador', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 11 },
+    { clave: 'direccion_mac', etiqueta: 'Dirección MAC', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 12 },
+    { clave: 'licencia', etiqueta: 'Licencia', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 13 },
+    { clave: 'tipo_licencia', etiqueta: 'Tipo licencia', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 14 },
+    { clave: 'sistema_operativo_instalado', etiqueta: 'Sistema operativo instalado', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 15 },
+    { clave: 'serial_licencia_windows', etiqueta: 'Serial licencia Windows', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 16 },
+    { clave: 'licencia_de_office', etiqueta: 'Licencia de Office', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 17 },
+    { clave: 'office_instalado', etiqueta: 'Office instalado', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 18 },
+    { clave: 'serial_licencia_office', etiqueta: 'Serial licencia Office', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 19 },
+    { clave: 'referencia_impresora', etiqueta: 'Referencia impresora', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 20 },
+    { clave: 'factura', etiqueta: 'Factura', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 21 },
+    { clave: 'observaciones', etiqueta: 'Observaciones', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'NINGUNO' as const, orden: 22 },
   ];
   for (const campo of camposBase) {
     const existe = await prisma.inventarioCampo.findFirst({
@@ -246,7 +261,6 @@ async function main(): Promise<void> {
         data: {
           esquemaId: IDS.esquema,
           ...campo,
-          opciones: campo.clave === 'estado' ? ['Operativo', 'En reparación', 'Baja'] : undefined,
         },
       });
     }
@@ -258,13 +272,13 @@ async function main(): Promise<void> {
       empresaId: IDS.empresa,
       esquemaId: IDS.esquema,
       atributos: {
-        placa: 'PC-1001',
-        serial: 'SN-EJEMPLO-1001',
-        tipo: 'PC',
-        marca: 'Ejemplo',
-        modelo: 'Escritorio',
-        estado: 'Operativo',
-        sede: 'Sede Norte',
+        activo_fijo_interno: 'PC-1001',
+        empresa: 'SIS Demo',
+        departamento_area: 'Consulta externa',
+        equipo: 'PC',
+        serial_equipo: 'SN-EJEMPLO-1001',
+        marca_monitor: 'Ejemplo',
+        observaciones: 'Equipo demo mesa de ayuda',
       },
     },
     create: {
@@ -282,13 +296,13 @@ async function main(): Promise<void> {
       empresaId: IDS.empresa,
       esquemaId: IDS.esquema,
       atributos: {
-        placa: 'PC-1001',
-        serial: 'SN-EJEMPLO-1001',
-        tipo: 'PC',
-        marca: 'Ejemplo',
-        modelo: 'Escritorio',
-        estado: 'Operativo',
-        sede: 'Sede Norte',
+        activo_fijo_interno: 'PC-1001',
+        empresa: 'SIS Demo',
+        departamento_area: 'Consulta externa',
+        equipo: 'PC',
+        serial_equipo: 'SN-EJEMPLO-1001',
+        marca_monitor: 'Ejemplo',
+        observaciones: 'Equipo demo mesa de ayuda',
       },
     },
   });

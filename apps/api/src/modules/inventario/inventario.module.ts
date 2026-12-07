@@ -34,11 +34,16 @@ import {
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
-import * as XLSX from 'xlsx';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import {
+  esquemaMesaAyudaTi,
+  leerInventarioExcel,
+  slugifyInventario,
+  type CampoSugeridoExcel,
+} from './excel-inventario';
 
 const ROLES_SISTEMA = [
   'NINGUNO',
@@ -151,13 +156,7 @@ class ConfirmarImportDto {
 }
 
 function slugify(texto: string) {
-  return texto
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_|_$/g, '')
-    .slice(0, 60);
+  return slugifyInventario(texto);
 }
 
 function valorTexto(valor: unknown): string {
@@ -235,23 +234,7 @@ export class InventarioService {
     const esquema = await this.prisma.inventarioEsquema.create({
       data: { empresaId, nombre },
     });
-    const base: Array<{
-      clave: string;
-      etiqueta: string;
-      tipo: TipoCampo;
-      obligatorio: boolean;
-      rolSistema: RolSistema;
-      orden: number;
-      opciones?: string[];
-    }> = [
-      { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO', obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA', orden: 1 },
-      { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO', obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL', orden: 2 },
-      { clave: 'tipo', etiqueta: 'Tipo de equipo', tipo: 'TEXTO', obligatorio: true, rolSistema: 'TIPO_EQUIPO', orden: 3 },
-      { clave: 'marca', etiqueta: 'Marca', tipo: 'TEXTO', obligatorio: false, rolSistema: 'MARCA', orden: 4 },
-      { clave: 'modelo', etiqueta: 'Modelo', tipo: 'TEXTO', obligatorio: false, rolSistema: 'MODELO', orden: 5 },
-      { clave: 'estado', etiqueta: 'Estado', tipo: 'LISTA', obligatorio: false, rolSistema: 'ESTADO', orden: 6, opciones: ['Operativo', 'En reparación', 'Baja'] },
-      { clave: 'sede', etiqueta: 'Sede', tipo: 'TEXTO', obligatorio: true, rolSistema: 'SEDE', orden: 7 },
-    ];
+    const base = esquemaMesaAyudaTi();
     await this.prisma.inventarioCampo.createMany({
       data: base.map((campo) => ({
         esquemaId: esquema.id,
@@ -265,6 +248,22 @@ export class InventarioService {
       })),
     });
     return this.esquema(esquema.id);
+  }
+
+  private async reemplazarCampos(esquemaId: string, campos: CampoSugeridoExcel[]) {
+    await this.guardarCampos(
+      esquemaId,
+      campos.map((campo, indice) => ({
+        clave: campo.clave,
+        etiqueta: campo.etiqueta,
+        tipo: campo.tipo,
+        obligatorio: campo.obligatorio,
+        opciones: campo.opciones,
+        rolSistema: campo.rolSistema,
+        orden: campo.orden ?? indice + 1,
+        activo: true,
+      })),
+    );
   }
 
   async guardarCampos(esquemaId: string, campos: CampoDto[]) {
@@ -486,46 +485,66 @@ export class InventarioService {
     return this.prisma.equipo.create({ data });
   }
 
-  previsualizarExcel(buffer: Buffer, esquemaId: string) {
-    const libro = XLSX.read(buffer, { type: 'buffer' });
-    const hoja = libro.Sheets[libro.SheetNames[0]];
-    if (!hoja) {
-      throw new HttpException({ code: 'validation_error', message: 'El Excel no tiene hojas.' }, HttpStatus.BAD_REQUEST);
+  async previsualizarExcel(
+    buffer: Buffer,
+    esquemaId: string,
+    opciones: { hoja?: string; reemplazarEsquema?: boolean } = {},
+  ) {
+    let leido;
+    try {
+      leido = leerInventarioExcel(buffer, opciones.hoja);
+    } catch (error) {
+      throw new HttpException(
+        { code: 'validation_error', message: error instanceof Error ? error.message : 'No se pudo leer el Excel.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
-    const filas = XLSX.utils.sheet_to_json<Record<string, unknown>>(hoja, { defval: '' });
-    if (!filas.length) {
-      throw new HttpException({ code: 'validation_error', message: 'El Excel no tiene filas de datos.' }, HttpStatus.BAD_REQUEST);
+    if (!leido.filas.length) {
+      throw new HttpException(
+        { code: 'validation_error', message: `La hoja "${leido.hojaUsada}" no tiene filas de datos.` },
+        HttpStatus.BAD_REQUEST,
+      );
     }
-    const encabezados = Object.keys(filas[0] ?? {});
-    return this.prisma.inventarioEsquema
-      .findFirst({
-        where: { id: esquemaId, deletedAt: null },
-        include: { campos: { where: { activo: true }, orderBy: { orden: 'asc' } } },
-      })
-      .then((esquema) => {
-        if (!esquema) {
-          throw new HttpException({ code: 'not_found', message: 'No se encontró el esquema.' }, HttpStatus.NOT_FOUND);
-        }
-        const mapeoGuardado = (esquema.mapeoExcel ?? {}) as Record<string, string>;
-        const sugerido: Record<string, string> = { ...mapeoGuardado };
-        for (const encabezado of encabezados) {
-          if (sugerido[encabezado]) continue;
-          const slug = slugify(encabezado);
-          const porClave = esquema.campos.find((campo) => campo.clave === slug);
-          const porEtiqueta = esquema.campos.find((campo) => slugify(campo.etiqueta) === slug);
-          if (porClave) sugerido[encabezado] = porClave.clave;
-          else if (porEtiqueta) sugerido[encabezado] = porEtiqueta.clave;
-        }
-        return {
-          esquemaId,
-          encabezados,
-          mapeoSugerido: sugerido,
-          campos: esquema.campos,
-          totalFilas: filas.length,
-          muestra: filas.slice(0, 5),
-          filas,
-        };
-      });
+
+    if (opciones.reemplazarEsquema) {
+      await this.reemplazarCampos(esquemaId, leido.camposSugeridos);
+    }
+
+    const esquema = await this.prisma.inventarioEsquema.findFirst({
+      where: { id: esquemaId, deletedAt: null },
+      include: { campos: { where: { activo: true }, orderBy: { orden: 'asc' } } },
+    });
+    if (!esquema) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el esquema.' }, HttpStatus.NOT_FOUND);
+    }
+
+    const mapeoGuardado = (esquema.mapeoExcel ?? {}) as Record<string, string>;
+    const sugerido: Record<string, string> = { ...mapeoGuardado };
+    for (const encabezado of leido.encabezados) {
+      if (sugerido[encabezado] && sugerido[encabezado] !== '__ignorar') continue;
+      const slug = slugify(encabezado);
+      const porClave = esquema.campos.find((campo) => campo.clave === slug);
+      const porEtiqueta = esquema.campos.find((campo) => slugify(campo.etiqueta) === slug);
+      const porSugerido = leido.camposSugeridos.find((campo) => slugify(campo.etiqueta) === slug);
+      if (porClave) sugerido[encabezado] = porClave.clave;
+      else if (porEtiqueta) sugerido[encabezado] = porEtiqueta.clave;
+      else if (porSugerido) sugerido[encabezado] = porSugerido.clave;
+    }
+
+    return {
+      esquemaId,
+      hojas: leido.hojas,
+      hojaUsada: leido.hojaUsada,
+      filaEncabezado: leido.filaEncabezado,
+      encabezados: leido.encabezados,
+      mapeoSugerido: sugerido,
+      campos: esquema.campos,
+      camposSugeridos: leido.camposSugeridos,
+      totalFilas: leido.totalFilas,
+      muestra: leido.muestra,
+      filas: leido.filas,
+      esquemaReemplazado: Boolean(opciones.reemplazarEsquema),
+    };
   }
 
   async confirmarImportacion(entrada: ConfirmarImportDto) {
@@ -629,7 +648,12 @@ export class InventarioController {
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
   preview(
     @UploadedFile() archivo: Express.Multer.File | undefined,
-    @Body() cuerpo: { esquemaId?: string },
+    @Body()
+    cuerpo: {
+      esquemaId?: string;
+      hoja?: string;
+      reemplazarEsquema?: string | boolean;
+    },
   ) {
     if (!archivo?.buffer?.length) {
       throw new HttpException({ code: 'validation_error', message: 'Adjunta un Excel (.xlsx o .xls).' }, HttpStatus.BAD_REQUEST);
@@ -637,7 +661,14 @@ export class InventarioController {
     if (!cuerpo.esquemaId) {
       throw new HttpException({ code: 'validation_error', message: 'Indica el esquema destino.' }, HttpStatus.BAD_REQUEST);
     }
-    return this.inventario.previsualizarExcel(archivo.buffer, cuerpo.esquemaId);
+    const reemplazar =
+      cuerpo.reemplazarEsquema === true ||
+      cuerpo.reemplazarEsquema === 'true' ||
+      cuerpo.reemplazarEsquema === '1';
+    return this.inventario.previsualizarExcel(archivo.buffer, cuerpo.esquemaId, {
+      hoja: cuerpo.hoja,
+      reemplazarEsquema: reemplazar,
+    });
   }
 
   @Post('importar/confirmar')
