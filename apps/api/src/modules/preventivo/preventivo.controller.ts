@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { IsArray, IsIn, IsOptional, IsString, IsUUID, MinLength } from 'class-validator';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import type { RolAcceso } from '../auth/reglas-acceso';
@@ -27,6 +27,11 @@ class PlanDto {
   @IsArray() items!: ItemChecklist[];
   @IsOptional() @IsArray() areaIds?: string[];
   @IsOptional() @IsArray() equipoIds?: string[];
+  @IsOptional() @IsInt() @Min(1) @Max(90) anticipacionDias?: number;
+}
+
+class ParametrosDto {
+  @IsInt() @Min(1) @Max(90) anticipacionOrdenesDias!: number;
 }
 
 class EjecutarDto {
@@ -64,6 +69,24 @@ export class PreventivoController {
     return this.preventivo.equipos();
   }
 
+  @Get('tipos')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
+  tipos() {
+    return this.preventivo.tiposInventario();
+  }
+
+  @Get('parametros')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver', 'configuracion.editar')
+  parametros() {
+    return this.preventivo.parametros();
+  }
+
+  @Patch('parametros')
+  @CualquierPermiso('catalogos.editar', 'configuracion.editar', 'preventivo.ejecutar')
+  guardarParametros(@Body() cuerpo: ParametrosDto) {
+    return this.preventivo.guardarParametros(cuerpo);
+  }
+
   @Post('equipos')
   @CualquierPermiso('catalogos.editar')
   crearEquipo(@Body() cuerpo: EquipoDto) {
@@ -77,13 +100,13 @@ export class PreventivoController {
   }
 
   @Post('planes')
-  @CualquierPermiso('catalogos.editar')
+  @CualquierPermiso('catalogos.editar', 'configuracion.editar', 'preventivo.ejecutar')
   crearPlan(@Body() cuerpo: PlanDto) {
     return this.preventivo.crearPlan(cuerpo);
   }
 
   @Post('generar')
-  @CualquierPermiso('configuracion.editar')
+  @CualquierPermiso('configuracion.editar', 'catalogos.editar', 'preventivo.ejecutar')
   generar() {
     return this.preventivo.generar();
   }

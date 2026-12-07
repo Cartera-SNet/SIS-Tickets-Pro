@@ -49,12 +49,68 @@ export class PreventivoService {
         marca: true,
         modelo: true,
         estado: true,
+        empresaId: true,
+        esquemaId: true,
+        atributos: true,
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
         ubicacion: { select: { nombre: true } },
         responsable: { select: { id: true, nombre: true } },
+        empresa: { select: { id: true, nombre: true, codigo: true } },
+        esquema: { select: { id: true, nombre: true } },
       },
     });
+  }
+
+  async tiposInventario() {
+    const filas = await this.prisma.equipo.findMany({
+      where: { deletedAt: null },
+      select: { tipo: true },
+      distinct: ['tipo'],
+      orderBy: { tipo: 'asc' },
+    });
+    const tipos = filas.map((fila) => fila.tipo).filter(Boolean);
+    const conteos = await Promise.all(
+      tipos.map(async (tipo) => ({
+        tipo,
+        equipos: await this.prisma.equipo.count({
+          where: { deletedAt: null, tipo: { equals: tipo, mode: 'insensitive' } },
+        }),
+      })),
+    );
+    return conteos;
+  }
+
+  async parametros() {
+    const anticipacion = await this.prisma.configuracion.findUnique({
+      where: { clave: 'anticipacion_ordenes_dias' },
+    });
+    return {
+      anticipacionOrdenesDias: Number(anticipacion?.valor ?? 15),
+    };
+  }
+
+  async guardarParametros(entrada: { anticipacionOrdenesDias: number }) {
+    const dias = Math.max(1, Math.min(90, Math.round(entrada.anticipacionOrdenesDias)));
+    await this.prisma.configuracion.upsert({
+      where: { clave: 'anticipacion_ordenes_dias' },
+      update: {
+        valor: String(dias),
+        tipo: 'NUMBER',
+        descripcion: 'Días de anticipación para generar la orden preventiva.',
+      },
+      create: {
+        clave: 'anticipacion_ordenes_dias',
+        valor: String(dias),
+        tipo: 'NUMBER',
+        descripcion: 'Días de anticipación para generar la orden preventiva.',
+      },
+    });
+    await this.prisma.planPreventivo.updateMany({
+      where: { deletedAt: null },
+      data: { anticipacionDias: dias },
+    });
+    return this.parametros();
   }
 
   async crearEquipo(entrada: {
@@ -95,43 +151,85 @@ export class PreventivoService {
     items: ItemChecklist[];
     areaIds?: string[];
     equipoIds?: string[];
+    anticipacionDias?: number;
   }) {
-    const equipos = await this.prisma.equipo.count({ where: { deletedAt: null, tipo: entrada.tipoEquipo } });
+    const tipo = entrada.tipoEquipo.trim();
+    const equipos = await this.prisma.equipo.count({
+      where: { deletedAt: null, tipo: { equals: tipo, mode: 'insensitive' } },
+    });
     if (equipos === 0) {
-      throw new HttpException({ code: 'conflict', message: 'Sin inventario de ese tipo no hay plan.' }, HttpStatus.CONFLICT);
+      throw new HttpException(
+        { code: 'conflict', message: 'Sin inventario de ese tipo no hay plan. Crea el equipo en Inventario primero.' },
+        HttpStatus.CONFLICT,
+      );
     }
     if (!entrada.items.some((item) => item.obligatorio)) {
       throw new HttpException({ code: 'validation_error', message: 'El checklist necesita al menos un ítem obligatorio.' }, HttpStatus.BAD_REQUEST);
     }
+    const parametros = await this.parametros();
+    const anticipacion = entrada.anticipacionDias ?? parametros.anticipacionOrdenesDias;
+    // Normaliza al tipo tal como está en inventario (primer match).
+    const muestra = await this.prisma.equipo.findFirst({
+      where: { deletedAt: null, tipo: { equals: tipo, mode: 'insensitive' } },
+      select: { tipo: true },
+    });
     return this.prisma.planPreventivo.create({
       data: {
         nombre: entrada.nombre.trim(),
-        tipoEquipo: entrada.tipoEquipo.trim(),
+        tipoEquipo: muestra?.tipo ?? tipo,
         frecuencia: entrada.frecuencia,
-        checklist: { items: entrada.items, areaIds: entrada.areaIds ?? [], equipoIds: entrada.equipoIds ?? [] } as Prisma.InputJsonValue,
+        anticipacionDias: Math.max(1, Math.min(90, Math.round(anticipacion))),
+        checklist: {
+          items: entrada.items,
+          areaIds: entrada.areaIds ?? [],
+          equipoIds: entrada.equipoIds ?? [],
+        } as Prisma.InputJsonValue,
       },
     });
   }
 
-  planes() {
-    return this.prisma.planPreventivo.findMany({
+  async planes() {
+    const planes = await this.prisma.planPreventivo.findMany({
       where: { deletedAt: null },
       orderBy: { nombre: 'asc' },
-      select: { id: true, nombre: true, tipoEquipo: true, frecuencia: true, anticipacionDias: true, checklist: true, activo: true },
+      select: {
+        id: true,
+        nombre: true,
+        tipoEquipo: true,
+        frecuencia: true,
+        anticipacionDias: true,
+        checklist: true,
+        activo: true,
+      },
     });
+    return Promise.all(
+      planes.map(async (plan) => {
+        const detalle = leerPlan(plan.checklist);
+        const equiposCubiertos = await this.prisma.equipo.count({
+          where: {
+            deletedAt: null,
+            tipo: { equals: plan.tipoEquipo, mode: 'insensitive' },
+            ...(detalle.equipoIds.length ? { id: { in: detalle.equipoIds } } : {}),
+            ...(detalle.areaIds.length ? { areaId: { in: detalle.areaIds } } : {}),
+          },
+        });
+        return { ...plan, equiposCubiertos, itemsChecklist: detalle.items.length };
+      }),
+    );
   }
 
   async generar(ahora = new Date()) {
-    const parametro = await this.prisma.configuracion.findUnique({ where: { clave: 'anticipacion_ordenes_dias' } });
-    const anticipacion = Number(parametro?.valor ?? 15);
+    const parametros = await this.parametros();
+    const anticipacionGlobal = parametros.anticipacionOrdenesDias;
     const planes = await this.prisma.planPreventivo.findMany({ where: { activo: true, deletedAt: null } });
     const creadas: string[] = [];
     for (const plan of planes) {
+      const anticipacion = plan.anticipacionDias || anticipacionGlobal;
       const detalle = leerPlan(plan.checklist);
       const equipos = await this.prisma.equipo.findMany({
         where: {
           deletedAt: null,
-          tipo: plan.tipoEquipo,
+          tipo: { equals: plan.tipoEquipo, mode: 'insensitive' },
           ...(detalle.equipoIds.length ? { id: { in: detalle.equipoIds } } : {}),
           ...(detalle.areaIds.length ? { areaId: { in: detalle.areaIds } } : {}),
         },
