@@ -282,7 +282,7 @@ export class PreventivoService {
         }
       }
     }
-    return { creadas, anticipacion };
+    return { creadas, anticipacion: anticipacionGlobal };
   }
 
   async calendario(mes: string) {
