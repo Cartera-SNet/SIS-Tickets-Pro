@@ -284,9 +284,10 @@ export function PreventivoPage() {
         </p>
         {!tipos.length ? (
           <p className="aviso-db">
-            Todavía no hay tipos en inventario. Primero carga equipos en <Link to="/inventario">Inventario</Link>.
+            Todavía no hay tipos en inventario. Primero carga equipos en <Link to="/inventario">Inventario</Link> (con
+            tipo, ej. PC) y vuelve aquí.
           </p>
-        ) : puedeEditar ? (
+        ) : (
           <Form
             form={formPlan}
             layout="vertical"
@@ -328,14 +329,13 @@ export function PreventivoPage() {
               </Form.Item>
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: -8 }}>
-              Se guarda con checklist base: limpieza, verificación y observaciones.
+              Se guarda con checklist base: limpieza, verificación y observaciones. Después usa{' '}
+              <strong>Generar órdenes</strong> para programar en el calendario.
             </p>
             <Button type="primary" htmlType="submit" loading={creandoPlan} size="large">
               Crear plan
             </Button>
           </Form>
-        ) : (
-          <p className="aviso-db">Tu usuario no tiene permiso para crear planes. Pide a un administrador o técnico con preventivo.</p>
         )}
       </article>
 
