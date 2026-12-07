@@ -7,7 +7,7 @@ export class HealthController {
   constructor(private readonly salud: HealthService) {}
 
   @Get(['health', 'api/health'])
-  vivo(): { estado: 'ok' } {
+  vivo(): { estado: 'ok'; commit: string; construidoEn: string } {
     return this.salud.vivo();
   }
 

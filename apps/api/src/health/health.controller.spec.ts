@@ -14,7 +14,7 @@ describe('GET /health', () => {
         {
           provide: HealthService,
           useValue: {
-            vivo: () => ({ estado: 'ok' }),
+            vivo: () => ({ estado: 'ok', commit: 'test', construidoEn: 'test' }),
             listo: async () => ({ estado: 'no_disponible', chequeos: { baseDatos: 'error' } }),
           },
         },
@@ -29,8 +29,14 @@ describe('GET /health', () => {
   });
 
   it('responde 200 en /health y en /api/health', async () => {
-    await request(app.getHttpServer()).get('/health').expect(200).expect({ estado: 'ok' });
-    await request(app.getHttpServer()).get('/api/health').expect(200).expect({ estado: 'ok' });
+    await request(app.getHttpServer())
+      .get('/health')
+      .expect(200)
+      .expect({ estado: 'ok', commit: 'test', construidoEn: 'test' });
+    await request(app.getHttpServer())
+      .get('/api/health')
+      .expect(200)
+      .expect({ estado: 'ok', commit: 'test', construidoEn: 'test' });
   });
 
   it('ready responde 503 sin texto de excepción', async () => {

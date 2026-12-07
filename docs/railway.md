@@ -89,10 +89,19 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 | `MODO_REPOSO` | En Railway queda en `true`. Ponlo en `false` si no usas Serverless o necesitas tareas en segundo plano las 24 horas. |
 | `REPOSO_MINUTOS` | Minutos sin uso antes de soltar la base (3 por defecto). |
 
+## Verificar que el deploy es el commit nuevo
+
+1. En GitHub, copia los primeros 7–12 caracteres del último commit de `main`.
+2. Abre `https://<tu-dominio>/health`. Debe responder algo como:
+   `{"estado":"ok","commit":"73b8aa5…","construidoEn":"…"}`.
+3. Si `commit` no coincide (o `/api/preventivo/tipos` da 404), Railway **no** está sirviendo ese `main`.
+4. En el servicio: **Settings → Source** (repo `Cartera-SNet/SIS-Tickets-Pro`, rama `main`, auto-deploy ON) → pestaña **Deployments** → **Redeploy** del último o **Deploy** manual. Si el deploy falla, abre los logs del build.
+
 ## Si algo falla
 
 | Síntoma en el log | Causa y arreglo |
 |---|---|
+| La web no muestra Crear plan / preventivo nuevo | El contenedor quedó en un commit viejo. Revisa `/health` y haz Redeploy (arriba). |
 | `Faltan variables obligatorias: ...` | Falta `DATABASE_URL` o `SECRET_KEY` en el servicio. |
 | `No se pudieron aplicar las migraciones` | `DATABASE_URL` mal escrita o la base no está activa. Revisa que la referencia apunte al servicio de PostgreSQL. |
 | El servicio nunca pasa a «Sleeping» | Revisa que Serverless esté activo y que no haya una pestaña abierta ni un monitor llamando a la URL. En el log debe aparecer «Sin actividad: se detienen la cola y las conexiones a la base» unos minutos después del último uso. Si no aparece, comprueba que `MODO_REPOSO` no esté en `false`. |

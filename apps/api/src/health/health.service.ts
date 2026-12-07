@@ -7,8 +7,12 @@ export type Chequeo = 'ok' | 'error';
 export class HealthService {
   constructor(private readonly prisma: PrismaService) {}
 
-  vivo(): { estado: 'ok' } {
-    return { estado: 'ok' };
+  vivo(): { estado: 'ok'; commit: string; construidoEn: string } {
+    return {
+      estado: 'ok',
+      commit: (process.env.BUILD_COMMIT ?? process.env.RAILWAY_GIT_COMMIT_SHA ?? 'local').slice(0, 12),
+      construidoEn: process.env.BUILD_TIME ?? 'desconocido',
+    };
   }
 
   async listo(): Promise<{ estado: 'ok' | 'no_disponible'; chequeos: { baseDatos: Chequeo } }> {
