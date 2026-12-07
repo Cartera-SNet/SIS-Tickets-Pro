@@ -1,4 +1,4 @@
-import { Button, Form, Input, InputNumber, Select } from 'antd';
+import { Button, Form, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -39,8 +39,10 @@ type Dia = {
   sede: string;
   area?: string;
   tipo: string;
+  placa?: string | null;
   tecnico: string;
 };
+type DiaCalendario = { clave: string; numero: number; items: Dia[] };
 type Medida = { programadas: number; conActa: number; porcentaje: number };
 type Parametros = { anticipacionOrdenesDias: number };
 
@@ -80,6 +82,7 @@ export function PreventivoPage() {
   const [aviso, setAviso] = useState('');
   const [guardandoParam, setGuardandoParam] = useState(false);
   const [creandoPlan, setCreandoPlan] = useState(false);
+  const [diaModal, setDiaModal] = useState<DiaCalendario | null>(null);
   const [formPlan] = Form.useForm();
   const ahora = new Date();
   const mes = ahora.toISOString().slice(0, 7);
@@ -424,7 +427,7 @@ export function PreventivoPage() {
         <article className="panel-tarjeta">
           <h2>Calendario de órdenes</h2>
           <p style={{ marginTop: 0, fontSize: 13, color: 'var(--text-muted)' }}>
-            Órdenes preventivas del mes (PV-…). Abre una para ejecutar la checklist.
+            Órdenes preventivas del mes (PV-…). Haz clic en un día para ver la programación.
           </p>
           <div className="calendario-mes" aria-label="Calendario del mes">
             {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((dia) => (
@@ -433,25 +436,100 @@ export function PreventivoPage() {
               </div>
             ))}
             {celdas.map((celda) => (
-              <div key={celda.clave} className="calendario-dia">
+              <button
+                key={celda.clave}
+                type="button"
+                className={`calendario-dia${celda.numero > 0 ? ' calendario-dia-activo' : ''}${celda.items.length ? ' calendario-dia-con-ordenes' : ''}`}
+                disabled={celda.numero <= 0}
+                onClick={() => celda.numero > 0 && setDiaModal(celda)}
+                aria-label={
+                  celda.numero > 0
+                    ? `Día ${celda.numero}, ${celda.items.length} orden${celda.items.length === 1 ? '' : 'es'}`
+                    : undefined
+                }
+              >
                 {celda.numero > 0 && <header>{celda.numero}</header>}
                 {celda.items.map((item) => (
-                  <Link
+                  <span
                     key={item.id}
                     className={`cal-${item.estado}`}
-                    to={`/preventivo/ordenes/${item.id}`}
                     title={`${item.numero} · ${item.tipo} · ${item.sede} · ${item.tecnico}`}
                   >
                     {item.tipo}
-                  </Link>
+                  </span>
                 ))}
-              </div>
+              </button>
             ))}
           </div>
           <p style={{ marginTop: 12, fontSize: '0.85rem', color: 'var(--sis-texto-suave)' }}>
             {Object.values(ETIQUETA_ESTADO).slice(0, 5).join(' · ')}
           </p>
         </article>
+
+        <Modal
+          open={Boolean(diaModal)}
+          onCancel={() => setDiaModal(null)}
+          footer={[
+            <Button key="cerrar" type="primary" onClick={() => setDiaModal(null)}>
+              Cerrar
+            </Button>,
+          ]}
+          title={
+            diaModal
+              ? `Programación · ${diaModal.numero} de ${nombreMes}`
+              : 'Programación'
+          }
+          width={560}
+          destroyOnClose
+        >
+          {diaModal && diaModal.items.length === 0 && (
+            <p style={{ margin: 0, color: 'var(--text-muted)' }}>No hay órdenes programadas en este día.</p>
+          )}
+          {diaModal && diaModal.items.length > 0 && (
+            <ul className="calendario-modal-lista">
+              {diaModal.items.map((item) => (
+                <li key={item.id} className="calendario-modal-item">
+                  <div className="calendario-modal-cabecera">
+                    <strong>{item.numero}</strong>
+                    <span className={`cal-${item.estado} calendario-modal-estado`}>
+                      {ETIQUETA_ESTADO[item.estado] ?? item.estado}
+                    </span>
+                  </div>
+                  <dl className="calendario-modal-datos">
+                    <div>
+                      <dt>Equipo</dt>
+                      <dd>
+                        {item.tipo}
+                        {item.placa ? ` · ${item.placa}` : ''}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Sede</dt>
+                      <dd>{item.sede || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Área</dt>
+                      <dd>{item.area || '—'}</dd>
+                    </div>
+                    <div>
+                      <dt>Técnico</dt>
+                      <dd>{item.tecnico || 'Sin técnico'}</dd>
+                    </div>
+                    <div>
+                      <dt>Fecha</dt>
+                      <dd>
+                        {new Date(item.fecha).toLocaleString('es-CO', {
+                          dateStyle: 'medium',
+                          timeStyle: 'short',
+                        })}
+                      </dd>
+                    </div>
+                  </dl>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Modal>
 
         <article className="panel-tarjeta">
           <div className="pagina-cabecera" style={{ marginBottom: 8 }}>

@@ -2111,6 +2111,32 @@ button:focus-visible,
   background: var(--bg-card-2);
   padding: 6px;
   font-size: 0.78rem;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  font-family: inherit;
+  cursor: default;
+}
+
+.calendario-dia-activo {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.calendario-dia-activo:hover,
+.calendario-dia-activo:focus-visible {
+  border-color: var(--sis-primario, #1f6feb);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--sis-primario, #1f6feb) 25%, transparent);
+  outline: none;
+}
+
+.calendario-dia-con-ordenes {
+  border-color: color-mix(in srgb, var(--sis-primario, #1f6feb) 45%, var(--border));
+}
+
+.calendario-dia:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 .calendario-dia header {
@@ -2119,7 +2145,8 @@ button:focus-visible,
   font-weight: 600;
 }
 
-.calendario-dia a {
+.calendario-dia a,
+.calendario-dia span[class^='cal-'] {
   display: block;
   margin-bottom: 3px;
   padding: 2px 6px;
@@ -2130,6 +2157,58 @@ button:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.calendario-modal-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.calendario-modal-item {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-card-2);
+  padding: 12px 14px;
+}
+
+.calendario-modal-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.calendario-modal-estado {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.calendario-modal-datos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.calendario-modal-datos dt {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.calendario-modal-datos dd {
+  margin: 2px 0 0;
+  font-weight: 600;
 }
 
 .cal-PROGRAMADA,
