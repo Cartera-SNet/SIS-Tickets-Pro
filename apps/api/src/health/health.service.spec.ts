@@ -13,7 +13,8 @@ describe('HealthService', () => {
 
   it('el proceso responde ok sin consultar la base', async () => {
     const servicio = new HealthService({ ping: jest.fn() } as never);
-    expect(servicio.vivo()).toEqual({ estado: 'ok' });
+    expect(servicio.vivo()).toMatchObject({ estado: 'ok' });
+    expect(servicio.vivo().commit).toBeTruthy();
   });
 
   it('ready falla sin filtrar el error de la base', async () => {
