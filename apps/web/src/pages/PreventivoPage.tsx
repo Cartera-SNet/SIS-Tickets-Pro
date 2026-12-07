@@ -3,6 +3,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 
+/**
+ * Flujo según Documentación SIS Mesa de Ayuda v3.1:
+ * Inventario (obligatorio) → Planes (tipo + frecuencia + checklist + alcance)
+ * → Órdenes automáticas (~15 días antes) → Calendario
+ * → Técnico ejecuta checklist → Acta (técnico + jefe de área/delegado)
+ * Cumplimiento = órdenes con acta firmada / órdenes programadas.
+ */
+
 type Equipo = {
   id: string;
   placa: string | null;
@@ -23,7 +31,16 @@ type Plan = {
   activo?: boolean;
 };
 type TipoInventario = { tipo: string; equipos: number };
-type Dia = { id: string; numero: string; fecha: string; estado: string; sede: string; tipo: string; tecnico: string };
+type Dia = {
+  id: string;
+  numero: string;
+  fecha: string;
+  estado: string;
+  sede: string;
+  area?: string;
+  tipo: string;
+  tecnico: string;
+};
 type Medida = { programadas: number; conActa: number; porcentaje: number };
 type Parametros = { anticipacionOrdenesDias: number };
 
@@ -99,8 +116,7 @@ export function PreventivoPage() {
 
   useEffect(() => {
     if (!tipos.length) return;
-    const actual = formPlan.getFieldValue('tipoEquipo');
-    if (!actual) {
+    if (!formPlan.getFieldValue('tipoEquipo')) {
       formPlan.setFieldsValue({
         tipoEquipo: tipos[0].tipo,
         frecuencia: 'TRIMESTRAL',
@@ -110,13 +126,13 @@ export function PreventivoPage() {
     }
   }, [tipos, parametros.anticipacionOrdenesDias, formPlan]);
 
-  async function generar() {
+  async function generarOrdenes() {
     try {
       const cuerpo = await api<{ creadas: string[] }>('/api/preventivo/generar', { method: 'POST' });
       setAviso(
         cuerpo.creadas.length
-          ? `Órdenes: ${cuerpo.creadas.join(', ')}`
-          : 'No había visitas dentro de la anticipación. Revisa planes e inventario.',
+          ? `Órdenes generadas: ${cuerpo.creadas.join(', ')}. Aparecen en el calendario.`
+          : `No hay visitas dentro de los ${parametros.anticipacionOrdenesDias} días de anticipación. Revisa planes e inventario.`,
       );
       cargar();
     } catch (error) {
@@ -132,7 +148,7 @@ export function PreventivoPage() {
         body: { anticipacionOrdenesDias: parametros.anticipacionOrdenesDias },
       });
       setParametros(cuerpo);
-      setAviso(`Anticipación actualizada a ${cuerpo.anticipacionOrdenesDias} días (sincronizada con los planes).`);
+      setAviso(`Anticipación: ${cuerpo.anticipacionOrdenesDias} días (como indica el documento funcional).`);
       cargar();
     } catch (error) {
       setAviso(error instanceof ErrorHttp ? error.message : 'No se guardó el parámetro.');
@@ -159,8 +175,14 @@ export function PreventivoPage() {
           items: checklistBase(valores.tipoEquipo),
         },
       });
-      setAviso(`Plan «${valores.nombre}» creado con el tipo ${valores.tipoEquipo} del inventario.`);
+      setAviso(
+        `Plan «${valores.nombre}» listo para el tipo ${valores.tipoEquipo}. Ahora genera las órdenes para verlas en el calendario.`,
+      );
       formPlan.resetFields();
+      formPlan.setFieldsValue({
+        frecuencia: 'TRIMESTRAL',
+        anticipacionDias: parametros.anticipacionOrdenesDias,
+      });
       cargar();
     } catch (error) {
       setAviso(error instanceof ErrorHttp ? error.message : 'No se creó el plan.');
@@ -199,6 +221,9 @@ export function PreventivoPage() {
   const tiposSinPlan = tipos.filter(
     (item) => !planes.some((plan) => plan.tipoEquipo.toLowerCase() === item.tipo.toLowerCase()),
   );
+  const pasoInventario = equipos.length > 0;
+  const pasoPlanes = planes.length > 0;
+  const pasoOrdenes = dias.length > 0;
 
   return (
     <section>
@@ -206,17 +231,45 @@ export function PreventivoPage() {
         <div>
           <h1>Mantenimiento preventivo · {nombreMes}</h1>
           <p>
-            Sincronizado con Inventario ({equipos.length} equipo{equipos.length === 1 ? '' : 's'}). Los planes usan el
-            tipo del inventario y la anticipación configurada.
+            Flujo del documento: inventario → planes → órdenes automáticas → checklist en sitio → acta (técnico + jefe
+            de área). Sin inventario no hay planes.
           </p>
         </div>
-        <div className="filtros-fila">
-          <Button href="#crear-plan">Crear plan</Button>
-          <Button type="primary" onClick={() => void generar()} disabled={planes.length === 0 || equipos.length === 0}>
-            Generar órdenes
-          </Button>
-        </div>
+        <Button
+          type="primary"
+          onClick={() => void generarOrdenes()}
+          disabled={!pasoInventario || !pasoPlanes}
+          title={!pasoPlanes ? 'Primero crea un plan' : 'Genera las órdenes dentro de la anticipación'}
+        >
+          Generar órdenes ahora
+        </Button>
       </div>
+
+      <ol className="flujo-pasos" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 16, padding: 0, listStyle: 'none' }}>
+        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoInventario ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)' }}>
+          <strong>1. Inventario</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            {pasoInventario ? `${equipos.length} equipo(s)` : 'Falta cargar equipos'} ·{' '}
+            <Link to="/inventario">Abrir inventario</Link>
+          </p>
+        </li>
+        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoPlanes ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)' }}>
+          <strong>2. Planes</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            {pasoPlanes ? `${planes.length} plan(es)` : 'Crea el plan abajo'} · tipo + frecuencia + checklist
+          </p>
+        </li>
+        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoOrdenes ? '3px solid var(--success, #22c55e)' : '3px solid var(--text-muted)' }}>
+          <strong>3. Órdenes</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            Automáticas {parametros.anticipacionOrdenesDias} d antes · {dias.length} en calendario
+          </p>
+        </li>
+        <li className="panel-tarjeta" style={{ margin: 0 }}>
+          <strong>4. Checklist y acta</strong>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>El técnico completa la orden; el acta exige ítems obligatorios.</p>
+        </li>
+      </ol>
 
       {aviso && <p className="aviso-db">{aviso}</p>}
 
@@ -226,7 +279,7 @@ export function PreventivoPage() {
           <strong>{medida?.programadas ?? dias.length}</strong>
         </article>
         <article className="kpi verde">
-          <span>Ejecutados</span>
+          <span>Ejecutados con acta</span>
           <strong>{medida?.conActa ?? ejecutados}</strong>
         </article>
         <article className="kpi">
@@ -239,75 +292,95 @@ export function PreventivoPage() {
         </article>
       </div>
 
-      <article className="panel-tarjeta" style={{ marginBottom: 14 }}>
+      {/* Pantalla 22 del documento: planes e inventario */}
+      <article className="panel-tarjeta" id="crear-plan" style={{ marginBottom: 14 }}>
         <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
-          <h2 style={{ margin: 0 }}>Parámetros</h2>
-          <Link to="/inventario">Administrar inventario</Link>
+          <h2 style={{ margin: 0 }}>Planes preventivos</h2>
+          <div className="filtros-fila" style={{ alignItems: 'center' }}>
+            <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+              Anticipación {parametros.anticipacionOrdenesDias} d
+            </span>
+            {puedeEditar && (
+              <>
+                <InputNumber
+                  min={1}
+                  max={90}
+                  value={parametros.anticipacionOrdenesDias}
+                  onChange={(valor) =>
+                    setParametros({ anticipacionOrdenesDias: Number(valor ?? parametros.anticipacionOrdenesDias) })
+                  }
+                />
+                <Button loading={guardandoParam} onClick={() => void guardarParametros()}>
+                  Guardar
+                </Button>
+              </>
+            )}
+          </div>
         </div>
         <p style={{ marginTop: 0 }}>
-          Anticipación para generar órdenes a partir del inventario y los planes activos.
+          El plan define <strong>tipo de equipo</strong>, <strong>frecuencia</strong>, <strong>checklist</strong> y qué
+          equipos del inventario cubre. Las órdenes se generan solas según esa anticipación.
         </p>
-        <div className="filtros-fila" style={{ alignItems: 'center' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            Días de anticipación
-            <InputNumber
-              min={1}
-              max={90}
-              value={parametros.anticipacionOrdenesDias}
-              disabled={!puedeEditar}
-              onChange={(valor) =>
-                setParametros({ anticipacionOrdenesDias: Number(valor ?? parametros.anticipacionOrdenesDias) })
-              }
-            />
-          </label>
-          {puedeEditar && (
-            <Button loading={guardandoParam} onClick={() => void guardarParametros()}>
-              Guardar parámetro
-            </Button>
-          )}
-          <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-            Tipos en inventario: {tipos.map((t) => `${t.tipo} (${t.equipos})`).join(' · ') || 'ninguno'}
-          </span>
-        </div>
+
+        <table className="tabla-sis">
+          <thead>
+            <tr>
+              <th>Plan</th>
+              <th>Tipo</th>
+              <th>Frecuencia</th>
+              <th>Equipos</th>
+              <th>Checklist</th>
+              <th>Anticip.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {planes.map((plan) => (
+              <tr key={plan.id}>
+                <td>{plan.nombre}</td>
+                <td>{plan.tipoEquipo}</td>
+                <td>{ETIQUETA_FREQ[plan.frecuencia] ?? plan.frecuencia}</td>
+                <td>{plan.equiposCubiertos ?? 0}</td>
+                <td>{plan.itemsChecklist ?? 0} ítems</td>
+                <td>{plan.anticipacionDias ?? parametros.anticipacionOrdenesDias} d</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {planes.length === 0 && (
+          <p className="aviso-db">Aún no hay planes. Configura uno con un tipo que ya exista en el inventario.</p>
+        )}
         {tiposSinPlan.length > 0 && (
-          <p className="aviso-db" style={{ marginBottom: 0 }}>
-            Sin plan para: {tiposSinPlan.map((t) => t.tipo).join(', ')}. Usa el bloque «Crear plan» de abajo.
+          <p className="aviso-db">
+            Tipos del inventario sin plan: {tiposSinPlan.map((t) => `${t.tipo} (${t.equipos})`).join(', ')}.
           </p>
         )}
-      </article>
 
-      <article className="panel-tarjeta" id="crear-plan" style={{ marginBottom: 14 }}>
-        <h2 style={{ marginTop: 0 }}>Crear plan</h2>
-        <p style={{ marginTop: 0 }}>
-          Aquí se crea el plan preventivo. Elige un tipo que ya exista en Inventario (ej. PC de PC-1001), frecuencia y
-          anticipación. Luego pulsa <strong>Crear plan</strong> y después <strong>Generar órdenes</strong>.
-        </p>
-        {!tipos.length ? (
+        {!pasoInventario ? (
           <p className="aviso-db">
-            Todavía no hay tipos en inventario. Primero carga equipos en <Link to="/inventario">Inventario</Link> (con
-            tipo, ej. PC) y vuelve aquí.
+            Primero carga el inventario en <Link to="/inventario">Inventario</Link> (placa/serial, tipo, sede). El Excel
+            solo sirve para cargar ese inventario inicial.
           </p>
         ) : (
           <Form
             form={formPlan}
             layout="vertical"
-            style={{ maxWidth: 640 }}
+            style={{ maxWidth: 720, marginTop: 16 }}
             onFinish={(valores) => void crearPlan(valores)}
             initialValues={{
               frecuencia: 'TRIMESTRAL',
               anticipacionDias: parametros.anticipacionOrdenesDias,
             }}
           >
+            <h3 style={{ marginTop: 0 }}>Configurar plan</h3>
             <Form.Item name="nombre" label="Nombre del plan" rules={[{ required: true, min: 3 }]}>
               <Input placeholder="Preventivo PC" />
             </Form.Item>
             <Form.Item
               name="tipoEquipo"
-              label="Tipo de equipo (viene del inventario)"
+              label="Tipo de equipo (desde inventario)"
               rules={[{ required: true, message: 'Elige un tipo del inventario' }]}
             >
               <Select
-                placeholder="Tipo de equipo"
                 options={tipos.map((item) => ({
                   value: item.tipo,
                   label: `${item.tipo} · ${item.equipos} equipo(s)`,
@@ -329,19 +402,30 @@ export function PreventivoPage() {
               </Form.Item>
             </div>
             <p style={{ color: 'var(--text-muted)', fontSize: 13, marginTop: -8 }}>
-              Se guarda con checklist base: limpieza, verificación y observaciones. Después usa{' '}
-              <strong>Generar órdenes</strong> para programar en el calendario.
+              Checklist base: limpieza, verificación y observaciones (ítems obligatorios para poder generar el acta).
             </p>
-            <Button type="primary" htmlType="submit" loading={creandoPlan} size="large">
-              Crear plan
-            </Button>
+            <div className="filtros-fila">
+              <Button type="primary" htmlType="submit" loading={creandoPlan} size="large">
+                Guardar plan
+              </Button>
+              <Button
+                onClick={() => void generarOrdenes()}
+                disabled={!pasoPlanes && planes.length === 0}
+              >
+                Generar órdenes ahora
+              </Button>
+            </div>
           </Form>
         )}
       </article>
 
       <div className="panel-rejilla">
+        {/* Pantalla 21: calendario */}
         <article className="panel-tarjeta">
-          <h2>Calendario</h2>
+          <h2>Calendario de órdenes</h2>
+          <p style={{ marginTop: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+            Órdenes preventivas del mes (PV-…). Abre una para ejecutar la checklist.
+          </p>
           <div className="calendario-mes" aria-label="Calendario del mes">
             {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((dia) => (
               <div key={dia} style={{ color: 'var(--text-muted)', fontSize: '0.75rem', padding: '0 6px' }}>
@@ -356,7 +440,7 @@ export function PreventivoPage() {
                     key={item.id}
                     className={`cal-${item.estado}`}
                     to={`/preventivo/ordenes/${item.id}`}
-                    title={`${item.numero} · ${item.tipo}`}
+                    title={`${item.numero} · ${item.tipo} · ${item.sede} · ${item.tecnico}`}
                   >
                     {item.tipo}
                   </Link>
@@ -369,80 +453,42 @@ export function PreventivoPage() {
           </p>
         </article>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <article className="panel-tarjeta">
-            <h2>Planes</h2>
-            <table className="tabla-sis">
-              <thead>
-                <tr>
-                  <th>Plan</th>
-                  <th>Tipo</th>
-                  <th>Frecuencia</th>
-                  <th>Anticip.</th>
-                  <th>Equipos</th>
+        <article className="panel-tarjeta">
+          <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
+            <h2 style={{ margin: 0 }}>Inventario (base del módulo)</h2>
+            <Link to="/inventario">Administrar inventario</Link>
+          </div>
+          <p style={{ marginTop: 0, fontSize: 13, color: 'var(--text-muted)' }}>
+            Placa/serial, tipo, sede. El Excel solo carga este inventario; no reemplaza los planes.
+          </p>
+          <table className="tabla-sis">
+            <thead>
+              <tr>
+                <th>Equipo</th>
+                <th>Tipo</th>
+                <th>Sede</th>
+              </tr>
+            </thead>
+            <tbody>
+              {equipos.slice(0, 10).map((equipo) => (
+                <tr key={equipo.id}>
+                  <td>
+                    <Link to={`/preventivo/equipos/${equipo.id}`}>
+                      {equipo.placa ?? equipo.serial ?? 'Sin placa'}
+                    </Link>
+                  </td>
+                  <td>{equipo.tipo}</td>
+                  <td>{equipo.sede?.nombre ?? '—'}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {planes.map((plan) => (
-                  <tr key={plan.id}>
-                    <td>{plan.nombre}</td>
-                    <td>{plan.tipoEquipo}</td>
-                    <td>{ETIQUETA_FREQ[plan.frecuencia] ?? plan.frecuencia}</td>
-                    <td>{plan.anticipacionDias ?? parametros.anticipacionOrdenesDias} d</td>
-                    <td>{plan.equiposCubiertos ?? 0}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {planes.length === 0 && (
-              <p>
-                Sin planes todavía. Usa el bloque <a href="#crear-plan">Crear plan</a> de arriba.
-              </p>
-            )}
-          </article>
-
-          <article className="panel-tarjeta">
-            <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
-              <h2 style={{ margin: 0 }}>Inventario</h2>
-              <Link to="/inventario">Administrar inventario</Link>
-            </div>
-            <table className="tabla-sis">
-              <thead>
-                <tr>
-                  <th>Equipo</th>
-                  <th>Tipo</th>
-                  <th>Empresa</th>
-                  <th>Sede</th>
-                </tr>
-              </thead>
-              <tbody>
-                {equipos.slice(0, 8).map((equipo) => (
-                  <tr key={equipo.id}>
-                    <td>
-                      <Link to={`/preventivo/equipos/${equipo.id}`}>
-                        {equipo.placa ?? equipo.serial ?? 'Sin placa'}
-                      </Link>
-                    </td>
-                    <td>{equipo.tipo}</td>
-                    <td>{equipo.empresa?.nombre ?? '—'}</td>
-                    <td>{equipo.sede?.nombre ?? '—'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {equipos.length === 0 && (
-              <p>
-                Sin equipos en inventario. Cárgalos en <Link to="/inventario">Inventario</Link> (manual o Excel) con el
-                rol «Tipo de equipo (preventivo)».
-              </p>
-            )}
-            {equipos.length > 8 && (
-              <p style={{ color: 'var(--text-muted)', fontSize: 13 }}>
-                Mostrando 8 de {equipos.length}. Ver todos en Inventario.
-              </p>
-            )}
-          </article>
-        </div>
+              ))}
+            </tbody>
+          </table>
+          {equipos.length === 0 && (
+            <p>
+              Sin equipos. Cárgalos en <Link to="/inventario">Inventario</Link> (manual o Excel) antes de crear planes.
+            </p>
+          )}
+        </article>
       </div>
     </section>
   );

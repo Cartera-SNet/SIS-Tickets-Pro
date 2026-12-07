@@ -318,10 +318,11 @@ export function InventarioPage() {
     <section>
       <div className="pagina-cabecera">
         <div>
-          <h1>Inventario dinámico</h1>
+          <h1>Inventario de equipos</h1>
           <p>
-            Cada empresa define su estructura. El alta manual y el Excel se adaptan a ese esquema. Marca los roles de
-            sistema para que el preventivo siga funcionando.
+            Base obligatoria del mantenimiento preventivo (placa/serial, tipo, sede, área). El Excel solo sirve para
+            cargar el inventario inicial; los planes y el calendario viven en{' '}
+            <Link to="/preventivo">Mant. preventivo</Link>.
           </p>
         </div>
         <Link to="/preventivo">Ir a preventivo</Link>
