@@ -1,82 +1,27 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, api } from '../api/http';
 import { capturarEquipoLocal } from '../lib/capturar-equipo';
 import { useAvisarEnVista } from '../ui/avisar';
 
 type Sede = { id: string; nombre: string; ubicaciones: { id: string; nombre: string; piso: string | null }[] };
-type Equipo = { id: string; placa: string | null; tipo: string };
-
-function textoEquipo(nombre?: string | null, serial?: string | null) {
-  const partes = [nombre?.trim(), serial?.trim() ? `Serial: ${serial.trim()}` : ''].filter(Boolean);
-  return partes.join(' · ');
-}
 
 export function NuevoTicketPage() {
   const navigate = useNavigate();
-  const [params] = useSearchParams();
   const [form] = Form.useForm();
   const avisarEnVista = useAvisarEnVista();
   const [sedes, setSedes] = useState<Sede[]>([]);
-  const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [evidencias, setEvidencias] = useState<File[]>([]);
   const [aviso, setAviso] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const [detectandoEquipo, setDetectandoEquipo] = useState(true);
-  const [equipoOrigen, setEquipoOrigen] = useState<'url' | 'agente' | 'vacio'>('vacio');
 
   useEffect(() => {
-    Promise.all([api<Sede[]>('/api/catalogos/sedes'), api<Equipo[]>('/api/catalogos/equipos')])
-      .then(([listaSedes, listaEquipos]) => {
-        setSedes(listaSedes);
-        setEquipos(listaEquipos);
-      })
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron los catálogos.'));
+    api<Sede[]>('/api/catalogos/sedes')
+      .then(setSedes)
+      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron las sedes.'));
   }, []);
-
-  useEffect(() => {
-    let cancelado = false;
-    async function precargarEquipo() {
-      setDetectandoEquipo(true);
-      const desdeUrl = {
-        nombre: params.get('equipo')?.trim() || '',
-        serial: params.get('serial')?.trim() || '',
-      };
-      if (desdeUrl.nombre || desdeUrl.serial) {
-        if (!cancelado) {
-          form.setFieldsValue({
-            equipoNombre: desdeUrl.nombre,
-            equipoSerial: desdeUrl.serial,
-            equipoTexto: textoEquipo(desdeUrl.nombre, desdeUrl.serial),
-          });
-          setEquipoOrigen('url');
-          setDetectandoEquipo(false);
-        }
-        return;
-      }
-      const local = await capturarEquipoLocal();
-      if (cancelado) {
-        return;
-      }
-      if (local?.nombre || local?.serial) {
-        form.setFieldsValue({
-          equipoNombre: local.nombre,
-          equipoSerial: local.serial,
-          equipoTexto: textoEquipo(local.nombre, local.serial),
-        });
-        setEquipoOrigen('agente');
-      } else {
-        setEquipoOrigen('vacio');
-      }
-      setDetectandoEquipo(false);
-    }
-    void precargarEquipo();
-    return () => {
-      cancelado = true;
-    };
-  }, [params, form]);
 
   const ubicaciones = sedes.flatMap((sede) =>
     sede.ubicaciones.map((ubicacion) => ({
@@ -87,38 +32,18 @@ export function NuevoTicketPage() {
     })),
   );
 
-  async function enviar(valores: {
-    descripcion: string;
-    ubicacionId: string;
-    equipoId?: string;
-    equipoNombre?: string;
-    equipoSerial?: string;
-  }) {
+  async function enviar(valores: { descripcion: string; ubicacionId: string }) {
     setEnviando(true);
     try {
-      let equipoNombre = valores.equipoNombre?.trim() || '';
-      let equipoSerial = valores.equipoSerial?.trim() || '';
-      if (!equipoNombre && !equipoSerial) {
-        const local = await capturarEquipoLocal();
-        if (local?.nombre || local?.serial) {
-          equipoNombre = local.nombre;
-          equipoSerial = local.serial;
-          form.setFieldsValue({
-            equipoNombre,
-            equipoSerial,
-            equipoTexto: textoEquipo(equipoNombre, equipoSerial),
-          });
-          setEquipoOrigen('agente');
-        }
-      }
+      // Captura silenciosa para el equipo de soporte (N2/N3); el solicitante no diligencia estos datos.
+      const local = await capturarEquipoLocal();
       const creado = await api<{ id: string; numero: string; prioridad: string }>('/api/tickets', {
         method: 'POST',
         body: {
           descripcion: valores.descripcion,
           ubicacionId: valores.ubicacionId,
-          equipoId: valores.equipoId || undefined,
-          equipoNombre: equipoNombre || undefined,
-          equipoSerial: equipoSerial || undefined,
+          equipoNombre: local?.nombre || undefined,
+          equipoSerial: local?.serial || undefined,
           titulo: valores.descripcion.trim().slice(0, 120),
         },
       });
@@ -148,7 +73,7 @@ export function NuevoTicketPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Nuevo ticket</h1>
-          <p>Describe qué está pasando. El nombre y serial del equipo se capturan automáticamente.</p>
+          <p>Describe qué está pasando y dónde estás. Los datos del equipo los gestiona el soporte N2/N3.</p>
         </div>
       </div>
       {aviso && <p className="aviso-db">{aviso}</p>}
@@ -172,49 +97,6 @@ export function NuevoTicketPage() {
           <Select
             options={ubicaciones.map((item) => ({ value: item.id, label: item.etiqueta }))}
             placeholder="Sede · ubicación"
-          />
-        </Form.Item>
-
-        <Form.Item
-          name="equipoTexto"
-          label="Equipo (nombre y serial)"
-          help={
-            detectandoEquipo
-              ? 'Detectando equipo…'
-              : equipoOrigen === 'vacio'
-                ? 'No se detectó el equipo. Ejecuta el script de Windows o instala el agente local.'
-                : equipoOrigen === 'agente'
-                  ? 'Detectado por el agente local de este equipo.'
-                  : 'Precargado desde el script de captura.'
-          }
-        >
-          <Input readOnly placeholder="Se completa automáticamente al detectar el equipo" />
-        </Form.Item>
-        <Form.Item name="equipoNombre" hidden>
-          <Input />
-        </Form.Item>
-        <Form.Item name="equipoSerial" hidden>
-          <Input />
-        </Form.Item>
-
-        <div className="equipo-script-ayuda">
-          <a href="/scripts/obtener-equipo-sis.ps1" download>
-            Capturar equipo ahora
-          </a>
-          <span>
-            ·{' '}
-            <a href="/scripts/instalar-agente-equipo-sis.ps1" download>
-              Instalar agente local
-            </a>{' '}
-            (detecta nombre y serial al abrir Nuevo ticket). <Link to="/manual">Ver instrucciones</Link>
-          </span>
-        </div>
-
-        <Form.Item name="equipoId" label="Equipo del inventario, si aplica">
-          <Select
-            allowClear
-            options={equipos.map((item) => ({ value: item.id, label: item.placa ?? item.tipo }))}
-            placeholder="Opcional"
           />
         </Form.Item>
 

@@ -635,6 +635,9 @@ export function TicketDetallePage() {
   const esEquipo = sesion?.rol === 'TECNICO' || sesion?.rol === 'ADMINISTRADOR';
   const esTecnico = esEquipo || Boolean(sesion?.permisos?.includes('tickets.ver_sede'));
   const puedeAdjuntarRespuesta = esEquipo || Boolean(sesion?.permisos?.includes('tickets.resolver'));
+  const nivelesSesion = sesion?.niveles ?? [];
+  const puedeVerDatosGenerales =
+    sesion?.rol === 'ADMINISTRADOR' || nivelesSesion.includes('N2') || nivelesSesion.includes('N3');
   const puedeEscalar = Boolean(sesion?.permisos.includes('tickets.escalar')) && ticket.nivel !== 'N3';
   const puedeActa = Boolean(sesion?.permisos.includes('actas.firmar')) && ticket.nivel !== 'N1';
   const nombreEquipo = ticket.equipoNombre || ticket.equipo?.placa || ticket.equipo?.nombre || '';
@@ -905,49 +908,52 @@ export function TicketDetallePage() {
       {pestana === 'info' && (
         <div className="detalle-dos">
           {tarjetaSeguimiento()}
-          <article className="panel-tarjeta">
-            <h2>Datos generales</h2>
-            <div className="dato-fila">
-              <span>Solicitante</span>
-              <span>{ticket.solicitante.nombre}</span>
-            </div>
-            <div className="dato-fila">
-              <span>Ubicación</span>
-              <span>
-                {[ticket.sede?.nombre, ticket.ubicacion?.piso ? `Piso ${ticket.ubicacion.piso}` : null, ticket.ubicacion?.nombre]
-                  .filter(Boolean)
-                  .join(' · ') || '—'}
-              </span>
-            </div>
-            <div className="dato-fila">
-              <span>Categoría</span>
-              <span>
-                {[ticket.categoria?.nombre, ticket.subcategoria?.nombre].filter(Boolean).join(' · ') || '—'}
-              </span>
-            </div>
-            <div className="dato-fila">
-              <span>Equipo</span>
-              <span>{etiquetaEquipo}</span>
-            </div>
-            <div className="dato-fila">
-              <span>Responsable</span>
-              <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
-            </div>
-            <div className="dato-fila">
-              <span>Canal de origen</span>
-              <span>{ticket.canal === 'WHATSAPP' ? 'WhatsApp · agente IA' : 'Web'}</span>
-            </div>
-            <div className="dato-fila">
-              <span>Descripción</span>
-              <span style={{ whiteSpace: 'pre-wrap' }}>{ticket.descripcion}</span>
-            </div>
-            {ticket.solucionAplicada && (
+          {puedeVerDatosGenerales && (
+            <article className="panel-tarjeta">
+              <h2>Datos generales</h2>
+              <p className="dona-nota">Visible para soporte N2/N3 (y administración).</p>
               <div className="dato-fila">
-                <span>Solución</span>
-                <span>{ticket.solucionAplicada}</span>
+                <span>Solicitante</span>
+                <span>{ticket.solicitante.nombre}</span>
               </div>
-            )}
-          </article>
+              <div className="dato-fila">
+                <span>Ubicación</span>
+                <span>
+                  {[ticket.sede?.nombre, ticket.ubicacion?.piso ? `Piso ${ticket.ubicacion.piso}` : null, ticket.ubicacion?.nombre]
+                    .filter(Boolean)
+                    .join(' · ') || '—'}
+                </span>
+              </div>
+              <div className="dato-fila">
+                <span>Categoría</span>
+                <span>
+                  {[ticket.categoria?.nombre, ticket.subcategoria?.nombre].filter(Boolean).join(' · ') || '—'}
+                </span>
+              </div>
+              <div className="dato-fila">
+                <span>Equipo</span>
+                <span>{etiquetaEquipo}</span>
+              </div>
+              <div className="dato-fila">
+                <span>Responsable</span>
+                <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
+              </div>
+              <div className="dato-fila">
+                <span>Canal de origen</span>
+                <span>{ticket.canal === 'WHATSAPP' ? 'WhatsApp · agente IA' : 'Web'}</span>
+              </div>
+              <div className="dato-fila">
+                <span>Descripción</span>
+                <span style={{ whiteSpace: 'pre-wrap' }}>{ticket.descripcion}</span>
+              </div>
+              {ticket.solucionAplicada && (
+                <div className="dato-fila">
+                  <span>Solución</span>
+                  <span>{ticket.solucionAplicada}</span>
+                </div>
+              )}
+            </article>
+          )}
 
           {Boolean(sesion?.permisos.includes('tickets.asignar')) &&
             ticket.estado !== 'VALIDACION' &&

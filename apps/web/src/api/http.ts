@@ -51,6 +51,7 @@ export type Sesion = {
   nombre: string;
   rol: string;
   sedeNombre: string | null;
+  niveles?: string[];
   estadoAprobacion: string;
   permisos: string[];
   faltaPerfil: boolean;
