@@ -109,6 +109,16 @@ const SECCIONES: Seccion[] = [
     ],
   },
   {
+    titulo: 'Inventario dinámico por empresa',
+    quien: 'Administrador / TI',
+    pasos: [
+      'En Inventario crea la empresa cliente y edita el esquema (columnas, tipos y roles de sistema).',
+      'El alta manual arma el formulario según ese esquema.',
+      'Importa Excel: el sistema lee encabezados, propone el mapeo y carga los equipos.',
+      'Marca identificador (placa/serial) y tipo de equipo para que el preventivo funcione.',
+    ],
+  },
+  {
     titulo: 'Script Windows · datos del equipo',
     quien: 'Solicitante / TI',
     pasos: [

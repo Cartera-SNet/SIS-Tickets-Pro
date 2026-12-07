@@ -1,6 +1,7 @@
 import {
   ApartmentOutlined,
   BellOutlined,
+  DatabaseOutlined,
   MessageOutlined,
   RobotOutlined,
   TeamOutlined,
@@ -14,6 +15,12 @@ import { useAvisarEnVista } from '../ui/avisar';
 type Fallo = { id: string; nombre: string; reintentos: number; fecha: string };
 
 const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] = [
+  {
+    to: '/inventario',
+    titulo: 'Inventario por empresa',
+    nota: 'Esquema dinámico, alta manual e importación Excel.',
+    icono: <DatabaseOutlined />,
+  },
   {
     to: '/configuracion/catalogos',
     titulo: 'Catálogos y tiempos',

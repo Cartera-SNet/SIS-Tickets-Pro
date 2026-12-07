@@ -19,6 +19,8 @@ const IDS = {
   marta: '50000000-0000-4000-8000-000000000003',
   categoria: '60000000-0000-4000-8000-000000000001',
   equipo: '70000000-0000-4000-8000-000000000001',
+  empresa: '80000000-0000-4000-8000-000000000001',
+  esquema: '90000000-0000-4000-8000-000000000001',
 };
 
 async function main(): Promise<void> {
@@ -57,10 +59,22 @@ async function main(): Promise<void> {
     },
   });
 
+  await prisma.empresa.upsert({
+    where: { id: IDS.empresa },
+    update: { nombre: 'SIS Demo', activo: true },
+    create: { id: IDS.empresa, codigo: 'SIS-DEMO', nombre: 'SIS Demo' },
+  });
+
   await prisma.sede.upsert({
     where: { id: IDS.sede },
-    update: {},
-    create: { id: IDS.sede, codigo: 'NORTE', nombre: 'Sede Norte', codigoEsculapio: '01' },
+    update: { empresaId: IDS.empresa },
+    create: {
+      id: IDS.sede,
+      codigo: 'NORTE',
+      nombre: 'Sede Norte',
+      codigoEsculapio: '01',
+      empresaId: IDS.empresa,
+    },
   });
   await prisma.area.upsert({
     where: { id: IDS.area },
@@ -208,9 +222,51 @@ async function main(): Promise<void> {
     },
   });
 
+  await prisma.inventarioEsquema.upsert({
+    where: { id: IDS.esquema },
+    update: { nombre: 'Inventario SIS Demo', activo: true },
+    create: { id: IDS.esquema, empresaId: IDS.empresa, nombre: 'Inventario SIS Demo' },
+  });
+
+  const camposBase = [
+    { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA' as const, orden: 1 },
+    { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL' as const, orden: 2 },
+    { clave: 'tipo', etiqueta: 'Tipo de equipo', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'TIPO_EQUIPO' as const, orden: 3 },
+    { clave: 'marca', etiqueta: 'Marca', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'MARCA' as const, orden: 4 },
+    { clave: 'modelo', etiqueta: 'Modelo', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'MODELO' as const, orden: 5 },
+    { clave: 'estado', etiqueta: 'Estado', tipo: 'LISTA' as const, obligatorio: false, rolSistema: 'ESTADO' as const, orden: 6 },
+    { clave: 'sede', etiqueta: 'Sede', tipo: 'TEXTO' as const, obligatorio: true, rolSistema: 'SEDE' as const, orden: 7 },
+  ];
+  for (const campo of camposBase) {
+    const existe = await prisma.inventarioCampo.findFirst({
+      where: { esquemaId: IDS.esquema, clave: campo.clave },
+    });
+    if (!existe) {
+      await prisma.inventarioCampo.create({
+        data: {
+          esquemaId: IDS.esquema,
+          ...campo,
+          opciones: campo.clave === 'estado' ? ['Operativo', 'En reparación', 'Baja'] : undefined,
+        },
+      });
+    }
+  }
+
   await prisma.equipo.upsert({
     where: { id: IDS.equipo },
-    update: {},
+    update: {
+      empresaId: IDS.empresa,
+      esquemaId: IDS.esquema,
+      atributos: {
+        placa: 'PC-1001',
+        serial: 'SN-EJEMPLO-1001',
+        tipo: 'PC',
+        marca: 'Ejemplo',
+        modelo: 'Escritorio',
+        estado: 'Operativo',
+        sede: 'Sede Norte',
+      },
+    },
     create: {
       id: IDS.equipo,
       placa: 'PC-1001',
@@ -223,6 +279,17 @@ async function main(): Promise<void> {
       ubicacionId: IDS.ubicacion,
       responsableId: IDS.ana,
       estado: 'Operativo',
+      empresaId: IDS.empresa,
+      esquemaId: IDS.esquema,
+      atributos: {
+        placa: 'PC-1001',
+        serial: 'SN-EJEMPLO-1001',
+        tipo: 'PC',
+        marca: 'Ejemplo',
+        modelo: 'Escritorio',
+        estado: 'Operativo',
+        sede: 'Sede Norte',
+      },
     },
   });
 

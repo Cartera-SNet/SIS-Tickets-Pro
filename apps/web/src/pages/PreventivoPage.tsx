@@ -169,7 +169,10 @@ export function PreventivoPage() {
           </article>
 
           <article className="panel-tarjeta">
-            <h2>Inventario</h2>
+            <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>Inventario</h2>
+              <Link to="/inventario">Administrar inventario</Link>
+            </div>
             <table className="tabla-sis">
               <thead>
                 <tr>
@@ -190,7 +193,7 @@ export function PreventivoPage() {
                 ))}
               </tbody>
             </table>
-            {equipos.length === 0 && <p>Sin equipos en inventario.</p>}
+            {equipos.length === 0 && <p>Sin equipos en inventario. Cárgalos en Inventario (manual o Excel).</p>}
           </article>
         </div>
       </div>

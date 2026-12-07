@@ -149,11 +149,28 @@ model TipoPersonal {
   @@map("tipos_personal")
 }
 
+model Empresa {
+  id        String              @id @default(uuid()) @db.Uuid
+  codigo    String              @unique
+  nombre    String
+  activo    Boolean             @default(true)
+  deletedAt DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  createdAt DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sedes     Sede[]
+  esquemas  InventarioEsquema[]
+  equipos   Equipo[]
+
+  @@map("empresas")
+}
+
 model Sede {
   id               String       @id @default(uuid()) @db.Uuid
   codigo           String?
   nombre           String
   codigoEsculapio  String?      @map("codigo_esculapio")
+  empresaId        String?      @map("empresa_id") @db.Uuid
+  empresa          Empresa?     @relation(fields: [empresaId], references: [id], onDelete: Restrict)
   activo           Boolean      @default(true)
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -166,7 +183,66 @@ model Sede {
   sesiones         Sesion[]
 
   @@index([codigoEsculapio])
+  @@index([empresaId])
   @@map("sedes")
+}
+
+enum InventarioCampoTipo {
+  TEXTO
+  NUMERO
+  FECHA
+  LISTA
+  BOOLEANO
+}
+
+enum InventarioRolSistema {
+  NINGUNO
+  IDENTIFICADOR_PLACA
+  IDENTIFICADOR_SERIAL
+  TIPO_EQUIPO
+  MARCA
+  MODELO
+  ESTADO
+  SEDE
+  AREA
+  UBICACION
+}
+
+model InventarioEsquema {
+  id         String            @id @default(uuid()) @db.Uuid
+  empresaId  String            @map("empresa_id") @db.Uuid
+  empresa    Empresa           @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  nombre     String
+  activo     Boolean           @default(true)
+  mapeoExcel Json?             @map("mapeo_excel")
+  deletedAt  DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  campos     InventarioCampo[]
+  equipos    Equipo[]
+
+  @@index([empresaId])
+  @@map("inventario_esquemas")
+}
+
+model InventarioCampo {
+  id           String               @id @default(uuid()) @db.Uuid
+  esquemaId    String               @map("esquema_id") @db.Uuid
+  esquema      InventarioEsquema    @relation(fields: [esquemaId], references: [id], onDelete: Cascade)
+  clave        String
+  etiqueta     String
+  tipo         InventarioCampoTipo  @default(TEXTO)
+  obligatorio  Boolean              @default(false)
+  opciones     Json?
+  rolSistema   InventarioRolSistema @default(NINGUNO) @map("rol_sistema")
+  orden        Int                  @default(0)
+  activo       Boolean              @default(true)
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([esquemaId, clave])
+  @@index([esquemaId])
+  @@map("inventario_campos")
 }
 
 model Area {
@@ -349,30 +425,37 @@ model NivelCatalogo {
 }
 
 model Equipo {
-  id             String            @id @default(uuid()) @db.Uuid
+  id             String             @id @default(uuid()) @db.Uuid
   placa          String?
   serial         String?
   tipo           String
   marca          String?
   modelo         String?
-  sedeId         String            @map("sede_id") @db.Uuid
-  sede           Sede              @relation(fields: [sedeId], references: [id], onDelete: Restrict)
-  areaId         String?           @map("area_id") @db.Uuid
-  area           Area?             @relation(fields: [areaId], references: [id], onDelete: Restrict)
-  ubicacionId    String?           @map("ubicacion_id") @db.Uuid
-  ubicacion      Ubicacion?        @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
-  responsableId  String?           @map("responsable_id") @db.Uuid
-  responsable    Usuario?          @relation("ResponsableEquipo", fields: [responsableId], references: [id], onDelete: Restrict)
-  estado         String            @default("Operativo")
-  deletedAt      DateTime?         @map("deleted_at") @db.Timestamptz(6)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+  sedeId         String             @map("sede_id") @db.Uuid
+  sede           Sede               @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  areaId         String?            @map("area_id") @db.Uuid
+  area           Area?              @relation(fields: [areaId], references: [id], onDelete: Restrict)
+  ubicacionId    String?            @map("ubicacion_id") @db.Uuid
+  ubicacion      Ubicacion?         @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
+  responsableId  String?            @map("responsable_id") @db.Uuid
+  responsable    Usuario?           @relation("ResponsableEquipo", fields: [responsableId], references: [id], onDelete: Restrict)
+  empresaId      String?            @map("empresa_id") @db.Uuid
+  empresa        Empresa?           @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  esquemaId      String?            @map("esquema_id") @db.Uuid
+  esquema        InventarioEsquema? @relation(fields: [esquemaId], references: [id], onDelete: Restrict)
+  atributos      Json               @default("{}")
+  estado         String             @default("Operativo")
+  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
   tickets        Ticket[]
   ordenes        OrdenPreventiva[]
 
   @@index([placa])
   @@index([serial])
   @@index([sedeId])
+  @@index([empresaId])
+  @@index([esquemaId])
   @@map("equipos")
 }
 

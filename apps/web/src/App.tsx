@@ -23,6 +23,7 @@ import { ReportesPage } from './pages/ReportesPage';
 import { ConocimientoPage } from './pages/ConocimientoPage';
 import { DescartesPage } from './pages/DescartesPage';
 import { EquipoHistorialPage } from './pages/EquipoHistorialPage';
+import { InventarioPage } from './pages/InventarioPage';
 import { OrdenPreventivaPage } from './pages/OrdenPreventivaPage';
 import { PlantillasPage } from './pages/PlantillasPage';
 import { PreventivoPage } from './pages/PreventivoPage';
@@ -100,6 +101,7 @@ export function App() {
               <Route path="configuracion/catalogos" element={<CatalogosPage />} />
               <Route path="configuracion/usuarios" element={<UsuariosPage />} />
               <Route path="agente" element={<Navigate to="/" replace />} />
+              <Route path="inventario" element={<InventarioPage />} />
               <Route path="preventivo" element={<PreventivoPage />} />
               <Route path="preventivo/ordenes/:id" element={<OrdenPreventivaPage />} />
               <Route path="preventivo/equipos/:id" element={<EquipoHistorialPage />} />

@@ -1,0 +1,662 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Module,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Query,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
+import {
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsObject,
+  IsOptional,
+  IsString,
+  IsUUID,
+  MaxLength,
+  Min,
+  MinLength,
+  ValidateNested,
+} from 'class-validator';
+import { Type } from 'class-transformer';
+import { Prisma } from '@prisma/client';
+import * as XLSX from 'xlsx';
+import { PrismaService } from '../../prisma/prisma.service';
+import { AuthModule } from '../auth/auth.module';
+import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
+import { SesionGuard } from '../auth/sesion.guard';
+
+const ROLES_SISTEMA = [
+  'NINGUNO',
+  'IDENTIFICADOR_PLACA',
+  'IDENTIFICADOR_SERIAL',
+  'TIPO_EQUIPO',
+  'MARCA',
+  'MODELO',
+  'ESTADO',
+  'SEDE',
+  'AREA',
+  'UBICACION',
+] as const;
+
+const TIPOS_CAMPO = ['TEXTO', 'NUMERO', 'FECHA', 'LISTA', 'BOOLEANO'] as const;
+
+type RolSistema = (typeof ROLES_SISTEMA)[number];
+type TipoCampo = (typeof TIPOS_CAMPO)[number];
+
+class CampoDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(60)
+  clave!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(120)
+  etiqueta!: string;
+
+  @IsIn(TIPOS_CAMPO)
+  tipo!: TipoCampo;
+
+  @IsBoolean()
+  obligatorio!: boolean;
+
+  @IsOptional()
+  opciones?: string[];
+
+  @IsIn(ROLES_SISTEMA)
+  rolSistema!: RolSistema;
+
+  @IsInt()
+  @Min(0)
+  orden!: number;
+
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
+}
+
+class GuardarCamposDto {
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CampoDto)
+  campos!: CampoDto[];
+}
+
+class CrearEmpresaDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(40)
+  codigo!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  nombre!: string;
+}
+
+class CrearEsquemaDto {
+  @IsUUID()
+  empresaId!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(120)
+  nombre!: string;
+}
+
+class CrearEquipoDinamicoDto {
+  @IsUUID()
+  esquemaId!: string;
+
+  @IsOptional()
+  @IsUUID()
+  sedeId?: string;
+
+  @IsObject()
+  valores!: Record<string, unknown>;
+}
+
+class ConfirmarImportDto {
+  @IsUUID()
+  esquemaId!: string;
+
+  @IsObject()
+  mapeo!: Record<string, string>;
+
+  @IsArray()
+  filas!: Record<string, unknown>[];
+
+  @IsOptional()
+  @IsBoolean()
+  guardarMapeo?: boolean;
+}
+
+function slugify(texto: string) {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 60);
+}
+
+function valorTexto(valor: unknown): string {
+  if (valor == null) return '';
+  if (typeof valor === 'string') return valor.trim();
+  if (typeof valor === 'number' || typeof valor === 'boolean') return String(valor).trim();
+  return '';
+}
+
+@Injectable()
+export class InventarioService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  empresas() {
+    return this.prisma.empresa.findMany({
+      where: { deletedAt: null },
+      orderBy: { nombre: 'asc' },
+      include: {
+        _count: { select: { esquemas: true, sedes: true, equipos: true } },
+      },
+    });
+  }
+
+  async crearEmpresa(entrada: CrearEmpresaDto) {
+    const codigo = entrada.codigo.trim().toUpperCase();
+    const existe = await this.prisma.empresa.findFirst({ where: { codigo, deletedAt: null } });
+    if (existe) {
+      throw new HttpException({ code: 'conflict', message: 'Ya existe una empresa con ese código.' }, HttpStatus.CONFLICT);
+    }
+    const empresa = await this.prisma.empresa.create({
+      data: { codigo, nombre: entrada.nombre.trim() },
+    });
+    const esquema = await this.crearEsquemaBase(empresa.id, `Inventario ${empresa.nombre}`);
+    return { empresa, esquema };
+  }
+
+  async esquemas(empresaId?: string) {
+    return this.prisma.inventarioEsquema.findMany({
+      where: {
+        deletedAt: null,
+        ...(empresaId ? { empresaId } : {}),
+      },
+      orderBy: { nombre: 'asc' },
+      include: {
+        empresa: { select: { id: true, codigo: true, nombre: true } },
+        campos: { where: { activo: true }, orderBy: { orden: 'asc' } },
+        _count: { select: { equipos: true } },
+      },
+    });
+  }
+
+  async esquema(id: string) {
+    const esquema = await this.prisma.inventarioEsquema.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        empresa: { select: { id: true, codigo: true, nombre: true } },
+        campos: { orderBy: { orden: 'asc' } },
+      },
+    });
+    if (!esquema) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el esquema.' }, HttpStatus.NOT_FOUND);
+    }
+    return esquema;
+  }
+
+  async crearEsquema(entrada: CrearEsquemaDto) {
+    const empresa = await this.prisma.empresa.findFirst({ where: { id: entrada.empresaId, deletedAt: null } });
+    if (!empresa) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró la empresa.' }, HttpStatus.NOT_FOUND);
+    }
+    return this.crearEsquemaBase(empresa.id, entrada.nombre.trim());
+  }
+
+  private async crearEsquemaBase(empresaId: string, nombre: string) {
+    const esquema = await this.prisma.inventarioEsquema.create({
+      data: { empresaId, nombre },
+    });
+    const base: Array<{
+      clave: string;
+      etiqueta: string;
+      tipo: TipoCampo;
+      obligatorio: boolean;
+      rolSistema: RolSistema;
+      orden: number;
+      opciones?: string[];
+    }> = [
+      { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO', obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA', orden: 1 },
+      { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO', obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL', orden: 2 },
+      { clave: 'tipo', etiqueta: 'Tipo de equipo', tipo: 'TEXTO', obligatorio: true, rolSistema: 'TIPO_EQUIPO', orden: 3 },
+      { clave: 'marca', etiqueta: 'Marca', tipo: 'TEXTO', obligatorio: false, rolSistema: 'MARCA', orden: 4 },
+      { clave: 'modelo', etiqueta: 'Modelo', tipo: 'TEXTO', obligatorio: false, rolSistema: 'MODELO', orden: 5 },
+      { clave: 'estado', etiqueta: 'Estado', tipo: 'LISTA', obligatorio: false, rolSistema: 'ESTADO', orden: 6, opciones: ['Operativo', 'En reparación', 'Baja'] },
+      { clave: 'sede', etiqueta: 'Sede', tipo: 'TEXTO', obligatorio: true, rolSistema: 'SEDE', orden: 7 },
+    ];
+    await this.prisma.inventarioCampo.createMany({
+      data: base.map((campo) => ({
+        esquemaId: esquema.id,
+        clave: campo.clave,
+        etiqueta: campo.etiqueta,
+        tipo: campo.tipo,
+        obligatorio: campo.obligatorio,
+        rolSistema: campo.rolSistema,
+        orden: campo.orden,
+        opciones: campo.opciones ?? Prisma.JsonNull,
+      })),
+    });
+    return this.esquema(esquema.id);
+  }
+
+  async guardarCampos(esquemaId: string, campos: CampoDto[]) {
+    await this.esquema(esquemaId);
+    const claves = new Set<string>();
+    const rolesUsados = new Set<string>();
+    for (const campo of campos) {
+      const clave = slugify(campo.clave || campo.etiqueta);
+      if (!clave) {
+        throw new HttpException({ code: 'validation_error', message: 'Cada campo necesita una clave válida.' }, HttpStatus.BAD_REQUEST);
+      }
+      if (claves.has(clave)) {
+        throw new HttpException({ code: 'validation_error', message: `Clave duplicada: ${clave}` }, HttpStatus.BAD_REQUEST);
+      }
+      claves.add(clave);
+      if (campo.rolSistema !== 'NINGUNO') {
+        if (rolesUsados.has(campo.rolSistema)) {
+          throw new HttpException(
+            { code: 'validation_error', message: `El rol de sistema ${campo.rolSistema} solo puede usarse en un campo.` },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        rolesUsados.add(campo.rolSistema);
+      }
+    }
+    if (![...rolesUsados].some((rol) => rol === 'IDENTIFICADOR_PLACA' || rol === 'IDENTIFICADOR_SERIAL')) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Marca al menos un campo como placa o serial (identificador).' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (!rolesUsados.has('TIPO_EQUIPO')) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Marca un campo como tipo de equipo para el preventivo.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.inventarioCampo.deleteMany({ where: { esquemaId } });
+      await tx.inventarioCampo.createMany({
+        data: campos.map((campo, indice) => ({
+          esquemaId,
+          clave: slugify(campo.clave || campo.etiqueta),
+          etiqueta: campo.etiqueta.trim(),
+          tipo: campo.tipo,
+          obligatorio: Boolean(campo.obligatorio),
+          opciones: Array.isArray(campo.opciones) ? campo.opciones : Prisma.JsonNull,
+          rolSistema: campo.rolSistema,
+          orden: campo.orden ?? indice,
+          activo: campo.activo ?? true,
+        })),
+      });
+    });
+    return this.esquema(esquemaId);
+  }
+
+  async listarEquipos(empresaId?: string, esquemaId?: string) {
+    return this.prisma.equipo.findMany({
+      where: {
+        deletedAt: null,
+        ...(empresaId ? { empresaId } : {}),
+        ...(esquemaId ? { esquemaId } : {}),
+      },
+      orderBy: [{ placa: 'asc' }, { serial: 'asc' }],
+      take: 300,
+      select: {
+        id: true,
+        placa: true,
+        serial: true,
+        tipo: true,
+        marca: true,
+        modelo: true,
+        estado: true,
+        atributos: true,
+        empresaId: true,
+        esquemaId: true,
+        sede: { select: { id: true, nombre: true } },
+        area: { select: { id: true, nombre: true } },
+        ubicacion: { select: { id: true, nombre: true } },
+        esquema: { select: { id: true, nombre: true } },
+        empresa: { select: { id: true, codigo: true, nombre: true } },
+      },
+    });
+  }
+
+  private async resolverSede(empresaId: string, valor: string, sedeIdExplicit?: string) {
+    if (sedeIdExplicit) {
+      const sede = await this.prisma.sede.findFirst({
+        where: { id: sedeIdExplicit, deletedAt: null, OR: [{ empresaId }, { empresaId: null }] },
+      });
+      if (!sede) {
+        throw new HttpException({ code: 'not_found', message: 'No se encontró la sede indicada.' }, HttpStatus.NOT_FOUND);
+      }
+      return sede;
+    }
+    const texto = valor.trim();
+    if (!texto) {
+      const primera = await this.prisma.sede.findFirst({
+        where: { deletedAt: null, OR: [{ empresaId }, { empresaId: null }] },
+        orderBy: { nombre: 'asc' },
+      });
+      if (!primera) {
+        throw new HttpException({ code: 'not_found', message: 'No hay sedes para asociar el equipo.' }, HttpStatus.NOT_FOUND);
+      }
+      return primera;
+    }
+    const sede = await this.prisma.sede.findFirst({
+      where: {
+        deletedAt: null,
+        OR: [{ empresaId }, { empresaId: null }],
+        AND: {
+          OR: [
+            { id: texto },
+            { nombre: { equals: texto, mode: 'insensitive' } },
+            { codigo: { equals: texto, mode: 'insensitive' } },
+          ],
+        },
+      },
+    });
+    if (!sede) {
+      throw new HttpException({ code: 'validation_error', message: `No se reconoció la sede "${texto}".` }, HttpStatus.BAD_REQUEST);
+    }
+    return sede;
+  }
+
+  private async mapearValoresAEquipo(
+    esquemaId: string,
+    valores: Record<string, unknown>,
+    sedeIdExplicit?: string,
+  ) {
+    const esquema = await this.esquema(esquemaId);
+    const atributos: Record<string, unknown> = {};
+    let placa = '';
+    let serial = '';
+    let tipo = '';
+    let marca = '';
+    let modelo = '';
+    let estado = 'Operativo';
+    let sedeTexto = '';
+    let areaId: string | undefined;
+    let ubicacionId: string | undefined;
+
+    for (const campo of esquema.campos.filter((item) => item.activo)) {
+      const crudo = valores[campo.clave];
+      const texto = valorTexto(crudo);
+      if (campo.obligatorio && !texto && campo.rolSistema !== 'SEDE') {
+        throw new HttpException(
+          { code: 'validation_error', message: `Completa el campo obligatorio: ${campo.etiqueta}.` },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      atributos[campo.clave] = crudo ?? null;
+      switch (campo.rolSistema) {
+        case 'IDENTIFICADOR_PLACA':
+          placa = texto;
+          break;
+        case 'IDENTIFICADOR_SERIAL':
+          serial = texto;
+          break;
+        case 'TIPO_EQUIPO':
+          tipo = texto;
+          break;
+        case 'MARCA':
+          marca = texto;
+          break;
+        case 'MODELO':
+          modelo = texto;
+          break;
+        case 'ESTADO':
+          if (texto) estado = texto;
+          break;
+        case 'SEDE':
+          sedeTexto = texto;
+          break;
+        case 'AREA':
+          if (texto) areaId = texto;
+          break;
+        case 'UBICACION':
+          if (texto) ubicacionId = texto;
+          break;
+        default:
+          break;
+      }
+    }
+
+    if (!placa && !serial) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'El equipo necesita placa o serial.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (!tipo) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'El equipo necesita tipo para el preventivo.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    const sede = await this.resolverSede(esquema.empresaId, sedeTexto, sedeIdExplicit);
+    return {
+      empresaId: esquema.empresaId,
+      esquemaId: esquema.id,
+      placa: placa || null,
+      serial: serial || null,
+      tipo,
+      marca: marca || null,
+      modelo: modelo || null,
+      estado,
+      sedeId: sede.id,
+      areaId: areaId || null,
+      ubicacionId: ubicacionId || null,
+      atributos: atributos as Prisma.InputJsonValue,
+    };
+  }
+
+  async crearEquipo(entrada: CrearEquipoDinamicoDto) {
+    const data = await this.mapearValoresAEquipo(entrada.esquemaId, entrada.valores, entrada.sedeId);
+    return this.prisma.equipo.create({ data });
+  }
+
+  previsualizarExcel(buffer: Buffer, esquemaId: string) {
+    const libro = XLSX.read(buffer, { type: 'buffer' });
+    const hoja = libro.Sheets[libro.SheetNames[0]];
+    if (!hoja) {
+      throw new HttpException({ code: 'validation_error', message: 'El Excel no tiene hojas.' }, HttpStatus.BAD_REQUEST);
+    }
+    const filas = XLSX.utils.sheet_to_json<Record<string, unknown>>(hoja, { defval: '' });
+    if (!filas.length) {
+      throw new HttpException({ code: 'validation_error', message: 'El Excel no tiene filas de datos.' }, HttpStatus.BAD_REQUEST);
+    }
+    const encabezados = Object.keys(filas[0] ?? {});
+    return this.prisma.inventarioEsquema
+      .findFirst({
+        where: { id: esquemaId, deletedAt: null },
+        include: { campos: { where: { activo: true }, orderBy: { orden: 'asc' } } },
+      })
+      .then((esquema) => {
+        if (!esquema) {
+          throw new HttpException({ code: 'not_found', message: 'No se encontró el esquema.' }, HttpStatus.NOT_FOUND);
+        }
+        const mapeoGuardado = (esquema.mapeoExcel ?? {}) as Record<string, string>;
+        const sugerido: Record<string, string> = { ...mapeoGuardado };
+        for (const encabezado of encabezados) {
+          if (sugerido[encabezado]) continue;
+          const slug = slugify(encabezado);
+          const porClave = esquema.campos.find((campo) => campo.clave === slug);
+          const porEtiqueta = esquema.campos.find((campo) => slugify(campo.etiqueta) === slug);
+          if (porClave) sugerido[encabezado] = porClave.clave;
+          else if (porEtiqueta) sugerido[encabezado] = porEtiqueta.clave;
+        }
+        return {
+          esquemaId,
+          encabezados,
+          mapeoSugerido: sugerido,
+          campos: esquema.campos,
+          totalFilas: filas.length,
+          muestra: filas.slice(0, 5),
+          filas,
+        };
+      });
+  }
+
+  async confirmarImportacion(entrada: ConfirmarImportDto) {
+    const esquema = await this.esquema(entrada.esquemaId);
+    if (entrada.guardarMapeo) {
+      await this.prisma.inventarioEsquema.update({
+        where: { id: esquema.id },
+        data: { mapeoExcel: entrada.mapeo as Prisma.InputJsonValue },
+      });
+    }
+    const creados: string[] = [];
+    const errores: { fila: number; mensaje: string }[] = [];
+    let indice = 1;
+    for (const fila of entrada.filas) {
+      indice += 1;
+      try {
+        const valores: Record<string, unknown> = {};
+        for (const [encabezado, claveCampo] of Object.entries(entrada.mapeo)) {
+          if (!claveCampo || claveCampo === '__ignorar') continue;
+          valores[claveCampo] = fila[encabezado];
+        }
+        const equipo = await this.crearEquipo({ esquemaId: esquema.id, valores });
+        creados.push(equipo.id);
+      } catch (error) {
+        errores.push({
+          fila: indice,
+          mensaje: error instanceof HttpException ? String((error.getResponse() as { message?: string }).message ?? error.message) : 'Fila inválida',
+        });
+      }
+    }
+    return { creados: creados.length, errores };
+  }
+
+  async vincularSede(sedeId: string, empresaId: string) {
+    const [sede, empresa] = await Promise.all([
+      this.prisma.sede.findFirst({ where: { id: sedeId, deletedAt: null } }),
+      this.prisma.empresa.findFirst({ where: { id: empresaId, deletedAt: null } }),
+    ]);
+    if (!sede || !empresa) {
+      throw new HttpException({ code: 'not_found', message: 'Sede o empresa no encontrada.' }, HttpStatus.NOT_FOUND);
+    }
+    return this.prisma.sede.update({ where: { id: sedeId }, data: { empresaId } });
+  }
+}
+
+@Controller('api/inventario')
+@UseGuards(SesionGuard, PermisoGuard)
+export class InventarioController {
+  constructor(private readonly inventario: InventarioService) {}
+
+  @Get('empresas')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
+  empresas() {
+    return this.inventario.empresas();
+  }
+
+  @Post('empresas')
+  @CualquierPermiso('catalogos.editar')
+  crearEmpresa(@Body() cuerpo: CrearEmpresaDto) {
+    return this.inventario.crearEmpresa(cuerpo);
+  }
+
+  @Get('esquemas')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
+  esquemas(@Query('empresaId') empresaId?: string) {
+    return this.inventario.esquemas(empresaId);
+  }
+
+  @Get('esquemas/:id')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
+  esquema(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inventario.esquema(id);
+  }
+
+  @Post('esquemas')
+  @CualquierPermiso('catalogos.editar')
+  crearEsquema(@Body() cuerpo: CrearEsquemaDto) {
+    return this.inventario.crearEsquema(cuerpo);
+  }
+
+  @Put('esquemas/:id/campos')
+  @CualquierPermiso('catalogos.editar')
+  guardarCampos(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: GuardarCamposDto) {
+    return this.inventario.guardarCampos(id, cuerpo.campos);
+  }
+
+  @Get('equipos')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
+  equipos(@Query('empresaId') empresaId?: string, @Query('esquemaId') esquemaId?: string) {
+    return this.inventario.listarEquipos(empresaId, esquemaId);
+  }
+
+  @Post('equipos')
+  @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar')
+  crearEquipo(@Body() cuerpo: CrearEquipoDinamicoDto) {
+    return this.inventario.crearEquipo(cuerpo);
+  }
+
+  @Post('importar/preview')
+  @CualquierPermiso('catalogos.editar')
+  @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  preview(
+    @UploadedFile() archivo: Express.Multer.File | undefined,
+    @Body() cuerpo: { esquemaId?: string },
+  ) {
+    if (!archivo?.buffer?.length) {
+      throw new HttpException({ code: 'validation_error', message: 'Adjunta un Excel (.xlsx o .xls).' }, HttpStatus.BAD_REQUEST);
+    }
+    if (!cuerpo.esquemaId) {
+      throw new HttpException({ code: 'validation_error', message: 'Indica el esquema destino.' }, HttpStatus.BAD_REQUEST);
+    }
+    return this.inventario.previsualizarExcel(archivo.buffer, cuerpo.esquemaId);
+  }
+
+  @Post('importar/confirmar')
+  @CualquierPermiso('catalogos.editar')
+  confirmar(@Body() cuerpo: ConfirmarImportDto) {
+    return this.inventario.confirmarImportacion(cuerpo);
+  }
+
+  @Patch('sedes/:id/empresa')
+  @CualquierPermiso('catalogos.editar')
+  vincularSede(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: { empresaId: string }) {
+    return this.inventario.vincularSede(id, cuerpo.empresaId);
+  }
+}
+
+@Module({
+  imports: [AuthModule],
+  controllers: [InventarioController],
+  providers: [InventarioService],
+  exports: [InventarioService],
+})
+export class InventarioModule {}

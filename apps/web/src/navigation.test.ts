@@ -8,6 +8,7 @@ describe('navegación y tema', () => {
       'Inicio',
       'Tickets',
       'Nuevo ticket',
+      'Inventario',
       'Mant. preventivo',
       'Actas de cierre',
       'Notificaciones',

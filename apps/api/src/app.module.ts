@@ -16,6 +16,7 @@ import { CatalogosModule } from './modules/catalogos/catalogos.module';
 import { ConfiguracionModule } from './modules/configuracion/configuracion.module';
 import { NivelesModule } from './modules/niveles/niveles.module';
 import { NotificacionesModule } from './modules/notificaciones/notificaciones.module';
+import { InventarioModule } from './modules/inventario/inventario.module';
 import { PreventivoModule } from './modules/preventivo/preventivo.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
@@ -41,6 +42,7 @@ const entorno = leerEntorno();
     NotificacionesModule,
     BaseConocimientoModule,
     CatalogosModule,
+    InventarioModule,
     PreventivoModule,
     ActasModule,
     PanelModule,
