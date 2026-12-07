@@ -24,6 +24,7 @@ type Ticket = {
   categoria: string;
   responsableNombre?: string | null;
   fechaObjetivoSolucion: string | null;
+  actas?: string[];
 };
 
 const CERRADOS = new Set([
@@ -48,11 +49,14 @@ export function TicketsPage() {
   const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '');
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
 
-  function cargar(filtros: { estado?: string; nivel?: string; canal?: string } = {}) {
+  function cargar(filtros: { estado?: string; nivel?: string; canal?: string; q?: string } = {}) {
     const consulta = new URLSearchParams();
     if (filtros.estado) consulta.set('estado', filtros.estado);
     if (filtros.nivel) consulta.set('nivel', filtros.nivel);
     if (filtros.canal) consulta.set('canal', filtros.canal);
+    const texto = (filtros.q ?? busqueda).trim();
+    if (texto) consulta.set('q', texto);
+    if (texto) consulta.set('limit', '50');
     const qs = consulta.toString();
     api<{ items: Ticket[] }>(`/api/tickets${qs ? `?${qs}` : ''}`)
       .then((cuerpo) => setTickets(cuerpo.items))
@@ -62,14 +66,13 @@ export function TicketsPage() {
   }
 
   useEffect(() => {
-    cargar();
-  }, []);
-
-  useEffect(() => {
     const q = params.get('q');
     if (q !== null) {
       setBusqueda(q);
+      cargar({ q });
+      return;
     }
+    cargar();
   }, [params]);
 
   useEffect(() => {
@@ -116,7 +119,8 @@ export function TicketsPage() {
         ticket.numero.toLowerCase().includes(q) ||
         ticket.titulo.toLowerCase().includes(q) ||
         (ticket.categoria ?? '').toLowerCase().includes(q) ||
-        (ticket.responsableNombre ?? '').toLowerCase().includes(q),
+        (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
+        (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
     );
   }, [tickets, busqueda]);
 
@@ -143,10 +147,11 @@ export function TicketsPage() {
       <div className="filtros-barra">
         <Input
           allowClear
-          placeholder="Buscar por número, asunto, categoría o responsable…"
+          placeholder="Buscar por ticket, acta (AC-…), asunto, categoría o responsable…"
           className="filtros-buscar"
           value={busqueda}
           onChange={(evento) => setBusqueda(evento.target.value)}
+          onPressEnter={() => cargar({ estado, nivel, canal, q: busqueda })}
         />
         <Select
           allowClear
@@ -175,7 +180,7 @@ export function TicketsPage() {
             { value: 'WHATSAPP', label: 'WhatsApp' },
           ]}
         />
-        <Button type="primary" onClick={() => cargar({ estado, nivel, canal })}>
+        <Button type="primary" onClick={() => cargar({ estado, nivel, canal, q: busqueda })}>
           Filtrar
         </Button>
       </div>
@@ -220,6 +225,11 @@ export function TicketsPage() {
                       <Link to={`/tickets/${ticket.id}`} onClick={(e) => e.stopPropagation()}>
                         {ticket.numero}
                       </Link>
+                      {(ticket.actas?.length ?? 0) > 0 && (
+                        <div style={{ color: 'var(--text-muted)', fontSize: 12 }}>
+                          Acta {(ticket.actas ?? []).join(' · ')}
+                        </div>
+                      )}
                     </td>
                     <td>
                       <span className="celda-asunto">{ticket.titulo}</span>

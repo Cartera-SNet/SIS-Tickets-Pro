@@ -67,10 +67,18 @@ export class TicketsService {
     principal: Principal,
     limite: number,
     cursor?: string,
-    filtros: { categoriaId?: string; nivel?: string; estado?: string; sedeId?: string; canal?: string } = {},
+    filtros: {
+      categoriaId?: string;
+      nivel?: string;
+      estado?: string;
+      sedeId?: string;
+      canal?: string;
+      q?: string;
+    } = {},
   ) {
     const take = Math.min(Math.max(limite, 1), 50);
     const alcance = dondeTickets(principal) as Prisma.TicketWhereInput;
+    const texto = filtros.q?.trim();
     const where: Prisma.TicketWhereInput = {
       ...alcance,
       ...(filtros.categoriaId ? { categoriaId: filtros.categoriaId } : {}),
@@ -78,6 +86,15 @@ export class TicketsService {
       ...(filtros.estado ? { estado: filtros.estado as Prisma.TicketWhereInput['estado'] } : {}),
       ...(filtros.sedeId ? { sedeId: filtros.sedeId } : {}),
       ...(filtros.canal ? { canalOrigen: filtros.canal as Prisma.TicketWhereInput['canalOrigen'] } : {}),
+      ...(texto
+        ? {
+            OR: [
+              { numero: { contains: texto, mode: 'insensitive' } },
+              { titulo: { contains: texto, mode: 'insensitive' } },
+              { actas: { some: { numero: { contains: texto, mode: 'insensitive' } } } },
+            ],
+          }
+        : {}),
     };
     try {
       const filas = await this.prisma.ticket.findMany({
@@ -97,6 +114,7 @@ export class TicketsService {
           categoria: { select: { nombre: true } },
           responsable: { select: { nombre: true } },
           solicitante: { select: { nombre: true } },
+          actas: { select: { numero: true }, orderBy: { version: 'desc' }, take: 3 },
         },
       });
       const hayMas = filas.length > take;
@@ -112,6 +130,7 @@ export class TicketsService {
         responsableNombre: item.responsable?.nombre ?? null,
         solicitanteNombre: item.solicitante?.nombre ?? null,
         fechaObjetivoSolucion: item.fechaObjetivoSolucion,
+        actas: item.actas.map((acta) => acta.numero),
       }));
       return { items, nextCursor: hayMas ? items.at(-1)?.id ?? null : null, limit: take };
     } catch (error) {

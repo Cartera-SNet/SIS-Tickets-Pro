@@ -81,9 +81,19 @@ export class ActasService {
     return this.desdeOrden(actor, entrada.ordenId!, entrada);
   }
 
-  async listar() {
+  async listar(texto?: string) {
     const horasPlazo = await this.configuracion.numero('plazo_cierre_sin_firma_horas', 48);
+    const q = texto?.trim();
     const filas = await this.prisma.acta.findMany({
+      where: q
+        ? {
+            OR: [
+              { numero: { contains: q, mode: 'insensitive' } },
+              { ticket: { numero: { contains: q, mode: 'insensitive' } } },
+              { orden: { numero: { contains: q, mode: 'insensitive' } } },
+            ],
+          }
+        : undefined,
       orderBy: { createdAt: 'desc' },
       take: 40,
       select: {
@@ -332,8 +342,9 @@ export class ActasController {
 
   @Get()
   @CualquierPermiso('actas.firmar', 'reportes.ver')
-  listar() {
-    return this.actas.listar();
+  listar(@Req() peticion: Request) {
+    const q = typeof peticion.query.q === 'string' ? peticion.query.q : undefined;
+    return this.actas.listar(q);
   }
 
   @Post()

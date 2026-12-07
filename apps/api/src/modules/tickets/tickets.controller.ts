@@ -140,6 +140,7 @@ export class TicketsController {
       estado: peticion.query.estado as string | undefined,
       sedeId: peticion.query.sedeId as string | undefined,
       canal: peticion.query.canal as string | undefined,
+      q: typeof peticion.query.q === 'string' ? peticion.query.q : undefined,
     });
   }
 

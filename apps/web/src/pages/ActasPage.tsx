@@ -32,15 +32,20 @@ export function ActasPage() {
   const [actas, setActas] = useState<Acta[]>([]);
   const [aviso, setAviso] = useState('');
   const [filtro, setFiltro] = useState<string>();
+  const [busqueda, setBusqueda] = useState('');
 
-  function cargar() {
-    api<Acta[]>('/api/actas')
+  function cargar(texto = busqueda) {
+    const consulta = new URLSearchParams();
+    const q = texto.trim();
+    if (q) consulta.set('q', q);
+    const qs = consulta.toString();
+    api<Acta[]>(`/api/actas${qs ? `?${qs}` : ''}`)
       .then(setActas)
       .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron las actas.'));
   }
 
   useEffect(() => {
-    cargar();
+    cargar('');
   }, []);
 
   async function generar(valores: {
@@ -60,10 +65,18 @@ export function ActasPage() {
     }
   }
 
-  const visibles = useMemo(
-    () => (filtro ? actas.filter((acta) => acta.estado === filtro) : actas),
-    [actas, filtro],
-  );
+  const visibles = useMemo(() => {
+    const q = busqueda.trim().toLowerCase();
+    return actas.filter((acta) => {
+      if (filtro && acta.estado !== filtro) return false;
+      if (!q) return true;
+      return (
+        acta.numero.toLowerCase().includes(q) ||
+        (acta.ticket?.numero ?? '').toLowerCase().includes(q) ||
+        (acta.orden?.numero ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [actas, filtro, busqueda]);
 
   const firmadas = actas.filter((a) => a.estado === 'CERRADO_CON_ACTA').length;
   const pendientes = actas.filter((a) => a.estado === 'PENDIENTE_DE_FIRMA').length;
@@ -101,6 +114,14 @@ export function ActasPage() {
       {aviso && <p className="aviso-db">{aviso}</p>}
 
       <div className="filtros-fila">
+        <Input
+          allowClear
+          placeholder="Buscar por acta (AC-…) o ticket (MA-…)"
+          style={{ maxWidth: 320 }}
+          value={busqueda}
+          onChange={(evento) => setBusqueda(evento.target.value)}
+          onPressEnter={() => cargar(busqueda)}
+        />
         <Select
           allowClear
           placeholder="Estado"
@@ -109,6 +130,9 @@ export function ActasPage() {
           onChange={setFiltro}
           options={Object.entries(ETIQUETA).map(([value, label]) => ({ value, label }))}
         />
+        <Button type="primary" onClick={() => cargar(busqueda)}>
+          Buscar
+        </Button>
       </div>
 
       <article className="tabla-caja" style={{ marginBottom: 16 }}>
