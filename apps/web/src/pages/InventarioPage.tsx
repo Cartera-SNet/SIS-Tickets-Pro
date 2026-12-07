@@ -84,10 +84,41 @@ export function InventarioPage() {
   const [mapeo, setMapeo] = useState<Record<string, string>>({});
   const [archivoExcel, setArchivoExcel] = useState<File | null>(null);
   const [hojaExcel, setHojaExcel] = useState<string>();
+  const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
   const [formEquipo] = Form.useForm();
   const [formEmpresa] = Form.useForm();
 
   const esquemaActivo = useMemo(() => esquemas.find((item) => item.id === esquemaId) ?? null, [esquemas, esquemaId]);
+  const camposVisibles = useMemo(
+    () => (esquemaActivo?.campos ?? []).filter((campo) => campo.activo !== false).sort((a, b) => a.orden - b.orden),
+    [esquemaActivo],
+  );
+
+  function valorCampo(equipo: Equipo, campo: Campo): string {
+    const atributos = equipo.atributos ?? {};
+    const crudo = atributos[campo.clave];
+    if (crudo !== null && crudo !== undefined && String(crudo).trim() !== '') {
+      return String(crudo);
+    }
+    switch (campo.rolSistema) {
+      case 'IDENTIFICADOR_PLACA':
+        return equipo.placa ?? '';
+      case 'IDENTIFICADOR_SERIAL':
+        return equipo.serial ?? '';
+      case 'TIPO_EQUIPO':
+        return equipo.tipo ?? '';
+      case 'MARCA':
+        return equipo.marca ?? '';
+      case 'MODELO':
+        return equipo.modelo ?? '';
+      case 'ESTADO':
+        return equipo.estado ?? '';
+      case 'SEDE':
+        return equipo.sede?.nombre ?? '';
+      default:
+        return '';
+    }
+  }
 
   async function cargar(empresaSeleccionada?: string) {
     try {
@@ -336,37 +367,118 @@ export function InventarioPage() {
       </div>
 
       {vista === 'equipos' && (
-        <div className="panel-rejilla">
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <article className="panel-tarjeta">
-            <h2>Equipos ({equipos.length})</h2>
-            <table className="tabla-sis">
-              <thead>
-                <tr>
-                  <th>Identificador</th>
-                  <th>Tipo</th>
-                  <th>Sede</th>
-                  <th>Empresa</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {equipos.map((equipo) => (
-                  <tr key={equipo.id}>
-                    <td>
-                      <Link to={`/preventivo/equipos/${equipo.id}`}>
-                        {[equipo.placa, equipo.serial].filter(Boolean).join(' · ') || 'Sin ID'}
-                      </Link>
-                    </td>
-                    <td>{equipo.tipo}</td>
-                    <td>{equipo.sede?.nombre ?? '—'}</td>
-                    <td>{equipo.empresa ? `${equipo.empresa.codigo}` : '—'}</td>
-                    <td>{equipo.estado}</td>
+            <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
+              <h2 style={{ margin: 0 }}>Equipos ({equipos.length})</h2>
+              <span style={{ color: 'var(--text-muted)', fontSize: 13 }}>
+                Haz clic en una fila para ver todos los campos del Excel / esquema
+              </span>
+            </div>
+            <div className="tabla-scroll">
+              <table className="tabla-sis">
+                <thead>
+                  <tr>
+                    {camposVisibles.length > 0 ? (
+                      camposVisibles.slice(0, 10).map((campo) => <th key={campo.clave}>{campo.etiqueta}</th>)
+                    ) : (
+                      <>
+                        <th>Identificador</th>
+                        <th>Tipo</th>
+                        <th>Sede</th>
+                        <th>Empresa</th>
+                        <th>Estado</th>
+                      </>
+                    )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
-            {equipos.length === 0 && <p>Sin equipos. Crea uno manualmente o importa un Excel.</p>}
+                </thead>
+                <tbody>
+                  {equipos.map((equipo) => (
+                    <tr
+                      key={equipo.id}
+                      className="fila-click"
+                      onClick={() => setEquipoSeleccionado(equipo)}
+                      style={equipoSeleccionado?.id === equipo.id ? { outline: '1px solid var(--sis-acento, #2dd4bf)' } : undefined}
+                    >
+                      {camposVisibles.length > 0 ? (
+                        camposVisibles.slice(0, 10).map((campo) => (
+                          <td key={campo.clave}>{valorCampo(equipo, campo) || '—'}</td>
+                        ))
+                      ) : (
+                        <>
+                          <td>{[equipo.placa, equipo.serial].filter(Boolean).join(' · ') || 'Sin ID'}</td>
+                          <td>{equipo.tipo}</td>
+                          <td>{equipo.sede?.nombre ?? '—'}</td>
+                          <td>{equipo.empresa?.codigo ?? '—'}</td>
+                          <td>{equipo.estado}</td>
+                        </>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {equipos.length === 0 && (
+              <p>
+                Sin equipos. Importa el Excel en la pestaña <Button type="link" onClick={() => setVista('importar')}>Importar Excel</Button> y
+                confirma la carga, o usa el alta manual.
+              </p>
+            )}
+            {equipos.length === 1 && equipos[0]?.serial === 'SN-EJEMPLO-1001' && (
+              <p className="aviso-db">
+                Solo aparece el equipo de ejemplo. Si subiste un Excel, ve a <strong>Importar Excel</strong>, revisa el mapeo y pulsa{' '}
+                <strong>Confirmar importación</strong>.
+              </p>
+            )}
           </article>
+
+          {equipoSeleccionado && (
+            <article className="panel-tarjeta">
+              <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
+                <h2 style={{ margin: 0 }}>
+                  Detalle · {[equipoSeleccionado.placa, equipoSeleccionado.serial].filter(Boolean).join(' · ') || 'Equipo'}
+                </h2>
+                <div className="filtros-fila">
+                  <Link to={`/preventivo/equipos/${equipoSeleccionado.id}`}>Historial preventivo</Link>
+                  <Button onClick={() => setEquipoSeleccionado(null)}>Cerrar</Button>
+                </div>
+              </div>
+              <p style={{ marginTop: 0, color: 'var(--text-muted)' }}>
+                Información completa según el esquema (incluye lo importado del Excel).
+              </p>
+              <div className="tabla-scroll">
+                <table className="tabla-sis">
+                  <tbody>
+                    {(camposVisibles.length
+                      ? camposVisibles
+                      : [
+                          { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA', orden: 1 },
+                          { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL', orden: 2 },
+                          { clave: 'tipo', etiqueta: 'Tipo', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'TIPO_EQUIPO', orden: 3 },
+                        ]
+                    ).map((campo) => (
+                      <tr key={campo.clave}>
+                        <th style={{ width: '32%', textAlign: 'left' }}>{campo.etiqueta}</th>
+                        <td>{valorCampo(equipoSeleccionado, campo) || '—'}</td>
+                      </tr>
+                    ))}
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Empresa</th>
+                      <td>
+                        {equipoSeleccionado.empresa
+                          ? `${equipoSeleccionado.empresa.codigo} · ${equipoSeleccionado.empresa.nombre}`
+                          : '—'}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Sede</th>
+                      <td>{equipoSeleccionado.sede?.nombre ?? '—'}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </article>
+          )}
 
           <article className="panel-tarjeta">
             <h2>Alta manual</h2>
@@ -374,29 +486,27 @@ export function InventarioPage() {
               <p>Elige o crea un esquema para armar el formulario.</p>
             ) : (
               <Form layout="vertical" form={formEquipo} onFinish={(valores) => void crearEquipo(valores)}>
-                {esquemaActivo.campos
-                  .filter((campo) => campo.activo !== false)
-                  .map((campo) => (
-                    <Form.Item
-                      key={campo.clave}
-                      name={campo.clave}
-                      label={campo.etiqueta}
-                      rules={campo.obligatorio ? [{ required: true, message: `Completa ${campo.etiqueta}` }] : undefined}
-                    >
-                      {campo.tipo === 'LISTA' ? (
-                        <Select
-                          options={((campo.opciones as string[]) ?? []).map((opcion) => ({ value: opcion, label: opcion }))}
-                          allowClear
-                        />
-                      ) : campo.tipo === 'NUMERO' ? (
-                        <InputNumber style={{ width: '100%' }} />
-                      ) : campo.tipo === 'BOOLEANO' ? (
-                        <Switch />
-                      ) : (
-                        <Input placeholder={campo.etiqueta} />
-                      )}
-                    </Form.Item>
-                  ))}
+                {camposVisibles.map((campo) => (
+                  <Form.Item
+                    key={campo.clave}
+                    name={campo.clave}
+                    label={campo.etiqueta}
+                    rules={campo.obligatorio ? [{ required: true, message: `Completa ${campo.etiqueta}` }] : undefined}
+                  >
+                    {campo.tipo === 'LISTA' ? (
+                      <Select
+                        options={((campo.opciones as string[]) ?? []).map((opcion) => ({ value: opcion, label: opcion }))}
+                        allowClear
+                      />
+                    ) : campo.tipo === 'NUMERO' ? (
+                      <InputNumber style={{ width: '100%' }} />
+                    ) : campo.tipo === 'BOOLEANO' ? (
+                      <Switch />
+                    ) : (
+                      <Input placeholder={campo.etiqueta} />
+                    )}
+                  </Form.Item>
+                ))}
                 <Button type="primary" htmlType="submit" loading={guardando}>
                   Guardar equipo
                 </Button>
