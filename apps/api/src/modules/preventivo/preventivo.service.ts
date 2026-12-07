@@ -204,7 +204,9 @@ export class PreventivoService {
       id: orden.id,
       numero: orden.numero,
       fecha: orden.fechaProgramada,
-      estado: orden.actas.some((acta) => acta.estado === 'CERRADO_CON_ACTA') ? 'CERRADA_CON_ACTA' : orden.estado,
+      estado: orden.actas.some((acta) => acta.estado === 'CERRADO_CON_ACTA' || acta.estado === 'CERRADO_SIN_FIRMA')
+        ? 'CERRADA_CON_ACTA'
+        : orden.estado,
       sede: orden.equipo.sede?.nombre ?? '',
       area: orden.equipo.area?.nombre ?? '',
       tipo: orden.equipo.tipo,
@@ -367,7 +369,9 @@ export class PreventivoService {
       where: { fechaProgramada: { gte: inicio, lt: fin } },
       include: { actas: { select: { estado: true } } },
     });
-    const conActa = ordenes.filter((orden) => orden.actas.some((acta) => acta.estado === 'CERRADO_CON_ACTA')).length;
+    const conActa = ordenes.filter((orden) =>
+      orden.actas.some((acta) => acta.estado === 'CERRADO_CON_ACTA' || acta.estado === 'CERRADO_SIN_FIRMA'),
+    ).length;
     return { programadas: ordenes.length, conActa, porcentaje: cumplimiento(ordenes.length, conActa) };
   }
 

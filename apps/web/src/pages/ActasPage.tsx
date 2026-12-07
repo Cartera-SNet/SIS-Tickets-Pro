@@ -15,17 +15,16 @@ type Acta = {
 };
 
 const ETIQUETA: Record<string, string> = {
-  BORRADOR: 'Borrador',
   PENDIENTE_DE_FIRMA: 'Pendiente de firma',
-  FIRMADA: 'Firmada',
-  CERRADA_SIN_FIRMA: 'Cerrada sin firma',
-  RECHAZADA: 'Rechazada · reabierto',
+  CERRADO_CON_ACTA: 'Cerrado con acta',
+  CERRADO_SIN_FIRMA: 'Cerrado sin firma',
+  FIRMA_RECHAZADA: 'Firma rechazada',
 };
 
 function claseActa(estado: string): string {
-  if (estado === 'FIRMADA') return 'chip chip-ok';
-  if (estado === 'PENDIENTE_DE_FIRMA' || estado === 'BORRADOR') return 'chip chip-aviso';
-  if (estado === 'RECHAZADA') return 'chip chip-peligro';
+  if (estado === 'CERRADO_CON_ACTA') return 'chip chip-ok';
+  if (estado === 'PENDIENTE_DE_FIRMA') return 'chip chip-aviso';
+  if (estado === 'FIRMA_RECHAZADA') return 'chip chip-peligro';
   return 'chip';
 }
 
@@ -66,10 +65,10 @@ export function ActasPage() {
     [actas, filtro],
   );
 
-  const firmadas = actas.filter((a) => a.estado === 'FIRMADA').length;
+  const firmadas = actas.filter((a) => a.estado === 'CERRADO_CON_ACTA').length;
   const pendientes = actas.filter((a) => a.estado === 'PENDIENTE_DE_FIRMA').length;
-  const sinFirma = actas.filter((a) => a.estado === 'CERRADA_SIN_FIRMA').length;
-  const rechazadas = actas.filter((a) => a.estado === 'RECHAZADA').length;
+  const sinFirma = actas.filter((a) => a.estado === 'CERRADO_SIN_FIRMA').length;
+  const rechazadas = actas.filter((a) => a.estado === 'FIRMA_RECHAZADA').length;
 
   return (
     <section>
@@ -137,7 +136,7 @@ export function ActasPage() {
                 <td>
                   {acta.estado === 'PENDIENTE_DE_FIRMA'
                     ? `${acta.plazoRestanteHoras ?? '—'} h`
-                    : acta.estado === 'CERRADA_SIN_FIRMA'
+                    : acta.estado === 'CERRADO_SIN_FIRMA'
                       ? 'Vencido'
                       : '—'}
                 </td>

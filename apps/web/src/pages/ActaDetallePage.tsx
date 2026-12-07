@@ -110,9 +110,15 @@ export function ActaDetallePage() {
             <Button
               onClick={() =>
                 void ejecutar(async () => {
-                  const cuerpo = await api<{ url: string }>(`/api/actas/${id}/enlace`, { method: 'POST' });
+                  const cuerpo = await api<{ url: string; venceHoras?: number }>(`/api/actas/${id}/enlace`, {
+                    method: 'POST',
+                  });
                   setEnlace(cuerpo.url);
-                  setAviso('Enlace de un solo uso, vence en 48 horas.');
+                  setAviso(
+                    cuerpo.venceHoras
+                      ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
+                      : 'Enlace de un solo uso creado.',
+                  );
                 })
               }
             >

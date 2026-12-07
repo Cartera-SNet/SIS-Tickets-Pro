@@ -42,6 +42,14 @@ export const ESTADO_ORDEN = {
   VENCIDA: "Vencida",
 } as const;
 
+/** Estados del acta; alineados con el cierre del ticket / orden. */
+export const ESTADO_ACTA = {
+  PENDIENTE_DE_FIRMA: "Pendiente de firma",
+  CERRADO_CON_ACTA: "Cerrado con acta",
+  CERRADO_SIN_FIRMA: "Cerrado sin firma",
+  FIRMA_RECHAZADA: "Firma rechazada",
+} as const;
+
 export const PERMISOS = [
   "tickets.crear",
   "tickets.ver_propios",

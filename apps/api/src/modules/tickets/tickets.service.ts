@@ -11,6 +11,7 @@ import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
 import { validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
+import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
 
@@ -59,6 +60,7 @@ export class TicketsService {
     private readonly prisma: PrismaService,
     private readonly avisos: AvisosService,
     private readonly tiempo: TiempoRealGateway,
+    private readonly configuracion: ConfiguracionService,
   ) {}
 
   async listar(
@@ -815,6 +817,10 @@ export class TicketsService {
   ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, solicitanteId: actor.id },
+      include: {
+        historial: { select: { datosNuevos: true } },
+        actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
+      },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
@@ -825,7 +831,6 @@ export class TicketsService {
         HttpStatus.CONFLICT,
       );
     }
-    const destino = entrada.confirmar ? 'CERRADO' : 'REABIERTO';
     if (entrada.confirmar && (!entrada.calificacion || entrada.calificacion < 1 || entrada.calificacion > 5)) {
       throw new HttpException(
         { code: 'validation_error', message: 'Califica la atención de 1 a 5.' },
@@ -838,12 +843,38 @@ export class TicketsService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    const estuvoEnSitio =
+      ticket.estado === 'EN_SITIO' ||
+      ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
+    let destino: EstadoTicket = entrada.confirmar ? 'CERRADO' : 'REABIERTO';
+    if (entrada.confirmar && (estuvoEnSitio || ticket.actas.length > 0)) {
+      if (ticket.actas.length === 0) {
+        throw new HttpException(
+          {
+            code: 'conflict',
+            message: 'Este caso se cierra con acta de firma. El soporte N2/N3 debe generar el acta primero.',
+          },
+          HttpStatus.CONFLICT,
+        );
+      }
+      destino = 'PENDIENTE_DE_FIRMA';
+    }
+    const decision = puedeTransicionar(ticket.estado as EstadoTicket, destino, {
+      estuvoEnSitio,
+      actaFirmada: false,
+      plazoFirmaVencido: false,
+      solucionAplicada: ticket.solucionAplicada,
+      motivo: entrada.comentario,
+    });
+    if (!decision.ok) {
+      throw new HttpException({ code: 'conflict', message: decision.mensaje }, HttpStatus.CONFLICT);
+    }
     await this.prisma.ticket.update({
       where: { id: ticket.id },
       data: {
         estado: destino,
         calificacion: entrada.confirmar ? entrada.calificacion : null,
-        fechaCierre: entrada.confirmar ? new Date() : null,
+        fechaCierre: destino === 'CERRADO' ? new Date() : null,
       },
     });
     await this.prisma.historial.create({
@@ -867,31 +898,49 @@ export class TicketsService {
       this.tiempo.emitir(usuarioId, 'ticket:estado', {
         ticketId: ticket.id,
         estado: destino,
-        estadoNombre: ESTADO_TICKET[destino as keyof typeof ESTADO_TICKET],
+        estadoNombre: ESTADO_TICKET[destino],
       });
     }
     this.tiempo.emitirTicket(ticket.id, 'ticket:estado', {
       ticketId: ticket.id,
       estado: destino,
-      estadoNombre: ESTADO_TICKET[destino as keyof typeof ESTADO_TICKET],
+      estadoNombre: ESTADO_TICKET[destino],
     });
-    return { estado: destino, estadoNombre: ESTADO_TICKET[destino as keyof typeof ESTADO_TICKET] };
+    return { estado: destino, estadoNombre: ESTADO_TICKET[destino] };
   }
 
   async revisarPlazos() {
     const ahora = new Date();
+    const horasConfirmacion = await this.configuracion.numero('plazo_confirmacion_horas', 24);
     const abiertos = await this.prisma.ticket.findMany({
       where: {
         deletedAt: null,
         estado: { notIn: ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] },
         fechaObjetivoSolucion: { not: null },
       },
-      select: { id: true, numero: true, estado: true, fechaObjetivoSolucion: true, fechaResolucion: true, responsableId: true, historial: { select: { datosNuevos: true } } },
+      select: {
+        id: true,
+        numero: true,
+        nivel: true,
+        estado: true,
+        fechaObjetivoSolucion: true,
+        fechaResolucion: true,
+        responsableId: true,
+        historial: { select: { datosNuevos: true } },
+        actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
+      },
     });
     let avisos = 0;
     let reabiertos = 0;
     for (const ticket of abiertos) {
-      if (debeCerrarSinConfirmacion(ticket.estado, ticket.fechaResolucion, ahora, 24)) {
+      const estuvoEnSitio =
+        ticket.estado === 'EN_SITIO' ||
+        ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
+      const cierraPorConfirmacion =
+        debeCerrarSinConfirmacion(ticket.estado, ticket.fechaResolucion, ahora, horasConfirmacion) &&
+        !estuvoEnSitio &&
+        ticket.actas.length === 0;
+      if (cierraPorConfirmacion) {
         await this.prisma.ticket.update({
           where: { id: ticket.id },
           data: { estado: 'CERRADO', fechaCierre: ahora },
@@ -901,7 +950,10 @@ export class TicketsService {
             ticketId: ticket.id,
             tipo: 'cierre_automatico',
             datosPrevios: { estado: ticket.estado },
-            datosNuevos: { estado: 'CERRADO', motivo: 'Sin confirmación del solicitante en 24 h' },
+            datosNuevos: {
+              estado: 'CERRADO',
+              motivo: `Sin confirmación del solicitante en ${horasConfirmacion} h`,
+            },
           },
         });
         this.tiempo.emitirTicket(ticket.id, 'ticket:estado', {

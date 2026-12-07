@@ -1,3 +1,4 @@
+import { ESTADO_TICKET } from '@sis/shared';
 import { Body, Controller, Get, HttpException, HttpStatus, Injectable, Module, Post, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Prisma } from '@prisma/client';
@@ -6,9 +7,12 @@ import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { dondeTickets, type Principal, type RolAcceso } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
+import { ConfiguracionModule } from '../configuracion/configuracion.module';
+import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
+import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from '../tickets/maquina-estados';
 import { Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { FirmaController, PublicoController } from './firma.controller';
@@ -61,6 +65,7 @@ export class ActasService {
     private readonly prisma: PrismaService,
     private readonly avisos: AvisosService,
     private readonly tiempo: TiempoRealGateway,
+    private readonly configuracion: ConfiguracionService,
   ) {}
 
   async generar(actor: Principal, entrada: GenerarActaDto) {
@@ -77,6 +82,7 @@ export class ActasService {
   }
 
   async listar() {
+    const horasPlazo = await this.configuracion.numero('plazo_cierre_sin_firma_horas', 48);
     const filas = await this.prisma.acta.findMany({
       orderBy: { createdAt: 'desc' },
       take: 40,
@@ -87,8 +93,8 @@ export class ActasService {
         estado: true,
         createdAt: true,
         hash: true,
-        ticket: { select: { numero: true } },
-        orden: { select: { numero: true } },
+        ticket: { select: { numero: true, estado: true } },
+        orden: { select: { numero: true, estado: true } },
         firmas: { select: { rol: true, resultado: true, fecha: true } },
       },
     });
@@ -105,7 +111,8 @@ export class ActasService {
         sellada: Boolean(fila.hash),
         ticket: fila.ticket,
         orden: fila.orden,
-        plazoRestanteHoras: fila.estado === 'PENDIENTE_DE_FIRMA' ? horasRestantes(desde, ahora) : 0,
+        plazoRestanteHoras:
+          fila.estado === 'PENDIENTE_DE_FIRMA' ? horasRestantes(desde, ahora, horasPlazo) : 0,
       };
     });
   }
@@ -189,6 +196,38 @@ export class ActasService {
         datosNuevos: { numero, version, ticketId: ticket.id },
       },
     });
+
+    let estadoTicket = ticket.estado as EstadoTicket;
+    if (ESTADOS_EN_VALIDACION.has(estadoTicket)) {
+      const decision = puedeTransicionar(estadoTicket, 'PENDIENTE_DE_FIRMA', {
+        estuvoEnSitio: true,
+        actaFirmada: false,
+        plazoFirmaVencido: false,
+        solucionAplicada: ticket.solucionAplicada ?? entrada.actividades,
+      });
+      if (decision.ok) {
+        await this.prisma.ticket.update({
+          where: { id: ticket.id },
+          data: {
+            estado: 'PENDIENTE_DE_FIRMA',
+            solucionAplicada: ticket.solucionAplicada?.trim()
+              ? ticket.solucionAplicada
+              : entrada.actividades.trim(),
+          },
+        });
+        await this.prisma.historial.create({
+          data: {
+            ticketId: ticket.id,
+            usuarioId: actor.id,
+            tipo: 'cambio_estado',
+            datosPrevios: { estado: estadoTicket },
+            datosNuevos: { estado: 'PENDIENTE_DE_FIRMA', origen: 'acta_generada' },
+          },
+        });
+        estadoTicket = 'PENDIENTE_DE_FIRMA';
+      }
+    }
+
     await this.avisos.avisar({
       evento: 'acta_pendiente',
       usuarios: [ticket.solicitante.id],
@@ -200,14 +239,15 @@ export class ActasService {
       ticketId: ticket.id,
       actaId: acta.id,
       numero: acta.numero,
-      estado: 'PENDIENTE_DE_FIRMA',
+      estado: estadoTicket,
+      estadoNombre: ESTADO_TICKET[estadoTicket],
     };
     this.tiempo.emitirTicket(ticket.id, 'ticket:estado', payload);
     this.tiempo.emitir(ticket.solicitante.id, 'ticket:estado', payload);
     if (ticket.responsableId) {
       this.tiempo.emitir(ticket.responsableId, 'ticket:estado', payload);
     }
-    return { id: acta.id, numero, version, estado: acta.estado, contenido };
+    return { id: acta.id, numero, version, estado: acta.estado, contenido, ticketEstado: estadoTicket };
   }
 
   private async desdeOrden(actor: Principal, ordenId: string, entrada: GenerarActaDto) {
@@ -258,15 +298,21 @@ export class ActasService {
         estado: 'PENDIENTE_DE_FIRMA',
       },
     });
+    if (orden.estado !== 'PENDIENTE_DE_FIRMA' && orden.estado !== 'CERRADA_CON_ACTA') {
+      await this.prisma.ordenPreventiva.update({
+        where: { id: orden.id },
+        data: { estado: 'PENDIENTE_DE_FIRMA' },
+      });
+    }
     await this.prisma.historial.create({
       data: {
         ordenId: orden.id,
         usuarioId: actor.id,
         tipo: 'acta_generada',
-        datosNuevos: { numero, version },
+        datosNuevos: { numero, version, ordenEstado: 'PENDIENTE_DE_FIRMA' },
       },
     });
-    return { id: acta.id, numero, version, estado: acta.estado, contenido };
+    return { id: acta.id, numero, version, estado: acta.estado, contenido, ordenEstado: 'PENDIENTE_DE_FIRMA' };
   }
 
   private async siguiente(prefijo: string): Promise<string> {
@@ -302,7 +348,7 @@ export class ActasController {
 }
 
 @Module({
-  imports: [AuthModule, NotificacionesModule],
+  imports: [AuthModule, NotificacionesModule, ConfiguracionModule],
   controllers: [ActasController, FirmaController, PublicoController],
   providers: [ActasService, FirmaService],
   exports: [ActasService],

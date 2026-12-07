@@ -1,3 +1,4 @@
+import { ESTADO_TICKET } from '@sis/shared';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { HttpException, HttpStatus, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
@@ -7,8 +8,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ReposoService } from '../reposo/reposo.service';
 import { codigoSeis, hashToken, tokenOpaco } from '../auth/cripto';
 import type { Principal } from '../auth/reglas-acceso';
+import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { puedeTransicionar, type EstadoTicket } from '../tickets/maquina-estados';
 import { AvisosService } from '../notificaciones/avisos.service';
+import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
 import type { BloquesActa } from './bloques';
 import {
   HORAS_ENLACE,
@@ -41,6 +44,8 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly avisos: AvisosService,
     private readonly reposo: ReposoService,
+    private readonly configuracion: ConfiguracionService,
+    private readonly tiempo: TiempoRealGateway,
   ) {}
 
   onModuleInit(): void {
@@ -162,12 +167,13 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     }
     const destino = this.solicitante(acta);
     const token = tokenOpaco();
+    const horasEnlace = await this.configuracion.numero('plazo_enlace_firma_horas', HORAS_ENLACE);
     await this.prisma.tokenFirma.create({
       data: {
         actaId,
         firmanteId: destino.id,
         tokenHash: hashToken(token),
-        vence: new Date(Date.now() + HORAS_ENLACE * 3_600_000),
+        vence: new Date(Date.now() + horasEnlace * 3_600_000),
       },
     });
     const origen = process.env.WEB_ORIGIN ?? 'http://localhost:5173';
@@ -179,7 +185,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       cuerpo: `plantilla:acta_firma ${url}`,
       clave: () => `enlace:${hashToken(token)}`,
     });
-    return { url };
+    return { url, venceHoras: horasEnlace };
   }
 
   async verPublico(token: string) {
@@ -263,8 +269,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async recordar(ahora = new Date()): Promise<{ enviados: number; cerradas: number }> {
-    const parametro = await this.prisma.configuracion.findUnique({ where: { clave: 'plazo_cierre_sin_firma_horas' } });
-    const horasPlazo = Number(parametro?.valor ?? 48);
+    const horasPlazo = await this.configuracion.numero('plazo_cierre_sin_firma_horas', 48);
     const actas = await this.prisma.acta.findMany({
       where: { estado: 'PENDIENTE_DE_FIRMA' },
       include: {
@@ -324,12 +329,30 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       select: { titulo: true, evento: true, entregas: { select: { canal: true, estado: true } } },
     });
     await this.prisma.acta.update({ where: { id: acta.id }, data: { estado: 'CERRADO_SIN_FIRMA' } });
-    if (acta.ticket?.estado === 'PENDIENTE_DE_FIRMA') {
-      await this.mover(acta.ticket.id, 'PENDIENTE_DE_FIRMA', 'CERRADO_SIN_FIRMA', {
-        estuvoEnSitio: true,
-        actaFirmada: false,
-        plazoFirmaVencido: true,
-        solucionAplicada: acta.ticket.solucionAplicada,
+    if (acta.ticket) {
+      let origen = acta.ticket.estado as EstadoTicket;
+      if (origen === 'VALIDACION' || origen === 'RESUELTO') {
+        await this.mover(acta.ticket.id, origen, 'PENDIENTE_DE_FIRMA', {
+          estuvoEnSitio: true,
+          actaFirmada: false,
+          plazoFirmaVencido: false,
+          solucionAplicada: acta.ticket.solucionAplicada,
+        });
+        origen = 'PENDIENTE_DE_FIRMA';
+      }
+      if (origen === 'PENDIENTE_DE_FIRMA') {
+        await this.mover(acta.ticket.id, 'PENDIENTE_DE_FIRMA', 'CERRADO_SIN_FIRMA', {
+          estuvoEnSitio: true,
+          actaFirmada: false,
+          plazoFirmaVencido: true,
+          solucionAplicada: acta.ticket.solucionAplicada,
+        });
+      }
+    }
+    if (acta.ordenId) {
+      await this.prisma.ordenPreventiva.update({
+        where: { id: acta.ordenId },
+        data: { estado: 'CERRADA_CON_ACTA' },
       });
     }
     await this.prisma.historial.create({
@@ -337,7 +360,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         ticketId: acta.ticketId,
         ordenId: acta.ordenId,
         tipo: 'cierre_sin_firma',
-        datosNuevos: { numero: acta.numero, avisos } as Prisma.InputJsonValue,
+        datosNuevos: { numero: acta.numero, avisos, ticketEstado: 'CERRADO_SIN_FIRMA' } as Prisma.InputJsonValue,
       },
     });
   }
@@ -402,15 +425,30 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       data: { estado: 'CERRADO_CON_ACTA', codigoVerificacion: codigo, hash, pdfRuta: ruta },
     });
     if (acta.ticket) {
-      await this.mover(acta.ticket.id, 'PENDIENTE_DE_FIRMA', 'CERRADO_CON_ACTA', {
+      let origen = acta.ticket.estado as EstadoTicket;
+      if (origen === 'VALIDACION' || origen === 'RESUELTO') {
+        await this.mover(acta.ticket.id, origen, 'PENDIENTE_DE_FIRMA', {
+          estuvoEnSitio: true,
+          actaFirmada: false,
+          plazoFirmaVencido: false,
+          solucionAplicada: acta.ticket.solucionAplicada,
+        });
+        origen = 'PENDIENTE_DE_FIRMA';
+      }
+      await this.mover(acta.ticket.id, origen, 'CERRADO_CON_ACTA', {
         estuvoEnSitio: true,
         actaFirmada: true,
         plazoFirmaVencido: false,
         solucionAplicada: acta.ticket.solucionAplicada,
       });
-      await this.prisma.ticket.update({ where: { id: acta.ticket.id }, data: { fechaCierre: new Date() } });
     }
-    await this.historial(acta, destino.id, 'acta_cerrada', { codigo, hash });
+    if (acta.ordenId) {
+      await this.prisma.ordenPreventiva.update({
+        where: { id: acta.ordenId },
+        data: { estado: 'CERRADA_CON_ACTA' },
+      });
+    }
+    await this.historial(acta, destino.id, 'acta_cerrada', { codigo, hash, ticketEstado: 'CERRADO_CON_ACTA' });
     await this.avisos.avisar({
       evento: 'acta_cerrada',
       usuarios: [destino.id, ...acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId)],
@@ -545,9 +583,14 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (!decision.ok) {
       throw new HttpException({ code: 'conflict', message: decision.mensaje }, HttpStatus.CONFLICT);
     }
+    const cierra = destino === 'CERRADO_CON_ACTA' || destino === 'CERRADO_SIN_FIRMA';
+    const reabre = destino === 'EN_SITIO' || destino === 'REABIERTO';
     await this.prisma.ticket.update({
       where: { id: ticketId },
-      data: { estado: destino, fechaCierre: destino === 'CERRADO_CON_ACTA' ? new Date() : undefined },
+      data: {
+        estado: destino,
+        fechaCierre: cierra ? new Date() : reabre ? null : undefined,
+      },
     });
     await this.prisma.historial.create({
       data: {
@@ -557,6 +600,12 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         datosNuevos: { estado: destino },
       },
     });
+    const payload = {
+      ticketId,
+      estado: destino,
+      estadoNombre: ESTADO_TICKET[destino],
+    };
+    this.tiempo.emitirTicket(ticketId, 'ticket:estado', payload);
   }
 
   private async historial(acta: { id: string; ticketId: string | null; ordenId: string | null }, usuarioId: string, tipo: string, datos: object) {
