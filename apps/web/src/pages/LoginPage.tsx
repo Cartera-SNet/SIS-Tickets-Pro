@@ -68,7 +68,7 @@ export function LoginPage() {
     setOcupado(true);
     try {
       await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa } });
-      navigate('/acceso');
+      navigate('/');
     } catch (error) {
       alertar(texto(error), 'error');
     } finally {

@@ -115,19 +115,47 @@ export class AuthService {
         });
       }
       const elegida = empresas.find((empresa) => empresa.cod === entrada.empresa);
-      const sede = await this.prisma.sede.findFirst({
+      const nombreSede = elegida?.nombre?.trim() || elegida?.sede?.trim() || entrada.empresa;
+      let sede = await this.prisma.sede.findFirst({
         where: {
           deletedAt: null,
-          OR: [{ codigoEsculapio: entrada.empresa }, { nombre: elegida?.sede ?? '' }],
+          OR: [
+            { codigoEsculapio: entrada.empresa },
+            { nombre: { equals: nombreSede, mode: 'insensitive' } },
+            ...(elegida?.sede?.trim() ? [{ nombre: { equals: elegida.sede.trim(), mode: 'insensitive' as const } }] : []),
+          ],
         },
       });
+      if (!sede) {
+        sede = await this.prisma.sede.create({
+          data: {
+            nombre: nombreSede,
+            codigoEsculapio: entrada.empresa,
+          },
+        });
+      }
+      const tieneUbicacion = await this.prisma.ubicacion.findFirst({
+        where: { sedeId: sede.id, deletedAt: null },
+        select: { id: true },
+      });
+      if (!tieneUbicacion) {
+        await this.prisma.ubicacion.create({
+          data: {
+            sedeId: sede.id,
+            nombre: 'General',
+          },
+        });
+      }
       const usuario = await this.buscarOCrearEsculapio({
         usuario: previa.usuarioEsculapio ?? '',
         servidor: previa.servidorEsculapio ?? '',
         nombre: previa.nombre ?? previa.usuarioEsculapio ?? 'Colaborador',
-        sedeId: sede?.id ?? null,
+        sedeId: sede.id,
       });
-      return this.abrirSesion(usuario.id, 'ESCULAPIO', entrada.empresa, sede?.id ?? null, entrada.ip, entrada.userAgent);
+      if (usuario.sedeId !== sede.id) {
+        await this.prisma.usuario.update({ where: { id: usuario.id }, data: { sedeId: sede.id } });
+      }
+      return this.abrirSesion(usuario.id, 'ESCULAPIO', entrada.empresa, sede.id, entrada.ip, entrada.userAgent);
     });
   }
 
@@ -286,7 +314,7 @@ export class AuthService {
           usuario.area?.celularPermitido ?? null,
         ),
         metodo: sesion.metodoAuth,
-        faltaPerfil: !usuario.correoNotificaciones || !usuario.ubicacionHabitualId,
+        faltaPerfil: false,
       };
     });
   }

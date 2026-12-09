@@ -1,15 +1,16 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
-import { ErrorHttp, api } from '../api/http';
+import { ErrorHttp, type Sesion, api } from '../api/http';
 import { capturarEquipoLocal } from '../lib/capturar-equipo';
 import { useAvisarEnVista } from '../ui/avisar';
 
 type Sede = { id: string; nombre: string; ubicaciones: { id: string; nombre: string; piso: string | null }[] };
 
 export function NuevoTicketPage() {
+  const sesion = useOutletContext<Sesion | null>();
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const avisarEnVista = useAvisarEnVista();
@@ -22,16 +23,29 @@ export function NuevoTicketPage() {
     api<Sede[]>('/api/catalogos/sedes')
       .then(setSedes)
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las sedes.'));
-  }, []);
+  }, [alertar]);
 
-  const ubicaciones = sedes.flatMap((sede) =>
+  const sedePropia = sesion?.sedeId ? sedes.find((item) => item.id === sesion.sedeId) : undefined;
+  const sedesVisibles = sedePropia && sedePropia.ubicaciones.length > 0 ? [sedePropia] : sedes;
+
+  const ubicaciones = sedesVisibles.flatMap((sede) =>
     sede.ubicaciones.map((ubicacion) => ({
       id: ubicacion.id,
-      etiqueta: ubicacion.piso
-        ? `${sede.nombre} · ${ubicacion.nombre} · piso ${ubicacion.piso}`
-        : `${sede.nombre} · ${ubicacion.nombre}`,
+      etiqueta: sedePropia
+        ? ubicacion.piso
+          ? `${ubicacion.nombre} · piso ${ubicacion.piso}`
+          : ubicacion.nombre
+        : ubicacion.piso
+          ? `${sede.nombre} · ${ubicacion.nombre} · piso ${ubicacion.piso}`
+          : `${sede.nombre} · ${ubicacion.nombre}`,
     })),
   );
+
+  useEffect(() => {
+    if (ubicaciones.length === 1 && !form.getFieldValue('ubicacionId')) {
+      form.setFieldValue('ubicacionId', ubicaciones[0].id);
+    }
+  }, [ubicaciones, form]);
 
   async function enviar(valores: { descripcion: string; ubicacionId: string }) {
     setEnviando(true);
@@ -92,10 +106,14 @@ export function NuevoTicketPage() {
           <Input.TextArea rows={4} placeholder="Describe el problema o la solicitud…" />
         </Form.Item>
 
-        <Form.Item name="ubicacionId" label="Dónde está" rules={[{ required: true, message: 'Elige la ubicación' }]}>
+        <Form.Item
+          name="ubicacionId"
+          label={sedePropia ? `Área / ubicación (${sedePropia.nombre})` : 'Área / ubicación'}
+          rules={[{ required: true, message: 'Elige el área o ubicación' }]}
+        >
           <Select
             options={ubicaciones.map((item) => ({ value: item.id, label: item.etiqueta }))}
-            placeholder="Sede · ubicación"
+            placeholder={sedePropia ? 'Elige el área o ubicación' : 'Sede · área / ubicación'}
           />
         </Form.Item>
 

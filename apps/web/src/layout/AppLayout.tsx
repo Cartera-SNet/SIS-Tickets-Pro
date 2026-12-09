@@ -341,15 +341,6 @@ export function AppLayout() {
           </div>
         </Header>
         <Content id="contenido" className="contenido-app">
-          {sesion?.faltaPerfil && (
-            <div className="info-discreta">
-              Falta tu ubicación habitual.{' '}
-              <Button type="link" onClick={() => navigate('/acceso')}>
-                Completarla
-              </Button>
-              . Tus casos ya se pueden ver.
-            </div>
-          )}
           {sesion && !rutaPermitida(location.pathname, sesion.permisos) ? (
             <p>Esta pantalla no está en tu rol. Tus solicitudes están en Tickets.</p>
           ) : (

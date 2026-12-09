@@ -118,17 +118,15 @@ button:focus-visible,
   max-width: 220px;
   height: auto;
   border-radius: 12px;
-  background: #ffffff;
-  box-shadow: 0 10px 24px rgb(0 0 0 / 28%);
+  background: transparent;
 }
 
 .marca-logo-icono {
   width: 36px;
   height: 36px;
-  object-fit: cover;
-  object-position: left center;
+  object-fit: contain;
   border-radius: 50%;
-  background: #ffffff;
+  background: transparent;
 }
 
 .marca-producto {
