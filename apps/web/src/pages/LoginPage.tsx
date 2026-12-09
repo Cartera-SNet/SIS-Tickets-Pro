@@ -1,4 +1,4 @@
-import { Button, Form, Input, Select } from 'antd';
+import { Button, Form, Input, Modal, Select } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api, prepararCsrf } from '../api/http';
@@ -14,6 +14,7 @@ export function LoginPage() {
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
+  const [empresaElegida, setEmpresaElegida] = useState('');
   const [token, setToken] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -52,6 +53,7 @@ export function LoginPage() {
       }
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
+      setEmpresaElegida(cuerpo.empresas[0]?.cod ?? '');
     } catch (error) {
       alertar(texto(error), 'error');
     } finally {
@@ -60,6 +62,9 @@ export function LoginPage() {
   }
 
   async function elegirEmpresa(empresa: string) {
+    if (!empresa || ocupado) {
+      return;
+    }
     setOcupado(true);
     try {
       await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa } });
@@ -69,6 +74,15 @@ export function LoginPage() {
     } finally {
       setOcupado(false);
     }
+  }
+
+  function cerrarModalEmpresas() {
+    if (ocupado) {
+      return;
+    }
+    setEmpresas([]);
+    setEmpresaElegida('');
+    setToken('');
   }
 
   async function gmail() {
@@ -113,69 +127,37 @@ export function LoginPage() {
         <h1>Ingreso</h1>
         <p>Entra con tu usuario de Esculapio para ver las empresas asignadas, o usa Gmail.</p>
 
-        {empresas.length === 0 ? (
-          <Form layout="vertical" onFinish={(valores) => void conectar(valores)}>
-            <Form.Item name="usuario" label="Usuario" rules={[{ required: true, message: 'Escribe el usuario' }]}>
-              <Input autoComplete="username" disabled={ocupado} />
-            </Form.Item>
-            <Form.Item
-              name="password"
-              label="Contraseña"
-              rules={[{ required: true, message: 'Escribe la contraseña' }]}
-            >
-              <Input.Password autoComplete="current-password" disabled={ocupado} />
-            </Form.Item>
-            <Form.Item name="servidor" label="Servidor" rules={[{ required: true, message: 'Elige el servidor' }]}>
-              <Select
-                loading={cargandoServidores}
-                disabled={ocupado || cargandoServidores}
-                placeholder={cargandoServidores ? 'Cargando servidores…' : 'Elige el servidor'}
-                options={servidores.map((servidor) => ({
-                  value: servidor.descripcion,
-                  label: servidor.descripcion,
-                }))}
-              />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" loading={ocupado} disabled={cargandoServidores} block>
-              {ocupado ? 'Entrando…' : 'Entrar'}
-            </Button>
-            {!cargandoServidores && servidores.length === 0 && (
-              <Button style={{ marginTop: 10 }} onClick={() => void cargarServidores()} block>
-                Reintentar servidores
-              </Button>
-            )}
-          </Form>
-        ) : (
-          <Form
-            layout="vertical"
-            onFinish={(valores: { empresa: string }) => void elegirEmpresa(valores.empresa)}
+        <Form layout="vertical" onFinish={(valores) => void conectar(valores)}>
+          <Form.Item name="usuario" label="Usuario" rules={[{ required: true, message: 'Escribe el usuario' }]}>
+            <Input autoComplete="username" disabled={ocupado} />
+          </Form.Item>
+          <Form.Item
+            name="password"
+            label="Contraseña"
+            rules={[{ required: true, message: 'Escribe la contraseña' }]}
           >
-            <Form.Item name="empresa" label="Empresa y sede" rules={[{ required: true, message: 'Elige la empresa' }]}>
-              <Select
-                disabled={ocupado}
-                placeholder="Elige la empresa"
-                options={empresas.map((empresa) => ({
-                  value: empresa.cod,
-                  label: empresa.sede ? `${empresa.nombre} · ${empresa.sede}` : empresa.nombre,
-                }))}
-              />
-            </Form.Item>
-            <Button type="primary" htmlType="submit" loading={ocupado} block>
-              Entrar al sistema
+            <Input.Password autoComplete="current-password" disabled={ocupado} />
+          </Form.Item>
+          <Form.Item name="servidor" label="Servidor" rules={[{ required: true, message: 'Elige el servidor' }]}>
+            <Select
+              loading={cargandoServidores}
+              disabled={ocupado || cargandoServidores}
+              placeholder={cargandoServidores ? 'Cargando servidores…' : 'Elige el servidor'}
+              options={servidores.map((servidor) => ({
+                value: servidor.descripcion,
+                label: servidor.descripcion,
+              }))}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit" loading={ocupado} disabled={cargandoServidores} block>
+            {ocupado ? 'Entrando…' : 'Entrar'}
+          </Button>
+          {!cargandoServidores && servidores.length === 0 && (
+            <Button style={{ marginTop: 10 }} onClick={() => void cargarServidores()} block>
+              Reintentar servidores
             </Button>
-            <Button
-              style={{ marginTop: 10 }}
-              disabled={ocupado}
-              onClick={() => {
-                setEmpresas([]);
-                setToken('');
-              }}
-              block
-            >
-              Cambiar usuario o servidor
-            </Button>
-          </Form>
-        )}
+          )}
+        </Form>
 
         <Button style={{ marginTop: 12 }} onClick={() => void gmail()} disabled={ocupado} block>
           Continuar con Gmail
@@ -185,6 +167,75 @@ export function LoginPage() {
           ¿No tienes usuario de Esculapio? Ingresa con Gmail o reporta por WhatsApp.
         </p>
       </section>
+
+      <Modal
+        centered
+        open={empresas.length > 0}
+        title="Seleccionar empresa"
+        onCancel={cerrarModalEmpresas}
+        footer={[
+          <Button key="cancelar" onClick={cerrarModalEmpresas} disabled={ocupado}>
+            Cancelar
+          </Button>,
+          <Button
+            key="aceptar"
+            type="primary"
+            loading={ocupado}
+            disabled={!empresaElegida}
+            onClick={() => void elegirEmpresa(empresaElegida)}
+          >
+            Aceptar
+          </Button>,
+        ]}
+        width={520}
+      >
+        <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 13 }}>
+          Haz doble clic sobre una empresa o márcala y pulsa <strong>Aceptar</strong>.
+        </p>
+        <div
+          role="radiogroup"
+          aria-label="Empresas asignadas"
+          style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}
+        >
+          {empresas.map((empresa) => {
+            const seleccionada = empresaElegida === empresa.cod;
+            return (
+              <label
+                key={empresa.cod}
+                onClick={() => setEmpresaElegida(empresa.cod)}
+                onDoubleClick={() => void elegirEmpresa(empresa.cod)}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  padding: '10px 12px',
+                  borderRadius: 10,
+                  border: `1px solid ${seleccionada ? 'var(--sis-primario, #2d9b8f)' : 'var(--border)'}`,
+                  background: seleccionada ? 'rgba(45, 155, 143, 0.14)' : 'var(--bg-card-2)',
+                  cursor: ocupado ? 'not-allowed' : 'pointer',
+                  userSelect: 'none',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="empresa-esculapio"
+                  value={empresa.cod}
+                  checked={seleccionada}
+                  disabled={ocupado}
+                  onChange={() => setEmpresaElegida(empresa.cod)}
+                />
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                  <strong>{empresa.nombre || empresa.cod}</strong>
+                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                    Código: {empresa.cod}
+                    {empresa.sede ? ` · ${empresa.sede}` : ''}
+                  </span>
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </Modal>
     </main>
   );
 }
