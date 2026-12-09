@@ -4,10 +4,10 @@ import {
   ExceptionFilter,
   HttpException,
   HttpStatus,
-  Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { redactarSecretos } from '../../adapters/redactar-url';
+import { describirError, registrar } from '../log/registro';
 
 type CuerpoError = {
   error: {
@@ -40,8 +40,6 @@ const MENSAJE_POR_CODIGO: Record<string, string> = {
 
 @Catch()
 export class FiltroExcepciones implements ExceptionFilter {
-  private readonly logger = new Logger(FiltroExcepciones.name);
-
   catch(exception: unknown, host: ArgumentsHost): void {
     const ctx = host.switchToHttp();
     const respuesta = ctx.getResponse<Response>();
@@ -70,15 +68,24 @@ export class FiltroExcepciones implements ExceptionFilter {
         status = conocido.status;
         code = 'validation_error';
         message = conocido.message;
-      } else {
-        this.logger.error(
-          JSON.stringify({
-            msg: 'error_no_controlado',
-            requestId,
-            detalle: redactarSecretos(exception instanceof Error ? exception.message : 'error'),
-          }),
-        );
       }
+    }
+
+    // Todo fallo del servidor (500 o más) queda en el log con su causa; los 4xx son errores del cliente.
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      const causa = describirError(exception);
+      const ruta = (peticion.route as { path?: string } | undefined)?.path ?? peticion.path;
+      registrar('error', `${peticion.method} ${ruta} respondió ${status}: ${exception instanceof HttpException ? message : causa.mensaje}`, {
+        evento: 'error_en_peticion',
+        requestId,
+        method: peticion.method,
+        route: ruta,
+        status,
+        code,
+        tipo: causa.tipo,
+        usuarioId: peticion.usuario?.id,
+        pila: causa.pila,
+      });
     }
 
     const cuerpo: CuerpoError = {

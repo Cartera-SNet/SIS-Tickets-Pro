@@ -6,10 +6,15 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as esperar } from 'node:timers/promises';
 import { estadoDeLaBase } from './estado-base.mjs';
 import { urlsDeBase } from './preparar-base.mjs';
+import { registrar } from './registro.mjs';
 
 const faltan = ['DATABASE_URL', 'SECRET_KEY'].filter((nombre) => !process.env[nombre]?.trim());
 if (faltan.length > 0) {
-  console.error(`Faltan variables obligatorias: ${faltan.join(', ')}. Defínelas en el servicio y vuelve a desplegar.`);
+  registrar(
+    'error',
+    `Faltan variables obligatorias: ${faltan.join(', ')}. Defínelas en Railway → Variables y vuelve a desplegar.`,
+    { evento: 'arranque_variables_faltantes', faltan },
+  );
   process.exit(1);
 }
 
@@ -32,17 +37,25 @@ const estado = await estadoDeLaBase(
 const INTENTOS = 6;
 let migrado = estado?.alDia === true;
 if (migrado) {
-  console.log('Migraciones al día: se omite prisma migrate deploy.');
+  registrar('info', 'Migraciones al día: se omite prisma migrate deploy.', { evento: 'arranque_migraciones' });
+} else if (estado === null) {
+  registrar('warn', 'No se pudo consultar el estado de la base; se aplicarán las migraciones por seguridad.', {
+    evento: 'arranque_estado_base',
+  });
 }
 for (let intento = 1; intento <= INTENTOS && !migrado; intento += 1) {
-  console.log(`Aplicando migraciones (intento ${intento} de ${INTENTOS})...`);
+  registrar('info', `Aplicando migraciones (intento ${intento} de ${INTENTOS})...`, { evento: 'arranque_migraciones' });
   migrado = ejecutar('npm', ['run', 'migrate']);
   if (!migrado && intento < INTENTOS) {
     await esperar(5000);
   }
 }
 if (!migrado) {
-  console.error('No se pudieron aplicar las migraciones. Revisa DATABASE_URL y que PostgreSQL esté activo.');
+  registrar(
+    'error',
+    `No se pudieron aplicar las migraciones tras ${INTENTOS} intentos. Revisa DATABASE_URL (en Neon, el host directo, sin -pooler) y que la base esté activa. El motivo está en las líneas de Prisma justo arriba.`,
+    { evento: 'arranque_migraciones_fallidas' },
+  );
   process.exit(1);
 }
 
@@ -57,12 +70,24 @@ if (process.env.SKIP_SEED !== 'true' && !yaHayUsuarios) {
     await prisma.$disconnect();
   }
   if (usuarios === 0) {
-    console.log('Base vacía: cargando datos base y usuarios de demostración (@example.com).');
+    registrar('info', 'Base vacía: cargando datos base y usuarios de demostración (@example.com).', {
+      evento: 'arranque_seed',
+    });
     if (!ejecutar('npm', ['run', 'seed', '-w', '@sis/api'])) {
-      console.error('Falló la carga de datos base.');
+      registrar('error', 'Falló la carga de datos base. El motivo está en las líneas del seed justo arriba.', {
+        evento: 'arranque_seed_fallido',
+      });
       process.exit(1);
     }
   }
 }
 
-await import('../apps/api/dist/main.js');
+try {
+  await import('../apps/api/dist/main.js');
+} catch (error) {
+  registrar('error', `No se pudo cargar la API: ${error instanceof Error ? error.message : String(error)}`, {
+    evento: 'arranque_api_fallida',
+    pila: error instanceof Error ? error.stack?.split('\n').slice(0, 8).join('\n') : undefined,
+  });
+  process.exit(1);
+}

@@ -3,6 +3,7 @@ import {
   HttpStatus,
   Inject,
   Injectable,
+  Logger,
   forwardRef,
   NotFoundException,
   ServiceUnavailableException,
@@ -32,6 +33,8 @@ const VERSION_DATOS = 'LEY-1581-2012';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ESCULAPIO) private readonly esculapio: EsculapioClient,
@@ -41,16 +44,18 @@ export class AuthService {
   ) {}
 
   async servidores(): Promise<{ id: string; descripcion: string; ip: string; puerto: number; usuario: string }[]> {
-    const lista = await this.esculapio.obtenerServidores();
-    return lista
-      .filter((servidor) => servidor.Descripcion?.trim())
-      .map((servidor) => ({
-        id: String(servidor.$id ?? ''),
-        descripcion: servidor.Descripcion.trim(),
-        ip: servidor.Ip_Conexion,
-        puerto: Number(servidor.Puerto ?? 3306),
-        usuario: servidor.Usuario ?? '',
-      }));
+    return this.enBase(async () => {
+      const lista = await this.esculapio.obtenerServidores();
+      return lista
+        .filter((servidor) => servidor.Descripcion?.trim())
+        .map((servidor) => ({
+          id: String(servidor.$id ?? ''),
+          descripcion: servidor.Descripcion.trim(),
+          ip: servidor.Ip_Conexion,
+          puerto: Number(servidor.Puerto ?? 3306),
+          usuario: servidor.Usuario ?? '',
+        }));
+    });
   }
 
   async conectarEsculapio(entrada: { servidor: string; usuario: string; password: string; ip: string }) {
@@ -569,6 +574,14 @@ export class AuthService {
         throw error;
       }
       const texto = error instanceof Error ? error.message : '';
+      if (/^(No se pudo consultar Esculapio|Esculapio )/.test(texto)) {
+        // El motivo real (sin secretos) queda en el log; a la pantalla solo llega un mensaje útil.
+        this.logger.warn(JSON.stringify({ msg: 'esculapio_no_disponible', detalle: texto.slice(0, 300) }));
+        throw new ServiceUnavailableException({
+          code: 'internal_error',
+          message: 'No se pudo consultar Esculapio. Intenta de nuevo o ingresa con Gmail.',
+        });
+      }
       if (/Can't reach database|ECONNREFUSED|P1001|P2021|P2022/.test(texto)) {
         throw new ServiceUnavailableException({
           code: 'internal_error',

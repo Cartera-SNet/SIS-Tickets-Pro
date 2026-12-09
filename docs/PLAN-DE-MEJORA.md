@@ -44,6 +44,8 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 
 - La web tiene una sola prueba (`navigation.test.ts`, 3 casos). La API tiene 23 archivos de prueba. Faltan pruebas de evidencias (tamaño, tipo), enlaces de notificación y rutas protegidas.
 
+- Los errores que ocurren en el navegador no llegan al log de Railway. Un endpoint corto que los reciba y los escriba con `registrar('error', …)` (con límite de frecuencia) lo resolvería.
+
 ## 5. CI
 
 - Añadir un trabajo que construya la imagen de Docker: hoy un fallo del `Dockerfile` solo se ve al desplegar en Railway.
@@ -56,3 +58,6 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 3. `pg` lo usan los scripts de arranque pero solo llegaba como dependencia indirecta de `pg-boss`; ahora está declarado en la API.
 4. Se volvieron a aplicar los ajustes de despliegue que no venían en el último zip: modo reposo, `STORAGE_DIR`, `start.mjs` con comprobación de migraciones, límite y mensaje 413, vista del agente por rol y su prueba.
 5. `/health` mostraba siempre `commit: local`: el `Dockerfile` fija `BUILD_COMMIT=local` y el servicio lo leía antes que `RAILWAY_GIT_COMMIT_SHA`. Ahora manda el commit de Railway, con prueba.
+6. El tipo `Sesion` de la web no declaraba `sedeId` y el build de Railway (11:07) fallaba; ahora lo declara.
+7. Log de Railway: eventos en JSON con nivel (`info`, `warn`, `error`), errores 5xx con causa y `requestId`, fallos fatales y de arranque con mensaje claro, y secretos ocultos. Guía en `docs/railway.md`.
+

@@ -1,4 +1,5 @@
 import './config/railway';
+import { morir } from './common/log/errores-fatales';
 import 'reflect-metadata';
 import { config as cargarEnv } from 'dotenv';
 import { existsSync } from 'node:fs';
@@ -11,6 +12,7 @@ import helmet from 'helmet';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { AppModule } from './app.module';
 import { avisosProduccion, leerEntorno } from './config/entorno';
+import { registrar } from './common/log/registro';
 import { esSonda } from './modules/reposo/reposo';
 import { ReposoService } from './modules/reposo/reposo.service';
 import { FiltroExcepciones } from './common/filters/filtro-excepciones';
@@ -24,7 +26,7 @@ const RUTAS_DE_LA_API = ['/api', '/health', '/webhook', '/socket.io'];
 async function bootstrap(): Promise<void> {
   const entorno = leerEntorno();
   for (const aviso of avisosProduccion(entorno)) {
-    console.warn(`[aviso] ${aviso}`);
+    registrar('warn', aviso, { evento: 'aviso_configuracion' });
   }
   // bodyParser:false + useBodyParser: sube el límite (100 kb por defecto) porque las evidencias
   // suben en JSON + base64: 5 MB de archivo son ~6,7 MB de texto.
@@ -102,4 +104,4 @@ async function bootstrap(): Promise<void> {
   await app.listen(entorno.port);
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => morir('No se pudo iniciar la API', error));

@@ -24,6 +24,40 @@ describe('FiltroExcepciones', () => {
     expect(JSON.stringify(cuerpo)).not.toContain('clave-real');
   });
 
+  it('deja en el log una línea de error con la causa de cada fallo 5xx, sin secretos', () => {
+    const escrito: string[] = [];
+    const espia = jest.spyOn(process.stdout, 'write').mockImplementation((texto: string | Uint8Array) => {
+      escrito.push(String(texto));
+      return true;
+    });
+    try {
+      const json = jest.fn();
+      const status = jest.fn().mockReturnValue({ json });
+      new FiltroExcepciones().catch(
+        new Error('no conecta a postgresql://u:clave-real@host/db'),
+        hostCon({ status, json }, 'req-9'),
+      );
+    } finally {
+      espia.mockRestore();
+    }
+    const linea = JSON.parse(escrito.join('').trim()) as Record<string, unknown>;
+    expect(linea).toMatchObject({ level: 'error', evento: 'error_en_peticion', requestId: 'req-9', status: 500 });
+    expect(String(linea.message)).toContain('no conecta a');
+    expect(JSON.stringify(linea)).not.toContain('clave-real');
+  });
+
+  it('no escribe en el log los errores del cliente (4xx)', () => {
+    const espia = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      const json = jest.fn();
+      const status = jest.fn().mockReturnValue({ json });
+      new FiltroExcepciones().catch(new BadRequestException('mal'), hostCon({ status, json }));
+      expect(espia).not.toHaveBeenCalled();
+    } finally {
+      espia.mockRestore();
+    }
+  });
+
   it('traduce una validación a 400', () => {
     const json = jest.fn();
     const status = jest.fn().mockReturnValue({ json });

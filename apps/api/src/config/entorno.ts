@@ -16,6 +16,7 @@ export type Entorno = {
   authMode: ModoAuth;
   esculapioBaseUrl: string;
   esculapioInsecureTls: boolean;
+  esculapioApiKey: string | null;
   uploadDir: string;
   whatsappToken: string | null;
   whatsappPhoneNumberId: string | null;
@@ -78,6 +79,7 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
       fuente.ESCULAPIO_BASE_URL ??
       'https://appsintranet.esculapiosis.com/ApiCampbell/api/',
     esculapioInsecureTls: fuente.ESCULAPIO_INSECURE_TLS !== 'false',
+    esculapioApiKey: fuente.ESCULAPIO_API_KEY?.trim() || null,
     uploadDir: fuente.UPLOAD_DIR ?? './uploads',
     whatsappToken: fuente.WHATSAPP_TOKEN?.trim() || null,
     whatsappPhoneNumberId: fuente.WHATSAPP_PHONE_NUMBER_ID?.trim() || null,
@@ -107,6 +109,9 @@ export function avisosProduccion(entorno: Entorno): string[] {
   }
   if (entorno.esculapioMode === 'mock') {
     avisos.push('ESCULAPIO_MODE=mock: el ingreso con Esculapio no consulta el servicio real.');
+  }
+  if (entorno.esculapioMode === 'real' && !entorno.esculapioApiKey) {
+    avisos.push('ESCULAPIO_MODE=real sin ESCULAPIO_API_KEY: Esculapio rechaza las consultas sin la clave (header X-Api-Key).');
   }
   if (entorno.googleAuthMode === 'mock') {
     avisos.push('GOOGLE_AUTH_MODE=mock: el ingreso con Gmail usa una cuenta de prueba.');

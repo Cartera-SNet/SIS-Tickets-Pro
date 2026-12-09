@@ -86,6 +86,9 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 | `SESSION_TTL_HOURS` | Duración de la sesión (8 por defecto). |
 | `TRUST_PROXY_HOPS` | Saltos de proxy de confianza. En Railway queda en 1 sin configurar. |
 | `SKIP_SEED` | `true` para no cargar datos base en una base vacía. |
+| `ESCULAPIO_MODE` | `real` para consultar Esculapio; `mock` (por defecto) usa un servidor de prueba. |
+| `ESCULAPIO_API_KEY` | Clave que Esculapio exige en el header `X-Api-Key`. Obligatoria con `ESCULAPIO_MODE=real`; sin ella, los servidores no cargan. Guárdala solo en Variables de Railway. |
+| `ESCULAPIO_INSECURE_TLS` | `true` (por defecto) no verifica el certificado de Esculapio. Ponlo en `false` cuando el certificado sea válido. |
 | `MODO_REPOSO` | En Railway queda en `true`. Ponlo en `false` si no usas Serverless o necesitas tareas en segundo plano las 24 horas. |
 | `REPOSO_MINUTOS` | Minutos sin uso antes de soltar la base (3 por defecto). |
 
@@ -96,6 +99,22 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
    `{"estado":"ok","commit":"73b8aa5…","construidoEn":"…"}`.
 3. Si `commit` no coincide (o `/api/preventivo/tipos` da 404), Railway **no** está sirviendo ese `main`.
 4. En el servicio: **Settings → Source** (repo `Cartera-SNet/SIS-Tickets-Pro`, rama `main`, auto-deploy ON) → pestaña **Deployments** → **Redeploy** del último o **Deploy** manual. Si el deploy falla, abre los logs del build.
+
+## Cómo leer el log
+
+Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` o `error`) y `message`; Railway muestra ese nivel. En **Deploy Logs** puedes filtrar con `level:error` o buscar por `evento`:
+
+| `evento` | Qué significa |
+|---|---|
+| `arranque_variables_faltantes` | Falta `DATABASE_URL` o `SECRET_KEY`. El mensaje dice cuáles. |
+| `arranque_migraciones_fallidas` | No se pudieron aplicar las migraciones. El motivo está en las líneas de Prisma justo arriba. |
+| `arranque_seed_fallido` | Falló la carga de datos base. |
+| `arranque_api_fallida` / `error_fatal` | La API no pudo iniciar o cayó por un error sin capturar. Trae el tipo de error y las primeras líneas de la pila. |
+| `error_en_peticion` | Una petición respondió 500 o más. Trae `requestId`, `method`, `route`, `status`, `usuarioId` y la causa. El `requestId` también le llega a quien vio el error en pantalla. |
+| `aviso_configuracion` | Aviso de configuración (por ejemplo `ESCULAPIO_MODE=mock`). No es un fallo. |
+| `esculapio_no_disponible` | Esculapio no respondió o rechazó la consulta. |
+
+Las contraseñas de la base y los parámetros secretos se reemplazan por `***` antes de escribir el log. Los errores de **build** (compilación) salen en **Build Logs**, no en Deploy Logs: la línea con `error TS…` indica el archivo y la línea exacta. Los errores que ocurren en el navegador no llegan a este log.
 
 ## Si algo falla
 

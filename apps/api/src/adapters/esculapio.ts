@@ -37,6 +37,7 @@ export class EsculapioReal implements EsculapioClient {
   constructor(
     baseUrl: string,
     private readonly insecureTls = true,
+    private readonly apiKey: string | null = null,
   ) {
     this.baseNormalizada = normalizarBaseApi(baseUrl);
   }
@@ -141,6 +142,9 @@ export class EsculapioReal implements EsculapioClient {
     const url = new URL(ruta, this.baseNormalizada);
     const esHttps = url.protocol === 'https:';
     const headers: Record<string, string> = { ...(opciones?.headers ?? {}) };
+    if (this.apiKey) {
+      headers['X-Api-Key'] = this.apiKey;
+    }
     if (opciones?.body) {
       headers['Content-Length'] = String(Buffer.byteLength(opciones.body));
     }
@@ -205,7 +209,7 @@ function extraerLista(datos: unknown): unknown[] {
 
 export function crearEsculapio(entorno: Entorno): EsculapioClient {
   if (entorno.esculapioMode === 'real') {
-    return new EsculapioReal(entorno.esculapioBaseUrl, entorno.esculapioInsecureTls);
+    return new EsculapioReal(entorno.esculapioBaseUrl, entorno.esculapioInsecureTls, entorno.esculapioApiKey);
   }
   return new EsculapioMock();
 }

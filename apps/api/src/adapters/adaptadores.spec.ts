@@ -1,6 +1,8 @@
 import type { Entorno } from '../config/entorno';
 import { GoogleAuthReal, LlmReal, WhatsAppReal, crearGoogle, crearLlm, crearWhatsapp } from './proveedores';
-import { EsculapioMock, crearEsculapio } from './esculapio';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { EsculapioMock, EsculapioReal, crearEsculapio } from './esculapio';
 
 const base: Entorno = {
   nodeEnv: 'test',
@@ -17,6 +19,7 @@ const base: Entorno = {
   authMode: 'dev',
   esculapioBaseUrl: 'https://example.test/',
   esculapioInsecureTls: true,
+  esculapioApiKey: null,
   uploadDir: './uploads',
   whatsappToken: null,
   whatsappPhoneNumberId: null,
@@ -67,5 +70,26 @@ describe('adaptadores', () => {
     expect(url).toContain('code_challenge=reto-pkce');
     expect(url).toContain('code_challenge_method=S256');
     expect(url.toLowerCase()).not.toContain('password');
+  });
+
+  it('Esculapio real envía la clave en X-Api-Key y no la pone en la URL', async () => {
+    const recibido: { clave?: string; url?: string } = {};
+    const servidor = createServer((peticion, respuesta) => {
+      recibido.clave = peticion.headers['x-api-key'] as string | undefined;
+      recibido.url = peticion.url;
+      respuesta.setHeader('Content-Type', 'application/json');
+      respuesta.end(JSON.stringify([{ $id: '1', Descripcion: 'Servidor A', Ip_Conexion: '10.0.0.5', Puerto: 3306 }]));
+    });
+    await new Promise<void>((listo) => servidor.listen(0, '127.0.0.1', listo));
+    try {
+      const { port } = servidor.address() as AddressInfo;
+      const cliente = new EsculapioReal(`http://127.0.0.1:${port}/ApiCampbell/api/`, true, 'clave-secreta');
+      const lista = await cliente.obtenerServidores();
+      expect(lista[0].Descripcion).toBe('Servidor A');
+      expect(recibido.clave).toBe('clave-secreta');
+      expect(recibido.url).toBe('/ApiCampbell/api/Usuarios/obtener-servidores');
+    } finally {
+      await new Promise((listo) => servidor.close(listo));
+    }
   });
 });

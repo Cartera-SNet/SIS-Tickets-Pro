@@ -28,7 +28,16 @@ describe('leerEntorno', () => {
       AUTH_MODE: 'oidc',
       ESCULAPIO_MODE: 'real',
       GOOGLE_AUTH_MODE: 'real',
+      ESCULAPIO_API_KEY: 'clave',
     });
     expect(avisosProduccion(real)).toEqual([]);
+    const sinClave = leerEntorno({
+      ...base,
+      NODE_ENV: 'production',
+      AUTH_MODE: 'oidc',
+      ESCULAPIO_MODE: 'real',
+      GOOGLE_AUTH_MODE: 'real',
+    });
+    expect(avisosProduccion(sinClave)).toEqual([expect.stringContaining('ESCULAPIO_API_KEY')]);
   });
 });
