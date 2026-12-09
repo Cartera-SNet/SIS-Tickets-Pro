@@ -17,6 +17,24 @@ describe('HealthService', () => {
     expect(servicio.vivo().commit).toBeTruthy();
   });
 
+  it('el commit de Railway tiene prioridad sobre el valor fijado en la imagen', () => {
+    const anteriores = [process.env.RAILWAY_GIT_COMMIT_SHA, process.env.BUILD_COMMIT];
+    process.env.BUILD_COMMIT = 'local';
+    process.env.RAILWAY_GIT_COMMIT_SHA = 'abcdef0123456789';
+    try {
+      const servicio = new HealthService({ ping: jest.fn() } as never);
+      expect(servicio.vivo().commit).toBe('abcdef012345');
+    } finally {
+      for (const [clave, valor] of [['RAILWAY_GIT_COMMIT_SHA', anteriores[0]], ['BUILD_COMMIT', anteriores[1]]] as const) {
+        if (valor === undefined) {
+          delete process.env[clave];
+        } else {
+          process.env[clave] = valor;
+        }
+      }
+    }
+  });
+
   it('ready falla sin filtrar el error de la base', async () => {
     process.env.DATABASE_URL = 'postgresql://local/db';
     const servicio = new HealthService({

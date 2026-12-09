@@ -10,7 +10,8 @@ export class HealthService {
   vivo(): { estado: 'ok'; commit: string; construidoEn: string } {
     return {
       estado: 'ok',
-      commit: (process.env.BUILD_COMMIT ?? process.env.RAILWAY_GIT_COMMIT_SHA ?? 'local').slice(0, 12),
+      // El Dockerfile fija BUILD_COMMIT=local si no recibe argumento: por eso Railway va primero y se usa ||.
+      commit: (process.env.RAILWAY_GIT_COMMIT_SHA || process.env.BUILD_COMMIT || 'local').slice(0, 12),
       construidoEn: process.env.BUILD_TIME ?? 'desconocido',
     };
   }

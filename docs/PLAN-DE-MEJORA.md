@@ -1,6 +1,6 @@
 # Plan de mejora
 
-Revisión del código al 2 de diciembre de 2026. Son mejoras **para después**: nada de esto bloquea el despliegue actual. Lo que sí estaba roto se corrigió en la misma revisión (ver el final).
+Revisión del código al 9 de diciembre de 2026. Son mejoras **para después**: nada de esto bloquea el despliegue actual. Lo que sí estaba roto se corrigió en la misma revisión (ver el final).
 
 Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cuando haya tiempo.
 
@@ -14,6 +14,9 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 | B | Prisma avisa que la clave `prisma` de `package.json` desaparece en Prisma 7. | Mover la configuración a `prisma.config.ts` antes de actualizar Prisma. |
 | B | Las evidencias viajan en JSON + base64 (+33 % de tamaño) y por eso el límite de cuerpo es 8 MB para **toda** la API. | Subir con `multipart/form-data` solo en la ruta de adjuntos y volver al límite normal en el resto. |
 | B | Las evidencias están en Postgres (`BYTEA`). Con Neon crece rápido. | Medir el tamaño de `adjuntos`; si pasa de unos cientos de MB, moverlas a un almacenamiento de objetos. |
+| A | `ESCULAPIO_INSECURE_TLS` queda activo por defecto: la API **no verifica el certificado** de Esculapio (cualquiera en el camino podría suplantarlo). | Invertir el valor por defecto (verificar) y desactivar solo si el certificado del servidor no se puede arreglar; documentar la excepción. |
+| B | El importador de inventario usa `xlsx` 0.18.5, la última versión del registro npm, que tiene fallos conocidos (contaminación de prototipos y ReDoS) corregidos solo en versiones fuera de npm. Hoy solo lo ve quien tiene `catalogos.editar`. | Cambiar a `exceljs` o instalar `xlsx` desde el sitio oficial de SheetJS, y mantener el límite de 8 MB. |
+| C | El agente local de equipo (`instalar-agente-equipo-sis.ps1`) responde nombre y serial en `127.0.0.1:17345` con CORS `*`: cualquier página abierta en ese equipo puede leerlos. | Limitar `Access-Control-Allow-Origin` al dominio de la app. |
 | C | La imagen final lleva dependencias de desarrollo (Prisma CLI, tsx) porque migra y siembra al arrancar. | Imagen en dos etapas y migraciones como paso previo al despliegue. Ahorra tamaño y tiempo de arranque. |
 
 ## 2. Serverless y rendimiento
@@ -46,9 +49,10 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 - Añadir un trabajo que construya la imagen de Docker: hoy un fallo del `Dockerfile` solo se ve al desplegar en Railway.
 - Ejecutar `npm run migrate` ya se hace; añadir una comprobación de que `schema.prisma` y las migraciones no se desfasan (`prisma migrate diff --exit-code`).
 
-## Corregido en esta revisión
+## Corregido en las revisiones del 2 y el 9 de diciembre
 
 1. `main.ts` quedó con el límite de 8 MB declarado dos veces tras unir cambios; se dejó una sola vez.
 2. El filtro de excepciones tenía dos rutas distintas para «archivo demasiado grande»; se unificaron en una sola.
 3. `pg` lo usan los scripts de arranque pero solo llegaba como dependencia indirecta de `pg-boss`; ahora está declarado en la API.
 4. Se volvieron a aplicar los ajustes de despliegue que no venían en el último zip: modo reposo, `STORAGE_DIR`, `start.mjs` con comprobación de migraciones, límite y mensaje 413, vista del agente por rol y su prueba.
+5. `/health` mostraba siempre `commit: local`: el `Dockerfile` fija `BUILD_COMMIT=local` y el servicio lo leía antes que `RAILWAY_GIT_COMMIT_SHA`. Ahora manda el commit de Railway, con prueba.
