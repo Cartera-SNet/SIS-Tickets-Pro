@@ -2,6 +2,7 @@ import { Button, Input } from 'antd';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
+import { mostrarAlerta } from '../ui/alerta';
 
 type ActaDetalle = {
   id: string;
@@ -104,7 +105,6 @@ export function ActaDetallePage() {
   const navigate = useNavigate();
   const [acta, setActa] = useState<ActaDetalle | null>(null);
   const [cargando, setCargando] = useState(true);
-  const [aviso, setAviso] = useState('');
   const [codigo, setCodigo] = useState('');
   const [motivo, setMotivo] = useState('');
   const [enlace, setEnlace] = useState('');
@@ -114,7 +114,7 @@ export function ActaDetallePage() {
       const cuerpo = await api<ActaDetalle>(`/api/actas/${id}`);
       setActa(cuerpo);
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el acta.');
+      void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el acta.', 'error');
     } finally {
       setCargando(false);
     }
@@ -136,7 +136,7 @@ export function ActaDetallePage() {
     try {
       await accion();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo completar la firma.');
+      void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se pudo completar la firma.', 'warning');
     }
   }
 
@@ -168,7 +168,6 @@ export function ActaDetallePage() {
       </div>
 
       {cargando && <p>Cargando acta…</p>}
-      {aviso && <p className="aviso-db">{aviso}</p>}
       {!cargando && acta && !admiteFirma && (
         <p className="aviso-db">
           Esta acta está en estado <strong>{ETIQUETA_ESTADO[acta.estado] ?? acta.estado}</strong> y ya no admite
@@ -206,7 +205,7 @@ export function ActaDetallePage() {
                     method: 'POST',
                     body: { imagen: lienzoTecnico.imagen() },
                   });
-                  setAviso('Firmaste como técnico. Ahora pide el código o crea el enlace.');
+                  void mostrarAlerta('Firmaste como técnico. Ahora pide el código o crea el enlace.', 'success');
                   await cargar();
                 })
               }
@@ -218,7 +217,10 @@ export function ActaDetallePage() {
               onClick={() =>
                 void ejecutar(async () => {
                   const cuerpo = await api<{ codigoPrueba?: string }>(`/api/actas/${id}/codigo`, { method: 'POST' });
-                  setAviso(cuerpo.codigoPrueba ? `Código de prueba: ${cuerpo.codigoPrueba}` : 'Código enviado.');
+                  void mostrarAlerta(
+                    cuerpo.codigoPrueba ? `Código de prueba: ${cuerpo.codigoPrueba}` : 'Código enviado.',
+                    'info',
+                  );
                 })
               }
             >
@@ -232,10 +234,11 @@ export function ActaDetallePage() {
                     method: 'POST',
                   });
                   setEnlace(cuerpo.url);
-                  setAviso(
+                  void mostrarAlerta(
                     cuerpo.venceHoras
                       ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
                       : 'Enlace de un solo uso creado.',
+                    'success',
                   );
                 })
               }
@@ -293,9 +296,9 @@ export function ActaDetallePage() {
                     method: 'POST',
                     body: { codigo, imagen: lienzoSolicitante.imagen() },
                   });
-                  setAviso(`Acta cerrada. Código ${cuerpo.codigo}.`);
+                  await mostrarAlerta(`Acta cerrada. Código ${cuerpo.codigo}.`, 'success');
                   await cargar();
-                  window.setTimeout(() => navigate('/'), 800);
+                  navigate('/');
                 })
               }
             >
@@ -307,7 +310,7 @@ export function ActaDetallePage() {
               onClick={() =>
                 void ejecutar(async () => {
                   await api(`/api/actas/${id}/rechazar`, { method: 'POST', body: { codigo, motivo } });
-                  setAviso('Firma rechazada. El caso volvió al técnico.');
+                  void mostrarAlerta('Firma rechazada. El caso volvió al técnico.', 'warning');
                   await cargar();
                 })
               }

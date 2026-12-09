@@ -2,6 +2,7 @@ import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { Link } from 'react-router-dom';
+import { mostrarAlerta } from '../ui/alerta';
 
 type Acta = {
   id: string;
@@ -30,7 +31,6 @@ function claseActa(estado: string): string {
 
 export function ActasPage() {
   const [actas, setActas] = useState<Acta[]>([]);
-  const [aviso, setAviso] = useState('');
   const [filtro, setFiltro] = useState<string>();
   const [busqueda, setBusqueda] = useState('');
 
@@ -41,7 +41,9 @@ export function ActasPage() {
     const qs = consulta.toString();
     api<Acta[]>(`/api/actas${qs ? `?${qs}` : ''}`)
       .then(setActas)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron las actas.'));
+      .catch((error: unknown) => {
+        void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se cargaron las actas.', 'error');
+      });
   }
 
   useEffect(() => {
@@ -58,10 +60,10 @@ export function ActasPage() {
   }) {
     try {
       await api('/api/actas', { method: 'POST', body: valores });
-      setAviso('Acta generada. Aún no tiene PDF ni firma.');
+      void mostrarAlerta('Acta generada. Aún no tiene PDF ni firma.', 'success');
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se generó el acta.');
+      void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se generó el acta.', 'warning');
     }
   }
 
@@ -110,8 +112,6 @@ export function ActasPage() {
           <strong>{rechazadas}</strong>
         </article>
       </div>
-
-      {aviso && <p className="aviso-db">{aviso}</p>}
 
       <div className="filtros-fila">
         <Input
