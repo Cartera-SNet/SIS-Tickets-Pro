@@ -54,8 +54,13 @@ class CrearTicketDto {
   @MaxLength(4000)
   descripcion!: string;
 
+  @IsOptional()
   @IsUUID()
-  ubicacionId!: string;
+  ubicacionId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  areaId?: string;
 
   @IsOptional()
   @IsUUID()

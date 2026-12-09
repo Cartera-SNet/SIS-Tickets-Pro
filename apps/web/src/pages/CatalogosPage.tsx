@@ -18,7 +18,7 @@ type Prioridad = {
 };
 type Tipo = { id: string; nombre: string };
 type Sede = { id: string; nombre: string };
-type Area = { id: string; nombre: string };
+type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 type Sync = {
   creadas: string[];
   sinCambios: string[];
@@ -46,14 +46,14 @@ export function CatalogosPage() {
       api<Prioridad[]>('/api/catalogos/prioridades'),
       api<Tipo[]>('/api/catalogos/tipos-personal'),
       api<Sede[]>('/api/catalogos/sedes'),
-      api<{ areas: Area[] }>('/api/auth/catalogo'),
+      api<Area[]>('/api/catalogos/areas'),
     ])
-      .then(([cats, pris, listaTipos, listaSedes, catalogo]) => {
+      .then(([cats, pris, listaTipos, listaSedes, listaAreas]) => {
         setCategorias(cats);
         setPrioridades(pris);
         setTipos(listaTipos);
         setSedes(listaSedes);
-        setAreas(catalogo.areas);
+        setAreas(listaAreas);
       })
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron los catálogos.'));
   }
@@ -79,6 +79,26 @@ export function CatalogosPage() {
       cargar();
     } catch (error) {
       avisar(error instanceof ErrorHttp ? error.message : 'No se pudo guardar el ANS.');
+    }
+  }
+
+  async function crearArea(valores: { nombre: string; sedeId?: string }) {
+    try {
+      await api('/api/catalogos/areas', { method: 'POST', body: valores });
+      alertar('Área agregada.', 'success');
+      cargar();
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo crear el área.', 'error');
+    }
+  }
+
+  async function eliminarArea(id: string) {
+    try {
+      await api(`/api/catalogos/areas/${id}`, { method: 'DELETE' });
+      alertar('Área eliminada.', 'success');
+      cargar();
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo eliminar el área.', 'error');
     }
   }
 
@@ -166,6 +186,54 @@ export function CatalogosPage() {
           )}
         </article>
       </div>
+
+      <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
+        <div className="panel-titulo">
+          <h2>Áreas</h2>
+          <span className="chip-suave">{areas.length} áreas</span>
+        </div>
+        <p>Agrega las áreas que aparecen al crear tickets. Si no eliges sede, el área queda disponible para todas.</p>
+        <Form layout="inline" onFinish={(valores) => void crearArea(valores)} style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+          <Form.Item name="nombre" rules={[{ required: true, min: 2, message: 'Escribe el nombre del área' }]}>
+            <Input placeholder="Nombre del área (ej. Urgencias, Farmacia, Sistemas)" style={{ minWidth: 260 }} />
+          </Form.Item>
+          <Form.Item name="sedeId">
+            <Select
+              allowClear
+              placeholder="Todas las sedes (opcional)"
+              style={{ minWidth: 220 }}
+              options={sedes.map((item) => ({ value: item.id, label: item.nombre }))}
+            />
+          </Form.Item>
+          <Button type="primary" htmlType="submit">
+            Agregar área
+          </Button>
+        </Form>
+        {areas.length > 0 && (
+          <table className="tabla-sis">
+            <thead>
+              <tr>
+                <th>Área</th>
+                <th>Sede</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {areas.map((area) => (
+                <tr key={area.id}>
+                  <td>{area.nombre}</td>
+                  <td>{area.sede?.nombre ?? 'Todas las sedes'}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <Button size="small" danger onClick={() => void eliminarArea(area.id)}>
+                      Quitar
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </article>
 
       <article className="panel-tarjeta">
         <div className="panel-titulo">

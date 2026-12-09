@@ -154,7 +154,8 @@ export class TicketsService {
       observacionCategoria?: string;
       titulo?: string;
       descripcion: string;
-      ubicacionId: string;
+      ubicacionId?: string;
+      areaId?: string;
       equipoId?: string;
       equipoNombre?: string;
       equipoSerial?: string;
@@ -240,9 +241,31 @@ export class TicketsService {
         where: { prefijo: 'MA' },
         data: { valor: { increment: 1 } },
       });
-      const ubicacion = await tx.ubicacion.findFirst({ where: { id: entrada.ubicacionId, deletedAt: null } });
+      let ubicacion = entrada.ubicacionId
+        ? await tx.ubicacion.findFirst({ where: { id: entrada.ubicacionId, deletedAt: null } })
+        : null;
+      if (!ubicacion && actor.sedeId) {
+        ubicacion = await tx.ubicacion.findFirst({
+          where: { sedeId: actor.sedeId, deletedAt: null, activo: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (!ubicacion) {
+          ubicacion = await tx.ubicacion.create({
+            data: { sedeId: actor.sedeId, nombre: 'General' },
+          });
+        }
+      }
+      if (!ubicacion) {
+        ubicacion = await tx.ubicacion.findFirst({ where: { deletedAt: null, activo: true }, orderBy: { createdAt: 'asc' } });
+      }
       if (!ubicacion) {
         throw new HttpException({ code: 'not_found', message: 'No se encontró la ubicación.' }, HttpStatus.NOT_FOUND);
+      }
+      if (entrada.areaId) {
+        const area = await tx.area.findFirst({ where: { id: entrada.areaId, deletedAt: null }, select: { id: true } });
+        if (area) {
+          await tx.usuario.update({ where: { id: solicitanteId }, data: { areaId: area.id } });
+        }
       }
       const prioridad = await tx.prioridad.findUnique({ where: { codigo } });
       if (!prioridad) {

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
@@ -31,6 +31,22 @@ class UbicacionDto {
   @IsOptional()
   @IsString()
   puesto?: string;
+}
+
+class AreaDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  nombre!: string;
+
+  @IsOptional()
+  @IsUUID()
+  sedeId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(240)
+  descripcion?: string;
 }
 
 class TipoPatchDto {
@@ -127,6 +143,24 @@ export class CatalogosController {
   @CualquierPermiso('catalogos.editar')
   crearUbicacion(@Body() cuerpo: UbicacionDto) {
     return this.catalogos.crearUbicacion(cuerpo.sedeId, cuerpo.nombre, cuerpo.piso, cuerpo.puesto);
+  }
+
+  @Get('areas')
+  areas(@Req() peticion: Request) {
+    const sedeId = typeof peticion.query.sedeId === 'string' && peticion.query.sedeId ? peticion.query.sedeId : undefined;
+    return this.catalogos.areas(sedeId);
+  }
+
+  @Post('areas')
+  @CualquierPermiso('catalogos.editar')
+  crearArea(@Body() cuerpo: AreaDto) {
+    return this.catalogos.crearArea(cuerpo.nombre, cuerpo.sedeId, cuerpo.descripcion);
+  }
+
+  @Delete('areas/:id')
+  @CualquierPermiso('catalogos.editar')
+  eliminarArea(@Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogos.eliminarArea(id);
   }
 
   @Get('tipos-personal')

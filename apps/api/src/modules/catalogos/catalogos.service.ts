@@ -56,6 +56,36 @@ export class CatalogosService {
     });
   }
 
+  areas(sedeId?: string) {
+    return this.prisma.area.findMany({
+      where: {
+        deletedAt: null,
+        activo: true,
+        ...(sedeId ? { OR: [{ sedeId }, { sedeId: null }] } : {}),
+      },
+      orderBy: { nombre: 'asc' },
+      include: { sede: { select: { id: true, nombre: true } } },
+    });
+  }
+
+  async crearArea(nombre: string, sedeId?: string, descripcion?: string) {
+    return this.prisma.area.create({
+      data: {
+        nombre: nombre.trim(),
+        sedeId: sedeId || null,
+        descripcion: descripcion?.trim() || null,
+      },
+      include: { sede: { select: { id: true, nombre: true } } },
+    });
+  }
+
+  async eliminarArea(id: string) {
+    return this.prisma.area.update({
+      where: { id },
+      data: { activo: false, deletedAt: new Date() },
+    });
+  }
+
   tiposPersonal() {
     return this.prisma.tipoPersonal.findMany({ where: { deletedAt: null }, orderBy: { nombre: 'asc' } });
   }

@@ -1,53 +1,32 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
-import { useAlerta } from '../ui/alerta';
 import { useNavigate, useOutletContext } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { capturarEquipoLocal } from '../lib/capturar-equipo';
+import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
 
-type Sede = { id: string; nombre: string; ubicaciones: { id: string; nombre: string; piso: string | null }[] };
+type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 
 export function NuevoTicketPage() {
   const sesion = useOutletContext<Sesion | null>();
   const navigate = useNavigate();
   const [form] = Form.useForm();
   const avisarEnVista = useAvisarEnVista();
-  const [sedes, setSedes] = useState<Sede[]>([]);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [evidencias, setEvidencias] = useState<File[]>([]);
   const alertar = useAlerta();
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
-    api<Sede[]>('/api/catalogos/sedes')
-      .then(setSedes)
-      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las sedes.'));
-  }, [alertar]);
+    const qs = sesion?.sedeId ? `?sedeId=${encodeURIComponent(sesion.sedeId)}` : '';
+    api<Area[]>(`/api/catalogos/areas${qs}`)
+      .then(setAreas)
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
+  }, [sesion?.sedeId, alertar]);
 
-  const sedePropia = sesion?.sedeId ? sedes.find((item) => item.id === sesion.sedeId) : undefined;
-  const sedesVisibles = sedePropia && sedePropia.ubicaciones.length > 0 ? [sedePropia] : sedes;
-
-  const ubicaciones = sedesVisibles.flatMap((sede) =>
-    sede.ubicaciones.map((ubicacion) => ({
-      id: ubicacion.id,
-      etiqueta: sedePropia
-        ? ubicacion.piso
-          ? `${ubicacion.nombre} · piso ${ubicacion.piso}`
-          : ubicacion.nombre
-        : ubicacion.piso
-          ? `${sede.nombre} · ${ubicacion.nombre} · piso ${ubicacion.piso}`
-          : `${sede.nombre} · ${ubicacion.nombre}`,
-    })),
-  );
-
-  useEffect(() => {
-    if (ubicaciones.length === 1 && !form.getFieldValue('ubicacionId')) {
-      form.setFieldValue('ubicacionId', ubicaciones[0].id);
-    }
-  }, [ubicaciones, form]);
-
-  async function enviar(valores: { descripcion: string; ubicacionId: string }) {
+  async function enviar(valores: { descripcion: string; areaId?: string }) {
     setEnviando(true);
     try {
       // Captura silenciosa para el equipo de soporte (N2/N3); el solicitante no diligencia estos datos.
@@ -56,7 +35,7 @@ export function NuevoTicketPage() {
         method: 'POST',
         body: {
           descripcion: valores.descripcion,
-          ubicacionId: valores.ubicacionId,
+          areaId: valores.areaId || undefined,
           equipoNombre: local?.nombre || undefined,
           equipoSerial: local?.serial || undefined,
           titulo: valores.descripcion.trim().slice(0, 120),
@@ -88,7 +67,15 @@ export function NuevoTicketPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Nuevo ticket</h1>
-          <p>Describe qué está pasando y dónde estás. Los datos del equipo los gestiona el soporte N2/N3.</p>
+          <p>
+            Describe qué está pasando y elige tu área.
+            {sesion?.sede ? (
+              <>
+                {' '}
+                Sede capturada: <strong>{sesion.sede}</strong>.
+              </>
+            ) : null}
+          </p>
         </div>
       </div>
       <Form
@@ -107,13 +94,18 @@ export function NuevoTicketPage() {
         </Form.Item>
 
         <Form.Item
-          name="ubicacionId"
-          label={sedePropia ? `Área / ubicación (${sedePropia.nombre})` : 'Área / ubicación'}
-          rules={[{ required: true, message: 'Elige el área o ubicación' }]}
+          name="areaId"
+          label="Área"
+          rules={areas.length > 0 ? [{ required: true, message: 'Elige el área' }] : undefined}
         >
           <Select
-            options={ubicaciones.map((item) => ({ value: item.id, label: item.etiqueta }))}
-            placeholder={sedePropia ? 'Elige el área o ubicación' : 'Sede · área / ubicación'}
+            allowClear={areas.length === 0}
+            options={areas.map((item) => ({ value: item.id, label: item.nombre }))}
+            placeholder={
+              areas.length > 0
+                ? 'Elige tu área'
+                : 'Aún no hay áreas parametrizadas en Configuración (puedes enviar igual)'
+            }
           />
         </Form.Item>
 
@@ -122,27 +114,28 @@ export function NuevoTicketPage() {
             Adjuntar evidencia
             <input
               type="file"
-              accept=".png,.jpg,.jpeg,.pdf,.txt,.webp"
+              accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
               multiple
-              aria-label="Evidencias del caso"
               onChange={(evento) => {
-                const nuevos = Array.from(evento.target.files ?? []);
-                if (nuevos.length) {
-                  setEvidencias((actual) => [...actual, ...nuevos].slice(0, 5));
-                }
+                const seleccionados = Array.from(evento.target.files ?? []);
+                setEvidencias((actual) => [...actual, ...seleccionados].slice(0, 5));
                 evento.target.value = '';
               }}
             />
           </label>
-          <p>Fotos, capturas o PDF (hasta 5 archivos, 5 MB c/u). También podrás agregarlas después en el caso.</p>
+          <p className="ayuda-campo">
+            Fotos, capturas o PDF (hasta 5 archivos, 5 MB c/u). También podrás agregarlas después en el caso.
+          </p>
           {evidencias.length > 0 && (
-            <ul className="evidencias-alta-lista">
+            <ul className="lista-archivos">
               {evidencias.map((archivo, indice) => (
                 <li key={`${archivo.name}-${indice}`}>
-                  <span>
-                    {archivo.name} · {Math.max(1, Math.round(archivo.size / 1024))} KB
-                  </span>
-                  <button type="button" onClick={() => setEvidencias((actual) => actual.filter((_, i) => i !== indice))}>
+                  <span>{archivo.name}</span>
+                  <button
+                    type="button"
+                    className="quitar-archivo"
+                    onClick={() => setEvidencias((actual) => actual.filter((_, i) => i !== indice))}
+                  >
                     Quitar
                   </button>
                 </li>
@@ -151,7 +144,7 @@ export function NuevoTicketPage() {
           )}
         </div>
 
-        <Button type="primary" htmlType="submit" loading={enviando} disabled={enviando}>
+        <Button type="primary" htmlType="submit" loading={enviando} block>
           Enviar caso
         </Button>
       </Form>
