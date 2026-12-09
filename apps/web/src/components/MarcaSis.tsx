@@ -9,7 +9,7 @@ export function MarcaSis({ variante = 'compacta', lema, className = '' }: Props)
     return (
       <img
         className={`marca-logo-icono ${className}`.trim()}
-        src="/sis-logo.jpg"
+        src="/sis-logo.png"
         alt=""
         aria-hidden="true"
         width={36}
@@ -21,7 +21,7 @@ export function MarcaSis({ variante = 'compacta', lema, className = '' }: Props)
   if (variante === 'completa') {
     return (
       <div className={`marca marca-completa ${className}`.trim()}>
-        <img className="marca-logo" src="/sis-logo.jpg" alt="SIS · Servicios Integrales en Sistemas" />
+        <img className="marca-logo" src="/sis-logo.png" alt="SIS · Servicios Integrales en Sistemas" />
         <div className="marca-producto">
           <strong>MESA DE AYUDA TI</strong>
           {lema ? <em className="marca-lema">{lema}</em> : null}
@@ -32,7 +32,7 @@ export function MarcaSis({ variante = 'compacta', lema, className = '' }: Props)
 
   return (
     <div className={`marca ${className}`.trim()}>
-      <img className="marca-logo" src="/sis-logo.jpg" alt="SIS · Servicios Integrales en Sistemas" />
+      <img className="marca-logo" src="/sis-logo.png" alt="SIS · Servicios Integrales en Sistemas" />
       <div className="marca-producto">
         <strong>MESA DE AYUDA TI</strong>
         {lema ? <em className="marca-lema">{lema}</em> : null}

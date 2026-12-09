@@ -135,7 +135,7 @@ export function AgentePage() {
             <>
               <div className="telefono" aria-label="Chat del solicitante">
                 <div className="telefono-cabeza">
-                  <img className="telefono-marca" src="/sis-logo.jpg" alt="" aria-hidden="true" />
+                  <img className="telefono-marca" src="/sis-logo.png" alt="" aria-hidden="true" />
                   <div>
                     <strong>Mesa de Ayuda TI</strong>
                     <small>Asistente virtual · cuenta empresarial</small>

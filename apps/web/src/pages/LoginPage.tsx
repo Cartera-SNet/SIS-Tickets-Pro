@@ -1,69 +1,78 @@
 import { Button, Form, Input, Select } from 'antd';
-import { useEffect, useState } from 'react';
-import { useAlerta } from '../ui/alerta';
+import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api, prepararCsrf } from '../api/http';
 import { MarcaSis } from '../components/MarcaSis';
+import { useAlerta } from '../ui/alerta';
 
 type Servidor = { descripcion: string };
 type Empresa = { cod: string; nombre: string; sede: string };
-type UsuarioDev = { id: string; nombre: string; rol: string };
 
 export function LoginPage() {
   const navigate = useNavigate();
   const alertar = useAlerta();
   const [servidores, setServidores] = useState<Servidor[]>([]);
-  const [usuarios, setUsuarios] = useState<UsuarioDev[]>([]);
+  const [cargandoServidores, setCargandoServidores] = useState(true);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [token, setToken] = useState('');
-  const [usuarioDev, setUsuarioDev] = useState<string>();
+  const [ocupado, setOcupado] = useState(false);
+
+  const cargarServidores = useCallback(async () => {
+    setCargandoServidores(true);
+    try {
+      await prepararCsrf();
+      const cuerpo = await api<{ servidores: Servidor[] }>('/api/auth/servidores');
+      setServidores(cuerpo.servidores);
+    } catch (error) {
+      setServidores([]);
+      alertar(texto(error), 'error');
+    } finally {
+      setCargandoServidores(false);
+    }
+  }, [alertar]);
 
   useEffect(() => {
-    prepararCsrf()
-      .then(() => api<{ servidores: Servidor[] }>('/api/auth/servidores'))
-      .then((cuerpo) => setServidores(cuerpo.servidores))
-      .catch((error: unknown) => alertar(texto(error)));
-    api<UsuarioDev[]>('/api/auth/dev/usuarios')
-      .then(setUsuarios)
-      .catch(() => setUsuarios([]));
-  }, []);
+    void cargarServidores();
+  }, [cargarServidores]);
 
-  async function entrarDev() {
-    if (!usuarioDev) {
-      return;
-    }
-    try {
-      await api('/api/auth/dev/login', { method: 'POST', body: { usuarioId: usuarioDev } });
-      navigate('/acceso');
-    } catch (error) {
-      alertar(texto(error));
-    }
-  }
-
-  async function conectar(valores: { servidor: string; usuario: string; password: string }) {
+  async function conectar(valores: { usuario: string; password: string; servidor: string }) {
+    setOcupado(true);
     try {
       const cuerpo = await api<{ token: string; empresas: Empresa[] }>('/api/auth/esculapio/conectar', {
         method: 'POST',
-        body: valores,
+        body: {
+          usuario: valores.usuario.trim(),
+          password: valores.password,
+          servidor: valores.servidor,
+        },
       });
+      if (!cuerpo.empresas.length || !cuerpo.token) {
+        alertar('El usuario no tiene empresas asociadas.', 'warning');
+        return;
+      }
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
-      alertar('');
     } catch (error) {
-      alertar(texto(error));
+      alertar(texto(error), 'error');
+    } finally {
+      setOcupado(false);
     }
   }
 
   async function elegirEmpresa(empresa: string) {
+    setOcupado(true);
     try {
       await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa } });
       navigate('/acceso');
     } catch (error) {
-      alertar(texto(error));
+      alertar(texto(error), 'error');
+    } finally {
+      setOcupado(false);
     }
   }
 
   async function gmail() {
+    setOcupado(true);
     try {
       const inicio = await api<{ state: string; modo: string; url: string }>('/api/auth/google/iniciar', {
         method: 'POST',
@@ -78,7 +87,9 @@ export function LoginPage() {
       }
       window.location.assign(inicio.url);
     } catch (error) {
-      alertar(texto(error));
+      alertar(texto(error), 'error');
+    } finally {
+      setOcupado(false);
     }
   }
 
@@ -99,73 +110,79 @@ export function LoginPage() {
       </section>
 
       <section className="login-card">
-        <h1>Ingresar</h1>
-        <p>Usa Esculapio o tu correo. Después se validan empresa y sede.</p>
-        {usuarios.length > 0 && (
-          <section style={{ marginBottom: 20 }}>
-            <h2 style={{ fontSize: '0.95rem' }}>Usuarios de prueba</h2>
-            <Select
-              style={{ width: '100%', marginBottom: 12 }}
-              placeholder="Elige un usuario"
-              options={usuarios.map((usuario) => ({
-                value: usuario.id,
-                label: `${usuario.nombre} · ${usuario.rol}`,
-              }))}
-              value={usuarioDev}
-              onChange={setUsuarioDev}
-            />
-            <Button type="primary" onClick={entrarDev} block>
-              Entrar como usuario de prueba
-            </Button>
-          </section>
-        )}
+        <h1>Ingreso</h1>
+        <p>Entra con tu usuario de Esculapio para ver las empresas asignadas, o usa Gmail.</p>
 
         {empresas.length === 0 ? (
-          <Form layout="vertical" onFinish={conectar}>
-            <Form.Item name="servidor" label="Servidor" rules={[{ required: true, message: 'Elige el servidor' }]}>
-              <Select
-                options={servidores.map((servidor) => ({
-                  value: servidor.descripcion,
-                  label: servidor.descripcion,
-                }))}
-              />
-            </Form.Item>
+          <Form layout="vertical" onFinish={(valores) => void conectar(valores)}>
             <Form.Item name="usuario" label="Usuario" rules={[{ required: true, message: 'Escribe el usuario' }]}>
-              <Input autoComplete="username" />
+              <Input autoComplete="username" disabled={ocupado} />
             </Form.Item>
             <Form.Item
               name="password"
               label="Contraseña"
               rules={[{ required: true, message: 'Escribe la contraseña' }]}
             >
-              <Input.Password autoComplete="current-password" />
+              <Input.Password autoComplete="current-password" disabled={ocupado} />
             </Form.Item>
-            <Button type="primary" htmlType="submit" block>
-              Continuar con Esculapio
-            </Button>
-          </Form>
-        ) : (
-          <Form layout="vertical" onFinish={(valores: { empresa: string }) => elegirEmpresa(valores.empresa)}>
-            <Form.Item name="empresa" label="Empresa y sede" rules={[{ required: true, message: 'Elige la empresa' }]}>
+            <Form.Item name="servidor" label="Servidor" rules={[{ required: true, message: 'Elige el servidor' }]}>
               <Select
-                options={empresas.map((empresa) => ({
-                  value: empresa.cod,
-                  label: `${empresa.nombre} · ${empresa.sede}`,
+                loading={cargandoServidores}
+                disabled={ocupado || cargandoServidores}
+                placeholder={cargandoServidores ? 'Cargando servidores…' : 'Elige el servidor'}
+                options={servidores.map((servidor) => ({
+                  value: servidor.descripcion,
+                  label: servidor.descripcion,
                 }))}
               />
             </Form.Item>
-            <Button type="primary" htmlType="submit" block>
+            <Button type="primary" htmlType="submit" loading={ocupado} disabled={cargandoServidores} block>
+              {ocupado ? 'Entrando…' : 'Entrar'}
+            </Button>
+            {!cargandoServidores && servidores.length === 0 && (
+              <Button style={{ marginTop: 10 }} onClick={() => void cargarServidores()} block>
+                Reintentar servidores
+              </Button>
+            )}
+          </Form>
+        ) : (
+          <Form
+            layout="vertical"
+            onFinish={(valores: { empresa: string }) => void elegirEmpresa(valores.empresa)}
+          >
+            <Form.Item name="empresa" label="Empresa y sede" rules={[{ required: true, message: 'Elige la empresa' }]}>
+              <Select
+                disabled={ocupado}
+                placeholder="Elige la empresa"
+                options={empresas.map((empresa) => ({
+                  value: empresa.cod,
+                  label: empresa.sede ? `${empresa.nombre} · ${empresa.sede}` : empresa.nombre,
+                }))}
+              />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" loading={ocupado} block>
               Entrar al sistema
+            </Button>
+            <Button
+              style={{ marginTop: 10 }}
+              disabled={ocupado}
+              onClick={() => {
+                setEmpresas([]);
+                setToken('');
+              }}
+              block
+            >
+              Cambiar usuario o servidor
             </Button>
           </Form>
         )}
 
-        <Button style={{ marginTop: 12 }} onClick={gmail} block>
+        <Button style={{ marginTop: 12 }} onClick={() => void gmail()} disabled={ocupado} block>
           Continuar con Gmail
         </Button>
 
         <p className="login-pie">
-          ¿No tienes correo corporativo? Reporta por WhatsApp o comunícate con la mesa de ayuda.
+          ¿No tienes usuario de Esculapio? Ingresa con Gmail o reporta por WhatsApp.
         </p>
       </section>
     </main>
