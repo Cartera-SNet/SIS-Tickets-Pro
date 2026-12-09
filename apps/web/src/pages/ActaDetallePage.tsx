@@ -60,6 +60,17 @@ export function ActaDetallePage() {
     return lienzo.current?.toDataURL('image/png');
   }
 
+  function limpiarFirma() {
+    const canvas = lienzo.current;
+    const contexto = canvas?.getContext('2d');
+    if (!canvas || !contexto) {
+      return;
+    }
+    contexto.fillStyle = '#ffffff';
+    contexto.fillRect(0, 0, canvas.width, canvas.height);
+    contexto.beginPath();
+  }
+
   async function ejecutar(accion: () => Promise<void>) {
     try {
       await accion();
@@ -86,6 +97,7 @@ export function ActaDetallePage() {
           <p>Firma con tu sesión. Sin esta firma no se pasa al solicitante.</p>
           <canvas ref={lienzo} className="firma-lienzo" width={420} height={140} aria-label="Lienzo de firma" />
           <div className="filtros-fila" style={{ marginTop: 12 }}>
+            <Button onClick={limpiarFirma}>Limpiar firma</Button>
             <Button
               type="primary"
               onClick={() =>
