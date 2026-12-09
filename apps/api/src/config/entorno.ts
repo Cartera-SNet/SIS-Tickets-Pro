@@ -15,6 +15,7 @@ export type Entorno = {
   googleAuthMode: ModoBinario;
   authMode: ModoAuth;
   esculapioBaseUrl: string;
+  esculapioInsecureTls: boolean;
   uploadDir: string;
   whatsappToken: string | null;
   whatsappPhoneNumberId: string | null;
@@ -75,7 +76,8 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
     authMode,
     esculapioBaseUrl:
       fuente.ESCULAPIO_BASE_URL ??
-      'https://appsintranet.esculapiosis.com/ApiCampbell/api/Usuarios/',
+      'https://appsintranet.esculapiosis.com/ApiCampbell/api/',
+    esculapioInsecureTls: fuente.ESCULAPIO_INSECURE_TLS !== 'false',
     uploadDir: fuente.UPLOAD_DIR ?? './uploads',
     whatsappToken: fuente.WHATSAPP_TOKEN?.trim() || null,
     whatsappPhoneNumberId: fuente.WHATSAPP_PHONE_NUMBER_ID?.trim() || null,
