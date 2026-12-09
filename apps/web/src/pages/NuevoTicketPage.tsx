@@ -69,10 +69,10 @@ export function NuevoTicketPage() {
           <h1>Nuevo ticket</h1>
           <p>
             Describe qué está pasando y elige tu área.
-            {sesion?.sede ? (
+            {sesion?.sedeNombre ? (
               <>
                 {' '}
-                Sede capturada: <strong>{sesion.sede}</strong>.
+                Sede capturada: <strong>{sesion.sedeNombre}</strong>.
               </>
             ) : null}
           </p>

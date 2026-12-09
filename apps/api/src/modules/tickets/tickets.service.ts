@@ -244,15 +244,21 @@ export class TicketsService {
       let ubicacion = entrada.ubicacionId
         ? await tx.ubicacion.findFirst({ where: { id: entrada.ubicacionId, deletedAt: null } })
         : null;
-      if (!ubicacion && actor.sedeId) {
-        ubicacion = await tx.ubicacion.findFirst({
-          where: { sedeId: actor.sedeId, deletedAt: null, activo: true },
-          orderBy: { createdAt: 'asc' },
+      if (!ubicacion) {
+        const solicitante = await tx.usuario.findUnique({
+          where: { id: solicitanteId },
+          select: { sedeId: true },
         });
-        if (!ubicacion) {
-          ubicacion = await tx.ubicacion.create({
-            data: { sedeId: actor.sedeId, nombre: 'General' },
+        if (solicitante?.sedeId) {
+          ubicacion = await tx.ubicacion.findFirst({
+            where: { sedeId: solicitante.sedeId, deletedAt: null, activo: true },
+            orderBy: { createdAt: 'asc' },
           });
+          if (!ubicacion) {
+            ubicacion = await tx.ubicacion.create({
+              data: { sedeId: solicitante.sedeId, nombre: 'General' },
+            });
+          }
         }
       }
       if (!ubicacion) {
