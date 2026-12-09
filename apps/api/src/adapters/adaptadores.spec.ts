@@ -16,6 +16,7 @@ const base: Entorno = {
   googleAuthMode: 'mock',
   authMode: 'dev',
   esculapioBaseUrl: 'https://example.test/',
+  esculapioInsecureTls: true,
   uploadDir: './uploads',
   whatsappToken: null,
   whatsappPhoneNumberId: null,
