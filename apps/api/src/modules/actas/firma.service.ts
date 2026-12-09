@@ -253,6 +253,35 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  async detalle(actor: Principal, actaId: string) {
+    const acta = await this.cargar(actaId);
+    if (actor.rol === 'SOLICITANTE') {
+      const propio = acta.ticket?.solicitanteId === actor.id || acta.orden?.equipo.responsableId === actor.id;
+      if (!propio) {
+        throw new HttpException({ code: 'forbidden', message: 'No tienes permiso para esta acta.' }, HttpStatus.FORBIDDEN);
+      }
+    }
+    return {
+      id: acta.id,
+      numero: acta.numero,
+      version: acta.version,
+      estado: acta.estado,
+      codigoVerificacion: acta.codigoVerificacion,
+      tienePdf: Boolean(acta.pdfRuta),
+      ticket: acta.ticket ? { id: acta.ticket.id, numero: acta.ticket.numero } : null,
+      orden: acta.orden ? { id: acta.orden.id, numero: acta.orden.numero } : null,
+      tecnicoFirmo: acta.firmas.some((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO'),
+      solicitanteFirmo: acta.firmas.some((firma) => firma.rol === 'SOLICITANTE' && firma.resultado === 'FIRMO'),
+      firmas: acta.firmas.map((firma) => ({
+        rol: firma.rol,
+        resultado: firma.resultado,
+        metodo: firma.metodo,
+        fecha: firma.fecha,
+        firmante: firma.firmante.nombre,
+      })),
+    };
+  }
+
   async leerPdf(actor: Principal, actaId: string): Promise<Buffer> {
     if (actor.rol === 'SOLICITANTE') {
       const acta = await this.cargar(actaId);

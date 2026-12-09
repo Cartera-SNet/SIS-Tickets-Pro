@@ -61,6 +61,12 @@ export class FirmaController {
     return this.firmas.recordar(cuerpo.ahora ? new Date(cuerpo.ahora) : new Date());
   }
 
+  @Get(':id')
+  @CualquierPermiso('actas.firmar', 'tickets.ver_propios')
+  detalle(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.firmas.detalle(principal(peticion), id);
+  }
+
   @Post(':id/firma-tecnico')
   @CualquierPermiso('actas.firmar')
   tecnico(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: ImagenDto) {
