@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
+import { useAlerta } from '../ui/alerta';
 import { useTiempoReal } from '../api/tiempo-real';
 import { claseAns, claseEstado, claseNivel, restanteAns } from '../ui/etiquetas';
 import { detalleEventoTrazabilidad, etiquetaEventoTrazabilidad } from '../ui/trazabilidad';
@@ -76,7 +77,8 @@ export function TicketDetallePage() {
   const avisarEnVista = useAvisarEnVista();
   const { on, unirseTicket, salirTicket, marcarChatEnFoco, socket } = useTiempoReal();
   const [ticket, setTicket] = useState<Detalle | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
+  const [errorCarga, setErrorCarga] = useState('');
   const [texto, setTexto] = useState('');
   const [archivoRespuesta, setArchivoRespuesta] = useState<File | null>(null);
   const [previewAdjunto, setPreviewAdjunto] = useState('');
@@ -122,7 +124,11 @@ export function TicketDetallePage() {
           setActaActividades(detalle.solucionAplicada);
         }
       })
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se encontró el caso.'));
+      .catch((error: unknown) => {
+        const mensaje = error instanceof ErrorHttp ? error.message : 'No se encontró el caso.';
+        setErrorCarga(mensaje);
+        alertar(mensaje, 'error');
+      });
   }
 
   useEffect(() => {
@@ -290,7 +296,9 @@ export function TicketDetallePage() {
         setUrlVisor(evidencia.dataUrl);
       } catch (error) {
         if (!cancelado) {
-          setErrorVisor(error instanceof ErrorHttp ? error.message : 'No se pudo abrir la evidencia.');
+          const mensaje = error instanceof ErrorHttp ? error.message : 'No se pudo abrir la evidencia.';
+          setErrorVisor(mensaje);
+          alertar(mensaje, 'error');
         }
       }
     }
@@ -414,7 +422,7 @@ export function TicketDetallePage() {
     } catch (error) {
       setTexto(contenido);
       setArchivoRespuesta(archivo);
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo enviar el mensaje.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo enviar el mensaje.');
     } finally {
       setEnviandoChat(false);
     }
@@ -438,7 +446,7 @@ export function TicketDetallePage() {
       const cuerpo = (await subirEvidenciaBase64(id, archivo)) as Adjunto & { mensaje?: Mensaje };
       incorporarMensajeConAdjunto(cuerpo);
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo adjuntar.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo adjuntar.');
     }
   }
 
@@ -452,7 +460,7 @@ export function TicketDetallePage() {
         setVisor(null);
       }
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo eliminar la evidencia.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo eliminar la evidencia.');
     }
   }
 
@@ -625,7 +633,7 @@ export function TicketDetallePage() {
   }
 
   if (!ticket) {
-    return <p>{aviso || 'Cargando el caso…'}</p>;
+    return <p>{errorCarga || 'Cargando el caso…'}</p>;
   }
 
   const ticketId = ticket.id;
@@ -666,7 +674,7 @@ export function TicketDetallePage() {
 
   function descargarAdjunto(adjunto: Adjunto) {
     void descargarEvidenciaBase64(ticketId, adjunto.id, adjunto.nombre).catch((error: unknown) => {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo descargar la evidencia.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo descargar la evidencia.');
     });
   }
 
@@ -887,8 +895,6 @@ export function TicketDetallePage() {
           )}
         </div>
       </div>
-
-      {aviso && <p className="aviso-db aviso-sticky">{aviso}</p>}
 
       <div className="pestanas">
         {(
@@ -1343,7 +1349,7 @@ export function TicketDetallePage() {
         destroyOnClose
         className="modal-visor-evidencia"
       >
-        {errorVisor && <p className="aviso-db">{errorVisor}</p>}
+        {errorVisor && <p>{errorVisor}</p>}
         {!errorVisor && !urlVisor && <p>Cargando evidencia…</p>}
         {visor && esImagen && urlVisor && <img className="visor-evidencia" src={urlVisor} alt={visor.nombre} />}
         {visor && esPdf && urlVisor && <iframe className="visor-evidencia-pdf" title={visor.nombre} src={urlVisor} />}

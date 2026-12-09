@@ -1,5 +1,6 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useNavigate } from 'react-router-dom';
 import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, api } from '../api/http';
@@ -14,13 +15,13 @@ export function NuevoTicketPage() {
   const avisarEnVista = useAvisarEnVista();
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [evidencias, setEvidencias] = useState<File[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [enviando, setEnviando] = useState(false);
 
   useEffect(() => {
     api<Sede[]>('/api/catalogos/sedes')
       .then(setSedes)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron las sedes.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las sedes.'));
   }, []);
 
   const ubicaciones = sedes.flatMap((sede) =>
@@ -51,7 +52,7 @@ export function NuevoTicketPage() {
         try {
           await subirEvidenciaBase64(creado.id, archivo);
         } catch (error) {
-          setAviso(
+          alertar(
             error instanceof ErrorHttp
               ? `${error.message} El caso ${creado.numero} quedó creado; completa las evidencias en el detalle.`
               : `El caso ${creado.numero} se creó, pero no se pudo subir ${archivo.name}. Súbelo en Evidencias.`,
@@ -62,7 +63,7 @@ export function NuevoTicketPage() {
       }
       navigate(`/tickets/${creado.id}`);
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo crear el caso.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo crear el caso.');
     } finally {
       setEnviando(false);
     }
@@ -76,8 +77,6 @@ export function NuevoTicketPage() {
           <p>Describe qué está pasando y dónde estás. Los datos del equipo los gestiona el soporte N2/N3.</p>
         </div>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <Form
         className="panel-tarjeta"
         layout="vertical"

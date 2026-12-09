@@ -169,11 +169,11 @@ export function ActaDetallePage() {
 
       {cargando && <p>Cargando acta…</p>}
       {!cargando && acta && !admiteFirma && (
-        <p className="aviso-db">
+        <div className="info-discreta">
           Esta acta está en estado <strong>{ETIQUETA_ESTADO[acta.estado] ?? acta.estado}</strong> y ya no admite
           firmas.
           {acta.codigoVerificacion ? ` Código de verificación: ${acta.codigoVerificacion}.` : ''}
-        </p>
+        </div>
       )}
 
       <div className="detalle-dos">

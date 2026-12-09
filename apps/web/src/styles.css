@@ -574,6 +574,25 @@ button:focus-visible,
   box-shadow: 0 10px 28px rgb(0 0 0 / 28%);
 }
 
+.info-discreta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--info);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.info-discreta strong {
+  color: var(--text);
+}
+
 .aviso-db.aviso-local {
   position: static;
   margin: 0 0 14px;

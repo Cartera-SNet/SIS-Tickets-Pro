@@ -1,5 +1,6 @@
 import { Button, Input } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useNavigate, useParams } from 'react-router-dom';
 
 type Vista = { numero: string; version: number; contenido: { trabajo?: { diagnostico?: string; estadoFinal?: string } } };
@@ -9,7 +10,7 @@ export function FirmarPage() {
   const navigate = useNavigate();
   const [vista, setVista] = useState<Vista | null>(null);
   const [motivo, setMotivo] = useState('');
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   useEffect(() => {
     fetch(`/api/publico/firmar/${token}`)
@@ -20,8 +21,8 @@ export function FirmarPage() {
         return respuesta.json() as Promise<Vista>;
       })
       .then(setVista)
-      .catch((error: unknown) => setAviso(error instanceof Error ? error.message : 'No se abrió el acta.'));
-  }, [token]);
+      .catch((error: unknown) => alertar(error instanceof Error ? error.message : 'No se abrió el acta.', 'error'));
+  }, [token, alertar]);
 
   async function enviar(ruta: string, body: object) {
     const respuesta = await fetch(ruta, {
@@ -31,10 +32,10 @@ export function FirmarPage() {
     });
     const cuerpo = (await respuesta.json()) as { error?: { message?: string }; codigo?: string };
     if (!respuesta.ok) {
-      setAviso(cuerpo.error?.message ?? 'No se pudo registrar.');
+      alertar(cuerpo.error?.message ?? 'No se pudo registrar.', 'error');
       return;
     }
-    setAviso(cuerpo.codigo ? `Firmada. Código ${cuerpo.codigo}.` : 'Quedó registrado. El enlace ya no sirve.');
+    alertar(cuerpo.codigo ? `Firmada. Código ${cuerpo.codigo}.` : 'Quedó registrado. El enlace ya no sirve.', 'success');
     window.setTimeout(() => navigate('/'), 800);
   }
 
@@ -42,7 +43,6 @@ export function FirmarPage() {
     <main className="login-panel">
       <h1>Firmar acta</h1>
       <p>Este enlace es de un solo uso y no pide tu contraseña. No es una firma digital certificada.</p>
-      {aviso && <p className="aviso-db">{aviso}</p>}
       {vista && (
         <>
           <p>

@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useEffect, useState, type ReactNode } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -57,7 +58,7 @@ export function ConfiguracionPage() {
   const sesion = useOutletContext<Sesion | null>();
   const avisar = useAvisarEnVista();
   const [fallidos, setFallidos] = useState<Fallo[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const puede = sesion?.permisos.includes('configuracion.editar') ?? false;
 
   useEffect(() => {
@@ -66,7 +67,7 @@ export function ConfiguracionPage() {
     }
     api<Fallo[]>('/api/cola/fallidos')
       .then(setFallidos)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'La cola no responde.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'La cola no responde.'));
   }, [puede]);
 
   async function ensayar() {
@@ -117,11 +118,10 @@ export function ConfiguracionPage() {
             <span className="chip-suave">{fallidos.length} pendientes</span>
           </div>
           <p>WhatsApp, correo, recordatorios y órdenes se reintentan con espera creciente.</p>
-          {aviso && <p className="aviso-db">{aviso}</p>}
           <div className="config-acciones">
             <Button onClick={() => void ensayar()}>Encolar un fallo de prueba</Button>
           </div>
-          {fallidos.length === 0 && !aviso ? (
+          {fallidos.length === 0 ? (
             <div className="vacio-caja">
               <strong>No hay trabajos fallidos</strong>
               <p>Cuando un envío falle aparecerá aquí con sus reintentos.</p>

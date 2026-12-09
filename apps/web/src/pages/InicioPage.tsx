@@ -7,6 +7,7 @@ import {
 } from '@ant-design/icons';
 import { Button } from 'antd';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useNavigate } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
@@ -50,14 +51,14 @@ export function InicioPage() {
   const navigate = useNavigate();
   const { on } = useTiempoReal();
   const [panel, setPanel] = useState<Panel | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   function cargar() {
     api<Panel>('/api/panel')
       .then(setPanel)
       .catch((error: unknown) => {
         setPanel(null);
-        setAviso(error instanceof ErrorHttp && error.status === 403 ? '' : 'No se pudo cargar el panel.');
+        alertar(error instanceof ErrorHttp && error.status === 403 ? '' : 'No se pudo cargar el panel.');
       });
   }
 
@@ -109,7 +110,6 @@ export function InicioPage() {
             Ir a tickets
           </Button>
         </div>
-        {aviso && <p className="aviso-db">{aviso}</p>}
       </section>
     );
   }

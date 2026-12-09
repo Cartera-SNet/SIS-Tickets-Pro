@@ -1,5 +1,6 @@
 import { Button, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -72,7 +73,7 @@ export function InventarioPage() {
   const avisar = useAvisarEnVista();
   const puedeEditar = Boolean(sesion?.permisos.includes('catalogos.editar'));
   const [vista, setVista] = useState<Vista>('equipos');
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [esquemas, setEsquemas] = useState<Esquema[]>([]);
   const [equipos, setEquipos] = useState<Equipo[]>([]);
@@ -144,7 +145,7 @@ export function InventarioPage() {
         setCamposDraft(detalle?.campos ?? []);
       }
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el inventario.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el inventario.');
     }
   }
 
@@ -327,8 +328,6 @@ export function InventarioPage() {
         <Link to="/preventivo">Ir a preventivo</Link>
       </div>
 
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <div className="filtros-fila" style={{ flexWrap: 'wrap', marginBottom: 16 }}>
         <Select
           style={{ minWidth: 240 }}
@@ -425,10 +424,10 @@ export function InventarioPage() {
               </p>
             )}
             {equipos.length === 1 && equipos[0]?.serial === 'SN-EJEMPLO-1001' && (
-              <p className="aviso-db">
+              <div className="info-discreta">
                 Solo aparece el equipo de ejemplo. Si subiste un Excel, ve a <strong>Importar Excel</strong>, revisa el mapeo y pulsa{' '}
                 <strong>Confirmar importación</strong>.
-              </p>
+              </div>
             )}
           </article>
 

@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 
@@ -37,7 +38,7 @@ const DECISION: Record<string, string> = {
 export function AgentePage() {
   const [filas, setFilas] = useState<Conversacion[]>([]);
   const [activaId, setActivaId] = useState('');
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   function cargar() {
     api<Conversacion[]>('/api/agente/conversaciones')
@@ -46,7 +47,7 @@ export function AgentePage() {
         setActivaId((actual) => actual || lista.find((fila) => fila.transferencia)?.id || lista[0]?.id || '');
       })
       .catch((error: unknown) =>
-        setAviso(error instanceof ErrorHttp ? error.message : 'No se pudieron ver las conversaciones.'),
+        alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron ver las conversaciones.'),
       );
   }
 
@@ -98,9 +99,7 @@ export function AgentePage() {
         <span className="chip chip-ia">N1 · WhatsApp</span>
       </div>
 
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
-      {filas.length === 0 && !aviso && (
+      {filas.length === 0 && (
         <div className="vacio-caja">
           <strong>No hay conversaciones del agente</strong>
           <p>Cuando un usuario escriba por WhatsApp, verás el hilo aquí.</p>

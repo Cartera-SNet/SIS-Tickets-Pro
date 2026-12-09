@@ -1,5 +1,6 @@
 import { Button, Form, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 
@@ -79,7 +80,7 @@ export function PreventivoPage() {
   const [dias, setDias] = useState<Dia[]>([]);
   const [medida, setMedida] = useState<Medida | null>(null);
   const [parametros, setParametros] = useState<Parametros>({ anticipacionOrdenesDias: 15 });
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [guardandoParam, setGuardandoParam] = useState(false);
   const [creandoPlan, setCreandoPlan] = useState(false);
   const [diaModal, setDiaModal] = useState<DiaCalendario | null>(null);
@@ -132,14 +133,15 @@ export function PreventivoPage() {
   async function generarOrdenes() {
     try {
       const cuerpo = await api<{ creadas: string[] }>('/api/preventivo/generar', { method: 'POST' });
-      setAviso(
+      alertar(
         cuerpo.creadas.length
           ? `Órdenes generadas: ${cuerpo.creadas.join(', ')}. Aparecen en el calendario.`
           : `No hay visitas dentro de los ${parametros.anticipacionOrdenesDias} días de anticipación. Revisa planes e inventario.`,
+        cuerpo.creadas.length ? 'success' : 'info',
       );
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se generaron órdenes.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se generaron órdenes.');
     }
   }
 
@@ -151,10 +153,10 @@ export function PreventivoPage() {
         body: { anticipacionOrdenesDias: parametros.anticipacionOrdenesDias },
       });
       setParametros(cuerpo);
-      setAviso(`Anticipación: ${cuerpo.anticipacionOrdenesDias} días (como indica el documento funcional).`);
+      alertar(`Anticipación: ${cuerpo.anticipacionOrdenesDias} días (como indica el documento funcional).`, 'success');
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se guardó el parámetro.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se guardó el parámetro.');
     } finally {
       setGuardandoParam(false);
     }
@@ -178,8 +180,9 @@ export function PreventivoPage() {
           items: checklistBase(valores.tipoEquipo),
         },
       });
-      setAviso(
+      alertar(
         `Plan «${valores.nombre}» listo para el tipo ${valores.tipoEquipo}. Ahora genera las órdenes para verlas en el calendario.`,
+        'success',
       );
       formPlan.resetFields();
       formPlan.setFieldsValue({
@@ -188,7 +191,7 @@ export function PreventivoPage() {
       });
       cargar();
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se creó el plan.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se creó el plan.');
     } finally {
       setCreandoPlan(false);
     }
@@ -274,8 +277,6 @@ export function PreventivoPage() {
         </li>
       </ol>
 
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <div className="kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
         <article className="kpi azul">
           <span>Programados</span>
@@ -350,19 +351,19 @@ export function PreventivoPage() {
           </tbody>
         </table>
         {planes.length === 0 && (
-          <p className="aviso-db">Aún no hay planes. Configura uno con un tipo que ya exista en el inventario.</p>
+          <div className="info-discreta">Aún no hay planes. Configura uno con un tipo que ya exista en el inventario.</div>
         )}
         {tiposSinPlan.length > 0 && (
-          <p className="aviso-db">
+          <div className="info-discreta">
             Tipos del inventario sin plan: {tiposSinPlan.map((t) => `${t.tipo} (${t.equipos})`).join(', ')}.
-          </p>
+          </div>
         )}
 
         {!pasoInventario ? (
-          <p className="aviso-db">
+          <div className="info-discreta">
             Primero carga el inventario en <Link to="/inventario">Inventario</Link> (placa/serial, tipo, sede). El Excel
             solo sirve para cargar ese inventario inicial.
-          </p>
+          </div>
         ) : (
           <Form
             form={formPlan}

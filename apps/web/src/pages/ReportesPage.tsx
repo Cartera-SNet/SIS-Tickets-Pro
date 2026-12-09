@@ -1,5 +1,6 @@
 import { Button, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { claseNivel } from '../ui/etiquetas';
@@ -72,7 +73,7 @@ type Vista = 'resumen' | 'trazabilidad' | 'tecnicos';
 export function ReportesPage() {
   const [vista, setVista] = useState<Vista>('resumen');
   const [resumen, setResumen] = useState<Resumen | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [numero, setNumero] = useState('');
   const [trazabilidad, setTrazabilidad] = useState<Trazabilidad | null>(null);
   const [buscandoTrazabilidad, setBuscandoTrazabilidad] = useState(false);
@@ -84,7 +85,7 @@ export function ReportesPage() {
   useEffect(() => {
     api<Resumen>('/api/reportes/servicio')
       .then(setResumen)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los reportes.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los reportes.'));
   }, []);
 
   useEffect(() => {
@@ -100,7 +101,7 @@ export function ReportesPage() {
           setCatalogoTecnicos(cuerpo.items);
         }
       })
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el reporte por técnico.'))
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el reporte por técnico.'))
       .finally(() => setCargandoTecnicos(false));
   }, [vista, tecnicoId]);
 
@@ -116,17 +117,17 @@ export function ReportesPage() {
   async function buscarTrazabilidad() {
     const valor = numero.trim();
     if (!valor) {
-      setAviso('Escribe el número del ticket (ej. MA-0001).');
+      alertar('Escribe el número del ticket (ej. MA-0001).');
       return;
     }
     setBuscandoTrazabilidad(true);
-    setAviso('');
+    alertar('');
     try {
       const cuerpo = await api<Trazabilidad>(`/api/reportes/trazabilidad?numero=${encodeURIComponent(valor)}`);
       setTrazabilidad(cuerpo);
     } catch (error) {
       setTrazabilidad(null);
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo consultar la trazabilidad.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo consultar la trazabilidad.');
     } finally {
       setBuscandoTrazabilidad(false);
     }
@@ -154,8 +155,6 @@ export function ReportesPage() {
           Por técnico
         </Button>
       </div>
-
-      {aviso && <p className="aviso-db">{aviso}</p>}
 
       {vista === 'resumen' && (
         <>

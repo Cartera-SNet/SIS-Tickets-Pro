@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { claseEstado, etiquetaEstado } from '../ui/etiquetas';
@@ -60,18 +61,23 @@ function formatearFecha(valor: string) {
 export function EquipoHistorialPage() {
   const { id = '' } = useParams();
   const [historial, setHistorial] = useState<Historial | null>(null);
-  const [aviso, setAviso] = useState('');
+  const [errorCarga, setErrorCarga] = useState('');
+  const alertar = useAlerta();
 
   useEffect(() => {
     api<Historial>(`/api/preventivo/equipos/${id}/historial`)
       .then(setHistorial)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No hay historial.'));
-  }, [id]);
+      .catch((error: unknown) => {
+        const mensaje = error instanceof ErrorHttp ? error.message : 'No hay historial.';
+        setErrorCarga(mensaje);
+        alertar(mensaje, 'error');
+      });
+  }, [id, alertar]);
 
   if (!historial) {
     return (
       <section>
-        <p>{aviso || 'Cargando el historial del equipo…'}</p>
+        <p>{errorCarga || 'Cargando el historial del equipo…'}</p>
         <Link to="/preventivo">Volver a preventivo</Link>
       </section>
     );
@@ -98,8 +104,6 @@ export function EquipoHistorialPage() {
           </Link>
         </div>
       </div>
-
-      {aviso && <p className="aviso-db">{aviso}</p>}
 
       <article className="panel-tarjeta" style={{ marginBottom: 14 }}>
         <h2 style={{ marginTop: 0 }}>Datos del equipo</h2>

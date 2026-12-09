@@ -1,5 +1,6 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api, prepararCsrf } from '../api/http';
 import { MarcaSis } from '../components/MarcaSis';
@@ -10,7 +11,7 @@ type UsuarioDev = { id: string; nombre: string; rol: string };
 
 export function LoginPage() {
   const navigate = useNavigate();
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [usuarios, setUsuarios] = useState<UsuarioDev[]>([]);
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
@@ -21,7 +22,7 @@ export function LoginPage() {
     prepararCsrf()
       .then(() => api<{ servidores: Servidor[] }>('/api/auth/servidores'))
       .then((cuerpo) => setServidores(cuerpo.servidores))
-      .catch((error: unknown) => setAviso(texto(error)));
+      .catch((error: unknown) => alertar(texto(error)));
     api<UsuarioDev[]>('/api/auth/dev/usuarios')
       .then(setUsuarios)
       .catch(() => setUsuarios([]));
@@ -35,7 +36,7 @@ export function LoginPage() {
       await api('/api/auth/dev/login', { method: 'POST', body: { usuarioId: usuarioDev } });
       navigate('/acceso');
     } catch (error) {
-      setAviso(texto(error));
+      alertar(texto(error));
     }
   }
 
@@ -47,9 +48,9 @@ export function LoginPage() {
       });
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
-      setAviso('');
+      alertar('');
     } catch (error) {
-      setAviso(texto(error));
+      alertar(texto(error));
     }
   }
 
@@ -58,7 +59,7 @@ export function LoginPage() {
       await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa } });
       navigate('/acceso');
     } catch (error) {
-      setAviso(texto(error));
+      alertar(texto(error));
     }
   }
 
@@ -77,7 +78,7 @@ export function LoginPage() {
       }
       window.location.assign(inicio.url);
     } catch (error) {
-      setAviso(texto(error));
+      alertar(texto(error));
     }
   }
 
@@ -100,8 +101,6 @@ export function LoginPage() {
       <section className="login-card">
         <h1>Ingresar</h1>
         <p>Usa Esculapio o tu correo. Después se validan empresa y sede.</p>
-        {aviso && <p className="aviso-db">{aviso}</p>}
-
         {usuarios.length > 0 && (
           <section style={{ marginBottom: 20 }}>
             <h2 style={{ fontSize: '0.95rem' }}>Usuarios de prueba</h2>

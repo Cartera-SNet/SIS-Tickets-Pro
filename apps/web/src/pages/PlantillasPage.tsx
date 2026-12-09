@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 
@@ -14,12 +15,12 @@ function chipEstado(estado: string): string {
 
 export function PlantillasPage() {
   const [filas, setFilas] = useState<Plantilla[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   useEffect(() => {
     api<Plantilla[]>('/api/whatsapp/plantillas')
       .then(setFilas)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron las plantillas.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las plantillas.'));
   }, []);
 
   return (
@@ -32,9 +33,7 @@ export function PlantillasPage() {
         </div>
         <span className="chip-suave">{filas.length} plantillas</span>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
-      {filas.length === 0 && !aviso ? (
+      {filas.length === 0 ? (
         <article className="panel-tarjeta">
           <div className="vacio-caja">
             <strong>Sin plantillas</strong>

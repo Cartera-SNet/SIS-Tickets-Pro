@@ -27,7 +27,11 @@ export function RequireSession() {
     return <p className="login-panel">Comprobando la sesión…</p>;
   }
   if (estado === 'base') {
-    return <p className="login-panel aviso-db">La base de datos no está disponible.</p>;
+    return (
+      <div className="login-panel">
+        <div className="info-discreta">La base de datos no está disponible.</div>
+      </div>
+    );
   }
   if (estado === 'no') {
     return <Navigate to="/login" replace />;

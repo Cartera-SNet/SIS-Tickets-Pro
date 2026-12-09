@@ -1,5 +1,6 @@
 import { Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -30,12 +31,12 @@ function chipRol(rol: string): string {
 export function UsuariosPage() {
   const avisar = useAvisarEnVista();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   function cargar() {
     api<Usuario[]>('/api/usuarios')
       .then(setUsuarios)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los usuarios.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los usuarios.'));
   }
 
   useEffect(() => {
@@ -62,10 +63,8 @@ export function UsuariosPage() {
         </div>
         <span className="chip-suave">{usuarios.length} usuarios</span>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <article className="tabla-caja">
-        {usuarios.length === 0 && !aviso ? (
+        {usuarios.length === 0 ? (
           <div className="vacio-caja">
             <strong>Sin usuarios</strong>
             <p>Cuando existan usuarios aparecerán aquí con sede, área y rol editable.</p>

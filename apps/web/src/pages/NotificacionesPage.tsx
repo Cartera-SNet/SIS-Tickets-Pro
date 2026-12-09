@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
@@ -35,14 +36,14 @@ export function NotificacionesPage() {
   const navigate = useNavigate();
   const { on, conectado } = useTiempoReal();
   const [avisos, setAvisos] = useState<Aviso[]>([]);
-  const [error, setError] = useState('');
+  const alertar = useAlerta();
   const [filtro, setFiltro] = useState<'todas' | 'sin-leer'>('todas');
   const enVivo = conectado;
 
   function cargar() {
     api<Aviso[]>('/api/notificaciones')
       .then(setAvisos)
-      .catch((fallo: unknown) => setError(fallo instanceof ErrorHttp ? fallo.message : 'No se cargaron los avisos.'));
+      .catch((fallo: unknown) => alertar(fallo instanceof ErrorHttp ? fallo.message : 'No se cargaron los avisos.', 'error'));
   }
 
   useEffect(() => {
@@ -110,8 +111,6 @@ export function NotificacionesPage() {
           Sin leer
         </Button>
       </div>
-
-      {error && <p className="aviso-db">{error}</p>}
 
       <article className="tabla-caja">
         {visibles.length === 0 && <p>No tienes avisos.</p>}

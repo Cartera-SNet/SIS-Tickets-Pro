@@ -1,5 +1,6 @@
 import { Button, Form, Input, InputNumber, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -37,7 +38,7 @@ export function CatalogosPage() {
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [sync, setSync] = useState<Sync | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
 
   function cargar() {
     Promise.all([
@@ -54,7 +55,7 @@ export function CatalogosPage() {
         setSedes(listaSedes);
         setAreas(catalogo.areas);
       })
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron los catálogos.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron los catálogos.'));
   }
 
   useEffect(() => {
@@ -116,8 +117,6 @@ export function CatalogosPage() {
           <p>Categorías, tiempos de respuesta (ANS), sedes y alta de colaboradores sin correo.</p>
         </div>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <div className="detalle-dos">
         <article className="panel-tarjeta">
           <div className="panel-titulo">

@@ -1,5 +1,6 @@
 import { Button, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
@@ -42,7 +43,7 @@ export function TicketsPage() {
   const { on } = useTiempoReal();
   const [params] = useSearchParams();
   const [tickets, setTickets] = useState<Ticket[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [estado, setEstado] = useState<string>();
   const [nivel, setNivel] = useState<string>();
   const [canal, setCanal] = useState<string>();
@@ -61,7 +62,7 @@ export function TicketsPage() {
     api<{ items: Ticket[] }>(`/api/tickets${qs ? `?${qs}` : ''}`)
       .then((cuerpo) => setTickets(cuerpo.items))
       .catch((error: unknown) =>
-        setAviso(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.'),
+        alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.'),
       );
   }
 
@@ -185,10 +186,8 @@ export function TicketsPage() {
         </Button>
       </div>
 
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <article className="tabla-caja">
-        {!aviso && visibles.length === 0 && (
+        {visibles.length === 0 && (
           <div className="vacio-caja">
             <strong>No hay casos con estos filtros</strong>
             <p>Prueba limpiar la búsqueda o crea un ticket nuevo.</p>

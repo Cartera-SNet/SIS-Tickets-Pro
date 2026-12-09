@@ -1,5 +1,6 @@
 import { Button, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { Link } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -13,13 +14,13 @@ type Carga = {
 export function AsignacionPage() {
   const avisar = useAvisarEnVista();
   const [carga, setCarga] = useState<Carga | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [asignando, setAsignando] = useState<string | null>(null);
 
   function cargar() {
     api<Carga>('/api/tickets/asignacion/carga')
       .then(setCarga)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo ver la carga.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudo ver la carga.'));
   }
 
   useEffect(() => {
@@ -51,8 +52,6 @@ export function AsignacionPage() {
         </div>
         <Button onClick={cargar}>Actualizar</Button>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <article className="panel-tarjeta">
         <div className="panel-titulo">
           <h2>Pendientes de asignar</h2>

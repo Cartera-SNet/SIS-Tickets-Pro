@@ -1,5 +1,6 @@
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 
@@ -20,7 +21,7 @@ export function ConocimientoPage() {
   const sesion = useOutletContext<Sesion | null>();
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const puedePublicar = sesion?.permisos.includes('kb.aprobar') ?? false;
 
   function cargar() {
@@ -29,7 +30,7 @@ export function ConocimientoPage() {
         setArticulos(lista);
         setCategorias(cats);
       })
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargaron los artículos.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron los artículos.'));
   }
 
   useEffect(() => {
@@ -54,8 +55,6 @@ export function ConocimientoPage() {
           <p>Solo los publicados los usa el agente N1. Un administrador aprueba el borrador.</p>
         </div>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <article className="tabla-caja" style={{ marginBottom: 16 }}>
         <table className="tabla-sis">
           <thead>

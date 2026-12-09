@@ -1,5 +1,6 @@
 import { Button, Checkbox, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api, prepararCsrf } from '../api/http';
 import { MarcaSis } from '../components/MarcaSis';
@@ -16,7 +17,7 @@ export function AccesoPage() {
   const token = params.get('token');
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [codigo, setCodigo] = useState('');
   const [codigoPrueba, setCodigoPrueba] = useState('');
 
@@ -24,7 +25,7 @@ export function AccesoPage() {
     prepararCsrf().catch(() => undefined);
     api<Catalogo>('/api/auth/catalogo')
       .then(setCatalogo)
-      .catch((error: unknown) => setAviso(mensaje(error)));
+      .catch((error: unknown) => alertar(mensaje(error)));
     if (!token) {
       api<Sesion>('/api/auth/me')
         .then((actual) => {
@@ -42,7 +43,7 @@ export function AccesoPage() {
       await api('/api/auth/google/completar', { method: 'POST', body: { token, ...valores } });
       navigate('/acceso');
     } catch (error) {
-      setAviso(mensaje(error));
+      alertar(mensaje(error));
     }
   }
 
@@ -59,12 +60,12 @@ export function AccesoPage() {
       });
       if (cuerpo.requiereCodigo) {
         setCodigoPrueba(cuerpo.codigoPrueba ?? '');
-        setAviso('Te enviamos un código. Si WhatsApp está simulado, úsalo aquí.');
+        alertar('Te enviamos un código. Si WhatsApp está simulado, úsalo aquí.');
         return;
       }
       navigate('/');
     } catch (error) {
-      setAviso(mensaje(error));
+      alertar(mensaje(error));
     }
   }
 
@@ -73,7 +74,7 @@ export function AccesoPage() {
       await api('/api/auth/celular/confirmar', { method: 'POST', body: { codigo } });
       navigate('/');
     } catch (error) {
-      setAviso(mensaje(error));
+      alertar(mensaje(error));
     }
   }
 
@@ -83,7 +84,6 @@ export function AccesoPage() {
         <MarcaSis className="marca-acceso" />
         <h1>Empresa, sede y contacto</h1>
         <p>Confirma dónde trabajas y cómo te avisamos. Los datos de Esculapio o del catálogo local alimentan la sesión.</p>
-        {aviso && <p className="aviso-db">{aviso}</p>}
         {token && (
           <Form layout="vertical" onFinish={completarGmail}>
             <Form.Item name="sedeId" label="Sede" rules={[{ required: true, message: 'Elige la sede' }]}>

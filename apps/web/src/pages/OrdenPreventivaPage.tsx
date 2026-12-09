@@ -1,5 +1,6 @@
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 
@@ -17,13 +18,18 @@ export function OrdenPreventivaPage() {
   const [orden, setOrden] = useState<Orden | null>(null);
   const [valores, setValores] = useState<Record<string, string>>({});
   const [fotos, setFotos] = useState<Record<string, boolean>>({});
-  const [aviso, setAviso] = useState('');
+  const [errorCarga, setErrorCarga] = useState('');
+  const alertar = useAlerta();
 
   useEffect(() => {
     api<Orden>(`/api/preventivo/ordenes/${id}`)
       .then(setOrden)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se encontró la orden.'));
-  }, [id]);
+      .catch((error: unknown) => {
+        const mensaje = error instanceof ErrorHttp ? error.message : 'No se encontró la orden.';
+        setErrorCarga(mensaje);
+        alertar(mensaje, 'error');
+      });
+  }, [id, alertar]);
 
   async function ejecutar() {
     if (!orden) {
@@ -36,14 +42,14 @@ export function OrdenPreventivaPage() {
     }));
     try {
       await api(`/api/preventivo/ordenes/${id}/ejecutar`, { method: 'POST', body: { resultados } });
-      setAviso('Checklist completo. El acta quedó pendiente de firma.');
+      alertar('Checklist completo. El acta quedó pendiente de firma.', 'success');
     } catch (error) {
-      setAviso(error instanceof ErrorHttp ? error.message : 'No se pudo cerrar la checklist.');
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cerrar la checklist.');
     }
   }
 
   if (!orden) {
-    return <p>{aviso || 'Cargando la orden…'}</p>;
+    return <p>{errorCarga || 'Cargando la orden…'}</p>;
   }
 
   return (
@@ -53,7 +59,6 @@ export function OrdenPreventivaPage() {
         {orden.equipo.tipo} · {orden.equipo.placa} · {orden.estado}
       </p>
       <p>Completa los ítems obligatorios. En el celular la lista va en una sola columna.</p>
-      {aviso && <p className="aviso-db">{aviso}</p>}
       <ul style={{ listStyle: 'none', padding: 0 }}>
         {orden.plan.detalle.items.map((item) => (
           <li key={item.id} style={{ marginBottom: 16 }}>

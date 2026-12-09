@@ -1,5 +1,6 @@
 import { Button, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -20,13 +21,13 @@ const OPCIONES = [
 export function MatrizPage() {
   const avisar = useAvisarEnVista();
   const [filas, setFilas] = useState<Fila[]>([]);
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
     api<Fila[]>('/api/notificaciones/matriz')
       .then(setFilas)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargó la matriz.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargó la matriz.'));
   }, []);
 
   function cambiar(indice: number, canal: 'web' | 'whatsapp' | 'correo', valor: Fila['web']) {
@@ -61,8 +62,6 @@ export function MatrizPage() {
           Guardar matriz
         </Button>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       <article className="tabla-caja panel-scroll config-matriz-caja">
         <div className="panel-scroll-cuerpo">
           <div className="tabla-scroll">
@@ -110,7 +109,7 @@ export function MatrizPage() {
               </tbody>
             </table>
           </div>
-          {filas.length === 0 && !aviso && (
+          {filas.length === 0 && (
             <div className="vacio-caja">
               <strong>Sin eventos</strong>
               <p>La matriz aún no tiene filas cargadas.</p>

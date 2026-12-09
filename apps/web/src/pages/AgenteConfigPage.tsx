@@ -1,5 +1,6 @@
 import { Button, Form, Input, InputNumber } from 'antd';
 import { useEffect, useState } from 'react';
+import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -21,7 +22,7 @@ type Integracion = {
 
 export function AgenteConfigPage() {
   const avisar = useAvisarEnVista();
-  const [aviso, setAviso] = useState('');
+  const alertar = useAlerta();
   const [inicial, setInicial] = useState<Agente | null>(null);
   const [integracion, setIntegracion] = useState<Integracion | null>(null);
   const [guardando, setGuardando] = useState(false);
@@ -29,7 +30,7 @@ export function AgenteConfigPage() {
   useEffect(() => {
     api<Agente>('/api/configuracion/agente')
       .then(setInicial)
-      .catch((error: unknown) => setAviso(error instanceof ErrorHttp ? error.message : 'No se cargó el agente.'));
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargó el agente.'));
     api<Integracion>('/api/configuracion/integraciones')
       .then(setIntegracion)
       .catch(() => setIntegracion(null));
@@ -56,8 +57,6 @@ export function AgenteConfigPage() {
           <p>Los tokens de Meta no se guardan aquí. Viven en variables de entorno del servidor.</p>
         </div>
       </div>
-      {aviso && <p className="aviso-db">{aviso}</p>}
-
       {integracion && (
         <article className="panel-tarjeta">
           <div className="panel-titulo">
