@@ -30,10 +30,14 @@ export interface WhatsAppProvider {
   enviarTexto(destino: string, texto: string): Promise<{ id: string }>;
 }
 
+export type ParteMensaje = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+
+export type MensajeLlm = { role: 'system' | 'user' | 'assistant'; content: string | ParteMensaje[] };
+
 export interface LlmProvider {
   readonly modo: 'mock' | 'real';
   chat(
-    mensajes: { role: 'system' | 'user' | 'assistant'; content: string }[],
+    mensajes: MensajeLlm[],
     herramientas: string[],
   ): Promise<{ content: string; toolCalls: [] }>;
 }
@@ -41,4 +45,6 @@ export interface LlmProvider {
 export interface GoogleAuthProvider {
   readonly modo: 'mock' | 'real';
   urlAutorizacion(state: string, codeChallenge: string): string;
+  /** Cambia el código que devuelve Google por el correo y el nombre de la persona. */
+  intercambiarCodigo(codigo: string | undefined, codeVerifier: string): Promise<{ correo: string; nombre: string | null }>;
 }

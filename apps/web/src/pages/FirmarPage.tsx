@@ -2,8 +2,10 @@ import { Button, Input } from 'antd';
 import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { useNavigate, useParams } from 'react-router-dom';
+import { HojaActa, type ContenidoActa } from '../components/HojaActa';
+import { useLienzoFirma } from '../components/LienzoFirma';
 
-type Vista = { numero: string; version: number; contenido: { trabajo?: { diagnostico?: string; estadoFinal?: string } } };
+type Vista = { numero: string; version: number; contenido: ContenidoActa; tecnicoFirmo?: boolean };
 
 export function FirmarPage() {
   const { token = '' } = useParams();
@@ -11,6 +13,7 @@ export function FirmarPage() {
   const [vista, setVista] = useState<Vista | null>(null);
   const [motivo, setMotivo] = useState('');
   const alertar = useAlerta();
+  const lienzo = useLienzoFirma(true);
 
   useEffect(() => {
     fetch(`/api/publico/firmar/${token}`)
@@ -40,24 +43,44 @@ export function FirmarPage() {
   }
 
   return (
-    <main className="login-panel">
-      <h1>Firmar acta</h1>
-      <p>Este enlace es de un solo uso y no pide tu contraseña. No es una firma digital certificada.</p>
+    <main style={{ padding: 16 }}>
+      <p style={{ textAlign: 'center' }}>
+        Revisa el acta y firma al final. Este enlace sirve una sola vez y no pide tu contraseña.
+      </p>
       {vista && (
-        <>
-          <p>
-            {vista.numero} · versión {vista.version}
-          </p>
-          <p>{vista.contenido.trabajo?.diagnostico}</p>
-          <p>Estado final: {vista.contenido.trabajo?.estadoFinal}</p>
-          <Button type="primary" onClick={() => void enviar(`/api/publico/firmar/${token}`, {})}>
-            Firmar
-          </Button>
-          <Input.TextArea style={{ marginTop: 12 }} value={motivo} onChange={(evento) => setMotivo(evento.target.value)} placeholder="Motivo si no quedó resuelto" rows={2} />
-          <Button danger style={{ marginTop: 8 }} onClick={() => void enviar(`/api/publico/firmar/${token}/rechazar`, { motivo })}>
-            Rechazar
-          </Button>
-        </>
+        <HojaActa
+          contenido={vista.contenido}
+          firmaTecnico={
+            <>
+              <h3>Firma del técnico</h3>
+              <div className="hoja-firma-espacio">{vista.tecnicoFirmo === false ? 'Aún no ha firmado' : 'El técnico ya firmó'}</div>
+            </>
+          }
+          firmaSolicitante={
+            <>
+              <h3>Tu firma</h3>
+              <canvas ref={lienzo.ref} className="hoja-firma-espacio" width={600} height={200} aria-label="Lienzo de tu firma" />
+              <p className="hoja-firma-ayuda">Firma con el dedo o el ratón dentro del recuadro.</p>
+              <div className="hoja-botones">
+                <Button type="primary" onClick={() => void enviar(`/api/publico/firmar/${token}`, { imagen: lienzo.imagen() })}>
+                  Firmar
+                </Button>
+                <Button onClick={lienzo.limpiar}>Limpiar</Button>
+              </div>
+              <Input.TextArea
+                value={motivo}
+                onChange={(evento) => setMotivo(evento.target.value)}
+                placeholder="Si no quedó resuelto, escribe aquí el motivo"
+                rows={2}
+              />
+              <div className="hoja-botones">
+                <Button danger onClick={() => void enviar(`/api/publico/firmar/${token}/rechazar`, { motivo })}>
+                  No quedó resuelto
+                </Button>
+              </div>
+            </>
+          }
+        />
       )}
     </main>
   );

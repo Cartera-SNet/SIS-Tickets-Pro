@@ -3,12 +3,15 @@ import {
   BookOutlined,
   CalendarOutlined,
   CloseOutlined,
+  AudioMutedOutlined,
+  MoonOutlined,
+  SoundOutlined,
+  SunOutlined,
   DashboardOutlined,
   DatabaseOutlined,
   FileDoneOutlined,
   FileAddOutlined,
   InboxOutlined,
-  RobotOutlined,
   SearchOutlined,
   QuestionCircleOutlined,
   SettingOutlined,
@@ -20,8 +23,15 @@ import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router
 import { api, obtenerJson, type Sesion } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { MarcaSis } from '../components/MarcaSis';
+import { ChatAsistente } from '../components/ChatAsistente';
+import { IconoAsistente } from '../components/IconoAsistente';
+import { SaludoAsistente } from '../components/SaludoAsistente';
+import { cambiarTema, useTemaColor } from '../ui/tema-color';
+import { useLogoEmpresa } from '../lib/logo-empresa';
 import { menuVisible, rutaPermitida } from '../navigation';
-import { useToasts } from '../ui/Toasts';
+import { useAvisoModal } from '../ui/AvisoModal';
+import { cambiarSonido, useSonido } from '../ui/sonido';
+import { tocarTimbreNotificacion } from '../ui/timbre';
 
 const { Header, Sider, Content } = Layout;
 
@@ -45,34 +55,28 @@ const ETIQUETA_ROL: Record<string, string> = {
   ADMINISTRADOR: 'Administrador',
 };
 
-type BurbujaFab = { id: string; lado: 'usuario' | 'agente'; texto: string };
-
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
   const sesion = useOutletContext<Sesion | null>();
-  const { mostrar } = useToasts();
+  const { notificar } = useAvisoModal();
   const { on, chatEnFocoId, conectado } = useTiempoReal();
   const [enVivo, setEnVivo] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [chatAbierto, setChatAbierto] = useState(false);
   const [noLeidas, setNoLeidas] = useState(0);
-  const [textoAgente, setTextoAgente] = useState('');
-  const [enviandoAgente, setEnviandoAgente] = useState(false);
-  const [hiloAgente, setHiloAgente] = useState<BurbujaFab[]>([
-    {
-      id: 'bienvenida',
-      lado: 'agente',
-      texto: 'Hola. Cuéntame el problema del equipo, la red o una app básica (sin datos sensibles).',
-    },
-  ]);
   const chatAbiertoRef = useRef(false);
   const chatEnFocoRef = useRef<string | null>(null);
   const rutaRef = useRef(location.pathname);
+  const sesionRef = useRef(sesion);
+  sesionRef.current = sesion;
+  const sonido = useSonido();
   chatAbiertoRef.current = chatAbierto;
   chatEnFocoRef.current = chatEnFocoId;
   rutaRef.current = location.pathname;
 
+  const logoEmpresa = useLogoEmpresa(sesion?.sedeNombre);
+  const tema = useTemaColor();
   const iniciales = (sesion?.nombre ?? 'IN')
     .split(' ')
     .slice(0, 2)
@@ -112,94 +116,36 @@ export function AppLayout() {
     if (!sesion?.id) {
       return;
     }
-    const offMensaje = on(
-      'ticket:mensaje',
-      ((payload: { ticketId?: string; autor?: string; contenido?: string; autorTipo?: string; id?: string }) => {
-        const ticketId = payload.ticketId;
-        if (!ticketId) {
-          return;
-        }
-        // Si el chat de ese ticket está abierto y en foco, solo actualiza el hilo (sin toast).
-        if (chatEnFocoRef.current === ticketId && document.visibilityState === 'visible') {
-          return;
-        }
-        if (chatAbiertoRef.current) {
-          return;
-        }
-        mostrar({
-          id: payload.id ? `msg-${payload.id}` : undefined,
-          titulo: `Mensaje · ${payload.autor ?? 'Chat'}`,
-          cuerpo: payload.contenido?.slice(0, 120) ?? 'Nuevo mensaje',
-          href: `/tickets/${ticketId}?tab=hilo`,
-        });
-        setNoLeidas((n) => n + 1);
-      }) as (...args: never[]) => void,
-    );
-    const offAsignado = on(
-      'ticket:asignado',
-      ((payload: {
-        ticketId?: string;
-        numero?: string;
-        responsableNombre?: string;
-        rolDestino?: string;
-      }) => {
-        if (!payload.ticketId) {
-          return;
-        }
-        const paraSolicitante = payload.rolDestino === 'solicitante' || sesion?.rol === 'SOLICITANTE';
-        mostrar({
-          titulo: `${payload.numero ?? 'Ticket'} asignado`,
-          cuerpo: paraSolicitante
-            ? `Tu caso quedó a cargo de ${payload.responsableNombre ?? 'un técnico'}.`
-            : 'Te asignaron un caso para atención.',
-          href: `/tickets/${payload.ticketId}`,
-        });
-        setNoLeidas((n) => n + 1);
-      }) as (...args: never[]) => void,
-    );
-    const offResuelto = on(
-      'ticket:resuelto',
-      ((payload: { ticketId?: string; numero?: string }) => {
-        if (!payload.ticketId) {
-          return;
-        }
-        mostrar({
-          titulo: `${payload.numero ?? 'Ticket'} solucionado`,
-          cuerpo: 'Confirma si tu solicitud ya está resuelta.',
-          href: `/tickets/${payload.ticketId}`,
-        });
-        setNoLeidas((n) => n + 1);
-      }) as (...args: never[]) => void,
-    );
-    const offCreado = on(
-      'ticket:creado',
-      ((payload: { id?: string; ticketId?: string; numero?: string; titulo?: string }) => {
-        const id = payload.id ?? payload.ticketId;
-        const esAdmin = sesion?.rol === 'ADMINISTRADOR';
-        if (!id || (!esMesa && !esAdmin)) {
-          return;
-        }
-        mostrar({
-          titulo: `Nuevo ticket ${payload.numero ?? ''}`.trim(),
-          cuerpo: payload.titulo ?? 'Caso creado · requiere asignación',
-          href: `/tickets/${id}`,
-        });
-        setNoLeidas((n) => n + 1);
-      }) as (...args: never[]) => void,
-    );
+    // Cada notificación del servidor (la misma que llega a la campana) sale en un modal con timbre.
     const offNotificacion = on(
       'notificacion',
       ((payload: { id?: string; titulo?: string; cuerpo?: string; enlace?: string; ticketId?: string }) => {
-        const href =
-          payload.enlace ??
-          (payload.ticketId ? `/tickets/${payload.ticketId}?tab=hilo` : '/notificaciones');
-        mostrar({
+        setNoLeidas((n) => n + 1);
+        if (sesionRef.current?.faltaNombre) {
+          return;
+        }
+        // Los mensajes y evidencias abren el chat del ticket; lo demás abre el ticket.
+        const esMensaje = /^(Mensaje|Evidencia) /i.test(payload.titulo ?? '');
+        const href = payload.ticketId
+          ? esMensaje
+            ? `/tickets/${payload.ticketId}?tab=hilo`
+            : `/tickets/${payload.ticketId}`
+          : (payload.enlace ?? '/notificaciones');
+        // Si ya estás mirando el chat de ese ticket, no hace falta interrumpirte.
+        if (
+          esMensaje &&
+          document.visibilityState === 'visible' &&
+          (chatAbiertoRef.current || (payload.ticketId && chatEnFocoRef.current === payload.ticketId))
+        ) {
+          return;
+        }
+        notificar({
           id: payload.id ? `n-${payload.id}` : undefined,
           titulo: payload.titulo ?? 'Notificación',
           cuerpo: payload.cuerpo,
           href,
+          accion: esMensaje ? 'Responder' : payload.ticketId ? 'Abrir ticket' : 'Abrir',
         });
-        setNoLeidas((n) => n + 1);
       }) as (...args: never[]) => void,
     );
     const offPendientes = on(
@@ -211,14 +157,10 @@ export function AppLayout() {
       }) as (...args: never[]) => void,
     );
     return () => {
-      offMensaje();
-      offAsignado();
-      offResuelto();
-      offCreado();
       offNotificacion();
       offPendientes();
     };
-  }, [sesion?.id, sesion?.rol, esMesa, mostrar, on]);
+  }, [sesion?.id, notificar, on]);
 
   function buscar() {
     const texto = busqueda.trim();
@@ -227,33 +169,6 @@ export function AppLayout() {
       return;
     }
     navigate(`/tickets?q=${encodeURIComponent(texto)}`);
-  }
-
-  async function enviarAgente() {
-    const texto = textoAgente.trim();
-    if (texto.length < 2 || enviandoAgente) {
-      return;
-    }
-    setTextoAgente('');
-    setHiloAgente((actual) => [...actual, { id: `u-${Date.now()}`, lado: 'usuario', texto }]);
-    setEnviandoAgente(true);
-    try {
-      const cuerpo = await api<{ respuesta: string }>('/api/agente/web', {
-        method: 'POST',
-        body: { texto },
-      });
-      setHiloAgente((actual) => [
-        ...actual,
-        { id: `a-${Date.now()}`, lado: 'agente', texto: cuerpo.respuesta || 'Sin respuesta del agente.' },
-      ]);
-    } catch {
-      setHiloAgente((actual) => [
-        ...actual,
-        { id: `e-${Date.now()}`, lado: 'agente', texto: 'No pude responder ahora. Intenta de nuevo en un momento.' },
-      ]);
-    } finally {
-      setEnviandoAgente(false);
-    }
   }
 
   return (
@@ -307,6 +222,27 @@ export function AppLayout() {
               <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
               <span>{enVivo || conectado ? 'En vivo' : 'Sin conexión'}</span>
             </div>
+            <Button
+              type="text"
+              className="cabecera-icono"
+              aria-label={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+              title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+              icon={tema === 'claro' ? <MoonOutlined style={{ fontSize: 18 }} /> : <SunOutlined style={{ fontSize: 18 }} />}
+              onClick={() => cambiarTema(tema === 'claro' ? 'oscuro' : 'claro')}
+            />
+            <Button
+              type="text"
+              className="cabecera-icono"
+              aria-label={sonido ? 'Silenciar el sonido de los avisos' : 'Activar el sonido de los avisos'}
+              title={sonido ? 'Sonido de avisos activado (clic para silenciar)' : 'Sonido de avisos silenciado (clic para activar)'}
+              icon={sonido ? <SoundOutlined style={{ fontSize: 18 }} /> : <AudioMutedOutlined style={{ fontSize: 18 }} />}
+              onClick={() => {
+                cambiarSonido(!sonido);
+                if (!sonido) {
+                  tocarTimbreNotificacion(true);
+                }
+              }}
+            />
             <Badge count={noLeidas} showZero={false}>
               <Button
                 type="text"
@@ -319,6 +255,9 @@ export function AppLayout() {
                 }}
               />
             </Badge>
+            {logoEmpresa && (
+              <img className="cabecera-logo-empresa" src={logoEmpresa} alt={`Logo de ${sesion?.sedeNombre ?? 'la empresa'}`} />
+            )}
             <div className="quien-chip">
               <Avatar style={{ background: '#14a3a3' }}>{iniciales}</Avatar>
               <div className="quien">
@@ -349,60 +288,25 @@ export function AppLayout() {
         </Content>
       </Layout>
 
+      {sesion && (
+        <ChatAsistente
+          visible={chatAbierto && location.pathname !== '/agente'}
+          esMesa={esMesa}
+          onCerrar={() => setChatAbierto(false)}
+          onSupervision={() => navigate('/agente')}
+        />
+      )}
+
       {sesion && location.pathname !== '/agente' && (
         <>
-          {chatAbierto && (
-            <aside className="chat-flotante" aria-label="Agente web AI">
-              <header>
-                <div>
-                  <strong>Agente IA · N1</strong>
-                  <span>Disponible para todos los roles</span>
-                </div>
-                <Button
-                  type="text"
-                  aria-label="Cerrar asistente"
-                  icon={<CloseOutlined />}
-                  onClick={() => setChatAbierto(false)}
-                />
-              </header>
-              <div className="chat-flotante-cuerpo chat-flotante-hilo">
-                {hiloAgente.map((burbuja) => (
-                  <div key={burbuja.id} className={`fab-burbuja ${burbuja.lado}`}>
-                    {burbuja.texto}
-                  </div>
-                ))}
-              </div>
-              <div className="chat-flotante-composer">
-                <Input.TextArea
-                  rows={2}
-                  value={textoAgente}
-                  onChange={(evento) => setTextoAgente(evento.target.value)}
-                  placeholder="Escribe tu consulta…"
-                  onPressEnter={(evento) => {
-                    if (!evento.shiftKey) {
-                      evento.preventDefault();
-                      void enviarAgente();
-                    }
-                  }}
-                />
-                <Button type="primary" block loading={enviandoAgente} onClick={() => void enviarAgente()}>
-                  Enviar
-                </Button>
-                {esMesa && (
-                  <Button block onClick={() => navigate('/agente')}>
-                    Ver supervisión
-                  </Button>
-                )}
-              </div>
-            </aside>
-          )}
+          <SaludoAsistente permitido={!chatAbierto && !sesion.faltaNombre} onAbrir={() => setChatAbierto(true)} />
           <button
             type="button"
             className={`fab-agente${chatAbierto ? ' abierto' : ''}`}
             aria-label={chatAbierto ? 'Cerrar asistente' : 'Abrir agente web AI'}
             onClick={() => setChatAbierto((valor) => !valor)}
           >
-            {chatAbierto ? <CloseOutlined /> : <RobotOutlined />}
+            {chatAbierto ? <CloseOutlined /> : <IconoAsistente />}
           </button>
         </>
       )}

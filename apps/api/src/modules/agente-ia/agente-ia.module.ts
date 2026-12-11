@@ -15,14 +15,24 @@ export class AgenteSupervisionController {
     private readonly agente: AgenteService,
   ) {}
 
+  @Get('capacidades')
+  @CualquierPermiso()
+  capacidades() {
+    return this.agente.capacidades();
+  }
+
   @Post('web')
   @CualquierPermiso()
-  async web(@Req() peticion: Request, @Body() cuerpo: { texto?: string }) {
-    const texto = typeof cuerpo?.texto === 'string' ? cuerpo.texto.trim() : '';
-    if (texto.length < 2) {
-      return { respuesta: 'Cuéntame el problema del equipo o la red (sin datos de pacientes).' };
-    }
-    const respuesta = await this.agente.atender(peticion.usuario!.id, texto, false);
+  async web(
+    @Req() peticion: Request,
+    @Body() cuerpo: { texto?: string; historial?: unknown; imagen?: unknown; crearCaso?: unknown },
+  ) {
+    const respuesta = await this.agente.conversarWeb(peticion.usuario!, {
+      texto: typeof cuerpo?.texto === 'string' ? cuerpo.texto : '',
+      historial: cuerpo?.historial,
+      imagen: typeof cuerpo?.imagen === 'string' ? cuerpo.imagen : undefined,
+      crearCaso: cuerpo?.crearCaso === true,
+    });
     return { respuesta };
   }
 

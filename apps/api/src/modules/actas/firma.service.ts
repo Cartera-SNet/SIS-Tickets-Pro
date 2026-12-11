@@ -1,3 +1,4 @@
+import { quitarFondoBlanco } from './firma-imagen';
 import { ESTADO_TICKET } from '@sis/shared';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -266,6 +267,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       numero: acta.numero,
       version: acta.version,
       estado: acta.estado,
+      contenido: acta.contenido,
       codigoVerificacion: acta.codigoVerificacion,
       tienePdf: Boolean(acta.pdfRuta),
       ticket: acta.ticket ? { id: acta.ticket.id, numero: acta.ticket.numero } : null,
@@ -278,6 +280,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         metodo: firma.metodo,
         fecha: firma.fecha,
         firmante: firma.firmante.nombre,
+        imagen: firma.imagen ? `data:image/png;base64,${quitarFondoBlanco(Buffer.from(firma.imagen)).toString('base64')}` : null,
       })),
     };
   }
@@ -441,6 +444,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         rol: firma.rol,
         metodo: firma.metodo,
         fecha: firma.fecha.toISOString(),
+        imagen: firma.imagen ? quitarFondoBlanco(Buffer.from(firma.imagen)) : null,
       })),
       codigo,
       hash,
@@ -478,9 +482,11 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.historial(acta, destino.id, 'acta_cerrada', { codigo, hash, ticketEstado: 'CERRADO_CON_ACTA' });
+    const tecnicosDelActa = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
+    const adminsActa = await this.avisos.idsAdministradores([destino.id, ...tecnicosDelActa]);
     await this.avisos.avisar({
       evento: 'acta_cerrada',
-      usuarios: [destino.id, ...acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId)],
+      usuarios: [destino.id, ...tecnicosDelActa, ...adminsActa],
       titulo: `Acta ${acta.numero} firmada`,
       cuerpo: `Código de verificación ${codigo}.`,
       clave: (usuarioId) => `acta_cerrada:${acta.id}:${usuarioId}`,
@@ -519,6 +525,19 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       });
     }
     await this.historial(acta, destino.id, 'firma_rechazada', { motivo: motivo.trim() });
+    // Antes nadie se enteraba: el técnico y los administradores reciben el aviso al instante.
+    const tecnicos = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
+    const admins = await this.avisos.idsAdministradores([destino.id]);
+    await this.avisos
+      .avisar({
+        evento: 'firma_rechazada',
+        usuarios: [...new Set([...tecnicos, ...admins])],
+        titulo: `Firma rechazada en el acta ${acta.numero}`,
+        cuerpo: `El solicitante no aceptó la firma. Motivo: ${motivo.trim().slice(0, 140)}. El caso volvió a «En sitio».`,
+        ...(acta.ticket ? { ticketId: acta.ticket.id } : { enlace: `/actas/${acta.id}` }),
+        clave: (usuarioId) => `firma_rechazada:${acta.id}:${usuarioId}:${Date.now()}`,
+      })
+      .catch(() => undefined);
     return { estado: 'EN_SITIO', motivo: motivo.trim() };
   }
 
@@ -664,8 +683,9 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (buffer.length < 8 || buffer.length > 150_000) {
       throw new HttpException({ code: 'validation_error', message: 'La firma dibujada no es válida.' }, HttpStatus.BAD_REQUEST);
     }
-    const copia = new ArrayBuffer(buffer.length);
-    new Uint8Array(copia).set(buffer);
+    const limpia = quitarFondoBlanco(buffer);
+    const copia = new ArrayBuffer(limpia.length);
+    new Uint8Array(copia).set(limpia);
     return new Uint8Array(copia) as Uint8Array<ArrayBuffer>;
   }
 }

@@ -7,6 +7,8 @@ export const ESCULAPIO = Symbol('ESCULAPIO');
 export const WHATSAPP = Symbol('WHATSAPP');
 export const LLM = Symbol('LLM');
 export const GOOGLE_AUTH = Symbol('GOOGLE_AUTH');
+export const OPCIONES_AGENTE = Symbol('OPCIONES_AGENTE');
+export type OpcionesAgente = { pantalla: boolean };
 
 @Module({})
 export class AdaptadoresModule {
@@ -19,8 +21,9 @@ export class AdaptadoresModule {
         { provide: WHATSAPP, useValue: crearWhatsapp(entorno) },
         { provide: LLM, useValue: crearLlm(entorno) },
         { provide: GOOGLE_AUTH, useValue: crearGoogle(entorno) },
+        { provide: OPCIONES_AGENTE, useValue: { pantalla: entorno.agentePantalla } },
       ],
-      exports: [ESCULAPIO, WHATSAPP, LLM, GOOGLE_AUTH],
+      exports: [ESCULAPIO, WHATSAPP, LLM, GOOGLE_AUTH, OPCIONES_AGENTE],
     };
   }
 }

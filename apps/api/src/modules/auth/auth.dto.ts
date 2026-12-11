@@ -32,6 +32,12 @@ export class GoogleCallbackDto {
   @IsString()
   @MinLength(10)
   state!: string;
+
+  /** Código que Google agrega al volver a la página; en modo de prueba no llega. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(2048)
+  code?: string;
 }
 
 export class CompletarGoogleDto {
@@ -81,4 +87,16 @@ export class ConfirmarCelularDto {
 export class AprobarDto {
   @IsIn(['APROBADO', 'RECHAZADO'])
   estado!: 'APROBADO' | 'RECHAZADO';
+}
+
+export class NombreDto {
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  nombres!: string;
+
+  @IsString()
+  @MinLength(2)
+  @MaxLength(80)
+  apellidos!: string;
 }

@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireSession } from './auth/RequireSession';
 import { AppLayout } from './layout/AppLayout';
 import { ToastProvider } from './ui/Toasts';
+import { AvisoModalProvider } from './ui/AvisoModal';
 import { AccesoPage } from './pages/AccesoPage';
 import { ConfiguracionPage } from './pages/ConfiguracionPage';
 import { InicioPage } from './pages/InicioPage';
@@ -30,22 +31,43 @@ import { PreventivoPage } from './pages/PreventivoPage';
 import { TicketDetallePage } from './pages/TicketDetallePage';
 import { TicketsPage } from './pages/TicketsPage';
 import { UsuariosPage } from './pages/UsuariosPage';
+import { GoogleRetornoPage } from './pages/GoogleRetornoPage';
+import { useTemaColor } from './ui/tema-color';
+
+const COLORES_OSCUROS = {
+  colorPrimary: '#14a3a3',
+  colorInfo: '#7fb2ff',
+  colorSuccess: '#3ccf8e',
+  colorWarning: '#e0a100',
+  colorError: '#e0413c',
+  colorBgBase: '#0b141c',
+  colorTextBase: '#e6eef5',
+  colorBorder: '#1e3040',
+  colorTextSecondary: '#9eb2c3',
+};
+
+/** Los mismos colores de tema-claro.css, para los componentes de antd. */
+const COLORES_CLAROS = {
+  colorPrimary: '#1e9e4a',
+  colorInfo: '#0c8dfc',
+  colorSuccess: '#1d9a46',
+  colorWarning: '#fb9d12',
+  colorError: '#d6402f',
+  colorBgBase: '#ffffff',
+  colorTextBase: '#0b2a5b',
+  colorBorder: '#d5dfec',
+  colorTextSecondary: '#5f7088',
+};
 
 export function App() {
+  const claro = useTemaColor() === 'claro';
   return (
     <ConfigProvider
       locale={esES}
       theme={{
-        algorithm: theme.darkAlgorithm,
+        algorithm: claro ? theme.defaultAlgorithm : theme.darkAlgorithm,
         token: {
-          colorPrimary: '#14a3a3',
-          colorInfo: '#7fb2ff',
-          colorSuccess: '#3ccf8e',
-          colorWarning: '#e0a100',
-          colorError: '#e0413c',
-          colorBgBase: '#0b141c',
-          colorTextBase: '#e6eef5',
-          colorBorder: '#1e3040',
+          ...(claro ? COLORES_CLAROS : COLORES_OSCUROS),
           fontFamily: '"Plus Jakarta Sans", "Segoe UI", sans-serif',
           borderRadius: 12,
           fontSize: 15,
@@ -57,7 +79,6 @@ export function App() {
           marginSM: 12,
           marginMD: 18,
           lineHeight: 1.55,
-          colorTextSecondary: '#9eb2c3',
         },
         components: {
           Button: {
@@ -66,6 +87,7 @@ export function App() {
             fontWeight: 600,
           },
           Table: {
+            ...(claro ? { headerBg: '#11597f', headerColor: '#ffffff' } : {}),
             cellPaddingBlock: 14,
             cellPaddingInline: 14,
           },
@@ -85,9 +107,11 @@ export function App() {
     >
       <BrowserRouter>
         <ToastProvider>
+        <AvisoModalProvider>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/acceso" element={<AccesoPage />} />
+          <Route path="/auth/google/callback" element={<GoogleRetornoPage />} />
           <Route path="/firmar/:token" element={<FirmarPage />} />
           <Route path="/verificar" element={<VerificarPage />} />
           <Route element={<RequireSession />}>
@@ -119,6 +143,7 @@ export function App() {
             </Route>
           </Route>
         </Routes>
+        </AvisoModalProvider>
         </ToastProvider>
       </BrowserRouter>
     </ConfigProvider>

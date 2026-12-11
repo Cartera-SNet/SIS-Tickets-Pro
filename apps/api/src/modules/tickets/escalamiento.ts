@@ -36,3 +36,31 @@ export function validarEscalamiento(entrada: {
 export function agentePuedeCerrar(tieneEscalamientos: boolean): boolean {
   return !tieneEscalamientos;
 }
+
+/**
+ * Al asignar un ticket, el técnico debe atender el nivel del caso (un ticket N2 solo va a un técnico N2).
+ * El administrador atiende todos los niveles.
+ */
+export function validarAsignacionPorNivel(entrada: {
+  nivelTicket: Nivel;
+  rolResponsable: 'TECNICO' | 'ADMINISTRADOR';
+  nivelesResponsable: Nivel[];
+}): { ok: true } | { ok: false; mensaje: string } {
+  if (entrada.rolResponsable === 'ADMINISTRADOR') {
+    return { ok: true };
+  }
+  if (entrada.nivelesResponsable.length === 0) {
+    return {
+      ok: false,
+      mensaje:
+        'Ese técnico todavía no tiene niveles de atención (N1, N2 o N3). Pídele al administrador que se los asigne en Configuración → Usuarios, áreas y roles.',
+    };
+  }
+  if (!entrada.nivelesResponsable.includes(entrada.nivelTicket)) {
+    return {
+      ok: false,
+      mensaje: `Este ticket es de nivel ${entrada.nivelTicket} y ese técnico no atiende ese nivel. Elige un técnico de ${entrada.nivelTicket} o un administrador.`,
+    };
+  }
+  return { ok: true };
+}

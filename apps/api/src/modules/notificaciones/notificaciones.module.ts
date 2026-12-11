@@ -25,7 +25,7 @@ export class MatrizController {
   guardar(@Req() peticion: Request, @Body() cuerpo: unknown) {
     if (!matrizValida(cuerpo)) {
       throw new HttpException(
-        { code: 'validation_error', message: 'La matriz debe incluir los quince eventos con canal si, no u opcional.' },
+        { code: 'validation_error', message: 'La matriz debe incluir todos los eventos con canal si, no u opcional.' },
         HttpStatus.BAD_REQUEST,
       );
     }

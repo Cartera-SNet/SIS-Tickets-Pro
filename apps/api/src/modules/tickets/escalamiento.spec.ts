@@ -1,4 +1,4 @@
-import { agentePuedeCerrar, validarEscalamiento } from './escalamiento';
+import { agentePuedeCerrar, validarAsignacionPorNivel, validarEscalamiento } from './escalamiento';
 
 describe('escalamiento', () => {
   const base = {
@@ -36,5 +36,29 @@ describe('escalamiento', () => {
   it('el agente no cierra un ticket que ya fue escalado', () => {
     expect(agentePuedeCerrar(true)).toBe(false);
     expect(agentePuedeCerrar(false)).toBe(true);
+  });
+});
+
+describe('asignación según el nivel del técnico', () => {
+  it('asigna un ticket N2 a un técnico que atiende N2', () => {
+    expect(validarAsignacionPorNivel({ nivelTicket: 'N2', rolResponsable: 'TECNICO', nivelesResponsable: ['N1', 'N2'] })).toEqual({
+      ok: true,
+    });
+  });
+
+  it('no asigna un ticket N3 a un técnico que solo atiende N1 y N2', () => {
+    const resultado = validarAsignacionPorNivel({ nivelTicket: 'N3', rolResponsable: 'TECNICO', nivelesResponsable: ['N1', 'N2'] });
+    expect(resultado.ok).toBe(false);
+    expect(resultado.ok ? '' : resultado.mensaje).toContain('N3');
+  });
+
+  it('explica qué hacer cuando el técnico aún no tiene niveles', () => {
+    const resultado = validarAsignacionPorNivel({ nivelTicket: 'N1', rolResponsable: 'TECNICO', nivelesResponsable: [] });
+    expect(resultado.ok).toBe(false);
+    expect(resultado.ok ? '' : resultado.mensaje).toContain('Usuarios');
+  });
+
+  it('el administrador atiende todos los niveles', () => {
+    expect(validarAsignacionPorNivel({ nivelTicket: 'N3', rolResponsable: 'ADMINISTRADOR', nivelesResponsable: [] })).toEqual({ ok: true });
   });
 });

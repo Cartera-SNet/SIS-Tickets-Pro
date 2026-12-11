@@ -11,14 +11,15 @@ const TITULO_POR_TIPO: Record<TipoAlerta, string> = {
 };
 
 export function mostrarAlerta(mensaje: string, tipo: TipoAlerta = 'warning', titulo?: string) {
+  const claro = document.documentElement.dataset.tema === 'claro';
   return Swal.fire({
     icon: tipo,
     title: titulo ?? TITULO_POR_TIPO[tipo],
     text: mensaje,
     confirmButtonText: 'Entendido',
-    background: '#131c2e',
-    color: '#e6edf3',
-    confirmButtonColor: '#2d9b8f',
+    background: claro ? '#ffffff' : '#131c2e',
+    color: claro ? '#0b2a5b' : '#e6edf3',
+    confirmButtonColor: claro ? '#1e9e4a' : '#2d9b8f',
   });
 }
 

@@ -21,12 +21,17 @@ export type Entorno = {
   whatsappToken: string | null;
   whatsappPhoneNumberId: string | null;
   whatsappAppSecret: string | null;
+  /** Interruptor del ingreso con Google: apagado por defecto. */
+  googleActivo: boolean;
   googleClientId: string | null;
   googleClientSecret: string | null;
   googleRedirectUri: string | null;
+  /** openai = formato «chat completions» (cualquier proveedor compatible); anthropic = API de Claude. */
+  llmProveedor: 'openai' | 'anthropic';
   llmBaseUrl: string | null;
   llmApiKey: string | null;
   llmModel: string | null;
+  agentePantalla: boolean;
 };
 
 function modoBinario(nombre: string, valor: string | undefined): ModoBinario {
@@ -84,12 +89,15 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
     whatsappToken: fuente.WHATSAPP_TOKEN?.trim() || null,
     whatsappPhoneNumberId: fuente.WHATSAPP_PHONE_NUMBER_ID?.trim() || null,
     whatsappAppSecret: fuente.WHATSAPP_APP_SECRET?.trim() || null,
+    googleActivo: ['si', 'sí', 'true', '1'].includes((fuente.GOOGLE_AUTH_ACTIVO ?? '').trim().toLowerCase()),
     googleClientId: fuente.GOOGLE_CLIENT_ID?.trim() || null,
     googleClientSecret: fuente.GOOGLE_CLIENT_SECRET?.trim() || null,
     googleRedirectUri: fuente.GOOGLE_REDIRECT_URI?.trim() || null,
+    llmProveedor: (fuente.LLM_PROVIDER ?? '').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'openai',
     llmBaseUrl: fuente.LLM_BASE_URL?.trim() || null,
     llmApiKey: fuente.LLM_API_KEY?.trim() || null,
     llmModel: fuente.LLM_MODEL?.trim() || null,
+    agentePantalla: ['si', 'sí', 'true', '1'].includes((fuente.AGENTE_PANTALLA ?? '').trim().toLowerCase()),
   };
 }
 
@@ -113,8 +121,20 @@ export function avisosProduccion(entorno: Entorno): string[] {
   if (entorno.esculapioMode === 'real' && !entorno.esculapioApiKey) {
     avisos.push('ESCULAPIO_MODE=real sin ESCULAPIO_API_KEY: Esculapio rechaza las consultas sin la clave (header X-Api-Key).');
   }
-  if (entorno.googleAuthMode === 'mock') {
+  if (entorno.googleActivo && entorno.googleAuthMode === 'mock') {
     avisos.push('GOOGLE_AUTH_MODE=mock: el ingreso con Gmail usa una cuenta de prueba.');
+  }
+  if (entorno.googleActivo && entorno.googleAuthMode === 'real' && !(entorno.googleClientId && entorno.googleClientSecret && entorno.googleRedirectUri)) {
+    avisos.push('GOOGLE_AUTH_MODE=real sin GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REDIRECT_URI: el ingreso con Google no funcionará.');
+  }
+  if (entorno.llmMode === 'real' && entorno.llmProveedor === 'anthropic' && !(entorno.llmApiKey && entorno.llmModel)) {
+    avisos.push('LLM_PROVIDER=anthropic sin LLM_API_KEY o LLM_MODEL: el asistente no podrá responder.');
+  }
+  if (entorno.llmMode === 'real' && entorno.llmProveedor === 'openai' && !(entorno.llmBaseUrl && entorno.llmApiKey && entorno.llmModel)) {
+    avisos.push('LLM_MODE=real sin LLM_BASE_URL, LLM_API_KEY o LLM_MODEL: el asistente no podrá responder.');
+  }
+  if (entorno.agentePantalla && entorno.llmMode !== 'real') {
+    avisos.push('AGENTE_PANTALLA está activo pero LLM_MODE no es real: el botón de mostrar pantalla no aparece.');
   }
   return avisos;
 }

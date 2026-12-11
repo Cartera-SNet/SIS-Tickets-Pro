@@ -49,6 +49,10 @@ export async function prepararCsrf(): Promise<void> {
 export type Sesion = {
   id: string;
   nombre: string;
+  nombres?: string | null;
+  apellidos?: string | null;
+  /** Verdadero hasta que la persona escribe su nombre completo en el primer ingreso. */
+  faltaNombre?: boolean;
   rol: string;
   sedeId?: string | null;
   sedeNombre: string | null;

@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { TiempoRealProvider } from '../api/tiempo-real';
 import { PendientePage } from '../pages/PendientePage';
+import { ModalNombre } from '../components/ModalNombre';
 
 export function RequireSession() {
   const [estado, setEstado] = useState<'carga' | 'ok' | 'no' | 'pendiente' | 'base'>('carga');
@@ -36,12 +37,26 @@ export function RequireSession() {
   if (estado === 'no') {
     return <Navigate to="/login" replace />;
   }
+  const modalNombre =
+    sesion?.faltaNombre === true ? (
+      <ModalNombre
+        nombresIniciales={sesion.nombres}
+        apellidosIniciales={sesion.apellidos}
+        alGuardar={(datos) => setSesion({ ...sesion, ...datos, faltaNombre: false })}
+      />
+    ) : null;
   if (estado === 'pendiente') {
-    return <PendientePage />;
+    return (
+      <>
+        <PendientePage />
+        {modalNombre}
+      </>
+    );
   }
   return (
     <TiempoRealProvider>
       <Outlet context={sesion} />
+      {modalNombre}
     </TiempoRealProvider>
   );
 }

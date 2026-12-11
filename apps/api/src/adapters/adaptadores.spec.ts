@@ -16,6 +16,7 @@ const base: Entorno = {
   llmMode: 'mock',
   esculapioMode: 'mock',
   googleAuthMode: 'mock',
+  googleActivo: true,
   authMode: 'dev',
   esculapioBaseUrl: 'https://example.test/',
   esculapioInsecureTls: true,
@@ -27,9 +28,11 @@ const base: Entorno = {
   googleClientId: null,
   googleClientSecret: null,
   googleRedirectUri: null,
+  llmProveedor: 'openai',
   llmBaseUrl: null,
   llmApiKey: null,
   llmModel: null,
+  agentePantalla: false,
 };
 
 describe('adaptadores', () => {
@@ -58,6 +61,52 @@ describe('adaptadores', () => {
     expect(crearWhatsapp(real)).toBeInstanceOf(WhatsAppReal);
     expect(crearLlm(real)).toBeInstanceOf(LlmReal);
     expect(crearGoogle(real)).toBeInstanceOf(GoogleAuthReal);
+  });
+
+  it('Google real: cambia el código por el correo verificado y rechaza el resto', async () => {
+    const google = new GoogleAuthReal('cliente', 'https://mesa.test/auth/google/callback', 'secreto');
+    const llamadas: { url: string; cuerpo?: string }[] = [];
+    const respuestas: Record<string, { ok: boolean; status: number; json: unknown }> = {
+      'https://oauth2.googleapis.com/token': { ok: true, status: 200, json: { access_token: 'acceso' } },
+      'https://openidconnect.googleapis.com/v1/userinfo': {
+        ok: true,
+        status: 200,
+        json: { email: 'Ana.Gomez@Gmail.com', email_verified: true, name: 'Ana Gómez' },
+      },
+    };
+    const espia = jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: string, opciones?: RequestInit) => {
+      llamadas.push({ url, cuerpo: typeof opciones?.body === 'string' ? opciones.body : undefined });
+      const r = respuestas[url]!;
+      return { ok: r.ok, status: r.status, json: async () => r.json } as Response;
+    }) as typeof fetch);
+    try {
+      await expect(google.intercambiarCodigo('codigo-1', 'verificador')).resolves.toEqual({
+        correo: 'ana.gomez@gmail.com',
+        nombre: 'Ana Gómez',
+      });
+      const enviado = new URLSearchParams(llamadas[0]!.cuerpo);
+      expect(enviado.get('code_verifier')).toBe('verificador');
+      expect(enviado.get('grant_type')).toBe('authorization_code');
+      expect(enviado.get('redirect_uri')).toBe('https://mesa.test/auth/google/callback');
+
+      respuestas['https://openidconnect.googleapis.com/v1/userinfo'] = {
+        ok: true,
+        status: 200,
+        json: { email: 'x@gmail.com', email_verified: false },
+      };
+      await expect(google.intercambiarCodigo('codigo-2', 'v')).rejects.toThrow(/verificado/);
+
+      respuestas['https://oauth2.googleapis.com/token'] = {
+        ok: false,
+        status: 400,
+        json: { error: 'invalid_grant', error_description: 'Bad Request' },
+      };
+      await expect(google.intercambiarCodigo('codigo-3', 'v')).rejects.toThrow(/invalid_grant/);
+      await expect(google.intercambiarCodigo(undefined, 'v')).rejects.toThrow(/código/);
+      await expect(new GoogleAuthReal('c', 'r').intercambiarCodigo('x', 'v')).rejects.toThrow(/no está configurado/);
+    } finally {
+      espia.mockRestore();
+    }
   });
 
   it('la URL de Google incluye PKCE y no una contraseña', () => {

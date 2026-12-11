@@ -1,6 +1,7 @@
 import { Button, Input } from 'antd';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { METODO_FIRMA, ROL_FIRMA, fechaActa } from '../ui/acta';
 
 type Resultado = {
   autentico: boolean;
@@ -42,7 +43,8 @@ export function VerificarPage() {
               <ul>
                 {(resultado.firmas ?? []).map((firma) => (
                   <li key={`${firma.rol}-${firma.fecha}`}>
-                    {firma.nombre} · {firma.rol} · {firma.metodo}
+                    {firma.nombre} · {ROL_FIRMA[firma.rol] ?? firma.rol} · {METODO_FIRMA[firma.metodo] ?? firma.metodo} ·{' '}
+                    {fechaActa(firma.fecha)}
                   </li>
                 ))}
               </ul>

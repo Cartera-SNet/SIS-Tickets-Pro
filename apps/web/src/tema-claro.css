@@ -1,0 +1,412 @@
+/* Tema claro: colores del tablero de referencia. El tema oscuro sigue en styles.css. */
+:root[data-tema='claro'] {
+  --bg-app: #dfe8f6;
+  --bg-sidebar: #047a82;
+  --bg-card: #ffffff;
+  --bg-card-2: #f1f6fd;
+  --border: #d5dfec;
+  --primary: #1e9e4a;
+  --primary-bright: #11597f;
+  --brand-lime: #d9ffb0;
+  --success: #1d9a46;
+  --success-btn: #2fb556;
+  --warning: #a86500;
+  --warning-bg: #feefc8;
+  --danger: #d6402f;
+  --danger-strong: #b8321f;
+  --info: #1b6fd1;
+  --info-bg: #dceffe;
+  --ai: #6a38ee;
+  --ai-bg: #ece5ff;
+  --text: #0b2a5b;
+  --text-muted: #5f7088;
+  --scroll-track: transparent;
+  --scroll-thumb: rgb(44 62 85 / 45%);
+  --scroll-thumb-hover: rgb(44 62 85 / 70%);
+  --scroll-thumb-active: #2c3e55;
+  --sis-primario: #1e9e4a;
+  --tarjeta-sombra: 0 8px 24px rgb(40 80 130 / 12%);
+  color-scheme: light;
+}
+:root[data-tema='claro'] body {
+  background:
+    radial-gradient(900px 500px at 70% -10%, rgb(255 255 255 / 55%), transparent 70%),
+    linear-gradient(180deg, #d4dfef 0%, #ebf3fd 100%) fixed;
+}
+:root[data-tema='claro'] ::-webkit-scrollbar-thumb {
+  background: var(--scroll-thumb);
+  box-shadow: none;
+}
+
+/* Barra lateral con curvas y el logo en tarjeta blanca */
+:root[data-tema='claro'] .sider-app.ant-layout-sider {
+  background: #047a82 url('/tema/barra.svg') center / 100% 100% no-repeat !important;
+  color: #fff;
+}
+:root[data-tema='claro'] .sider-app .marca {
+  padding: 16px 12px 10px;
+}
+:root[data-tema='claro'] .sider-app .marca-producto strong {
+  color: #fff;
+}
+:root[data-tema='claro'] .sider-app .marca-lema {
+  color: rgb(255 255 255 / 82%);
+}
+:root[data-tema='claro'] .sider-app .ant-menu,
+:root[data-tema='claro'] .sider-app .ant-menu-dark {
+  background: transparent !important;
+}
+:root[data-tema='claro'] .sider-app .ant-menu-item {
+  border-radius: 12px;
+  color: #fff !important;
+  font-weight: 600;
+}
+:root[data-tema='claro'] .sider-app .ant-menu-item:hover {
+  background: rgb(255 255 255 / 12%) !important;
+}
+:root[data-tema='claro'] .sider-app .ant-menu-item-selected {
+  background: linear-gradient(180deg, #46c75a, #34b650) !important;
+  box-shadow: 0 4px 12px rgb(0 60 40 / 28%);
+}
+:root[data-tema='claro'] .sider-pie {
+  border: 1px solid rgb(255 255 255 / 30%);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 16%);
+  color: #fff;
+}
+:root[data-tema='claro'] .sider-pie strong,
+:root[data-tema='claro'] .sider-pie small {
+  color: #fff;
+}
+
+/* Cabecera */
+:root[data-tema='claro'] .cabecera-app {
+  background: transparent !important;
+}
+:root[data-tema='claro'] .cabecera-buscar .ant-input-affix-wrapper,
+:root[data-tema='claro'] .quien-chip,
+:root[data-tema='claro'] .cabecera-logo-empresa,
+:root[data-tema='claro'] .cabecera-acciones .ant-btn {
+  border: 1px solid rgb(255 255 255 / 95%);
+  background: rgb(255 255 255 / 90%);
+  box-shadow: var(--tarjeta-sombra);
+}
+
+/* Tarjetas */
+:root[data-tema='claro'] .panel-tarjeta,
+:root[data-tema='claro'] .tabla-caja,
+:root[data-tema='claro'] .kpi,
+:root[data-tema='claro'] .filtros-barra,
+:root[data-tema='claro'] .aviso-fila,
+:root[data-tema='claro'] .enlace-config,
+:root[data-tema='claro'] .evidencia-card {
+  border-color: rgb(255 255 255 / 95%);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgb(255 255 255 / 92%), rgb(243 249 254 / 88%));
+  box-shadow: var(--tarjeta-sombra);
+}
+:root[data-tema='claro'] .hero-panel {
+  border-color: rgb(255 255 255 / 95%);
+  background:
+    radial-gradient(700px 180px at 100% 0%, rgb(63 190 83 / 22%), transparent 60%),
+    linear-gradient(135deg, #ffffff 0%, #eef6ff 100%);
+  box-shadow: var(--tarjeta-sombra);
+}
+:root[data-tema='claro'] .panel-cta-ia {
+  background:
+    radial-gradient(280px 160px at 100% 0%, rgb(106 56 238 / 14%), transparent 60%),
+    #fff;
+}
+
+/* Iconos redondos de las cifras */
+:root[data-tema='claro'] .kpi-icono-circulo {
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(145deg, #2ec4c4, #0a8fb0);
+  box-shadow: 0 6px 14px rgb(40 90 160 / 28%), inset 0 2px 3px rgb(255 255 255 / 45%);
+}
+:root[data-tema='claro'] .kpi.morado .kpi-icono-circulo {
+  color: #fff;
+  background: linear-gradient(145deg, #9a6bff, #6a38ee);
+}
+:root[data-tema='claro'] .kpi.ambar .kpi-icono-circulo {
+  color: #fff;
+  background: linear-gradient(145deg, #ffc44d, #fb9d12);
+}
+:root[data-tema='claro'] .kpi.azul .kpi-icono-circulo {
+  color: #fff;
+  background: linear-gradient(145deg, #4aa6ff, #1673e6);
+}
+:root[data-tema='claro'] .kpi.verde .kpi-icono-circulo {
+  color: #fff;
+  background: linear-gradient(145deg, #7be25e, #27b94f);
+}
+
+/* Tablas con encabezado azul petróleo */
+:root[data-tema='claro'] .tabla-sis th {
+  background: #11597f;
+  color: #fff;
+}
+:root[data-tema='claro'] .tabla-sis tbody tr:hover {
+  background: #e6eef9;
+}
+
+/* Botones */
+:root[data-tema='claro'] .ant-btn-primary:not(:disabled):not(.ant-btn-dangerous) {
+  border: 0;
+  background: linear-gradient(180deg, #3fbe53, #23964a);
+  box-shadow: 0 6px 16px rgb(47 181 86 / 30%);
+}
+:root[data-tema='claro'] .pestanas .ant-btn-primary:not(:disabled) {
+  color: #14693a;
+  background: #e0f5e5 !important;
+  box-shadow: none;
+}
+
+/* Etiquetas de estado */
+:root[data-tema='claro'] .chip-suave,
+:root[data-tema='claro'] .chip-n1 {
+  background: #daf3f1;
+  border-color: #9fdbd6;
+  color: #0b6b68;
+}
+:root[data-tema='claro'] .chip-n2,
+:root[data-tema='claro'] .chip-aviso {
+  background: #feefc8;
+  border-color: #f2d27c;
+  color: #7a4b00;
+}
+:root[data-tema='claro'] .chip-n3,
+:root[data-tema='claro'] .chip-peligro {
+  background: #fde3e1;
+  border-color: #f4b4ae;
+  color: #a3271b;
+}
+:root[data-tema='claro'] .chip-ok {
+  background: #d8f5df;
+  border-color: #a9e2b8;
+  color: #14693a;
+}
+:root[data-tema='claro'] .chip-info {
+  background: #dceffe;
+  border-color: #b3d3f5;
+  color: #124a99;
+}
+:root[data-tema='claro'] .chip-ia {
+  background: #ece5ff;
+  border-color: #cdbcf9;
+  color: #4b23b8;
+}
+:root[data-tema='claro'] .ans-critico,
+:root[data-tema='claro'] .ans-vencido,
+:root[data-tema='claro'] .evidencia-aviso,
+:root[data-tema='claro'] .evidencias-alta-lista button {
+  color: #b42318;
+}
+:root[data-tema='claro'] .ans-cerca,
+:root[data-tema='claro'] .aviso-db {
+  color: #7a4b00;
+}
+:root[data-tema='claro'] .aviso-destino {
+  color: #11597f;
+}
+
+/* Conversación del ticket */
+:root[data-tema='claro'] .wa-panel {
+  border-color: var(--border);
+  background: #eef3fb;
+}
+:root[data-tema='claro'] .wa-cabeza,
+:root[data-tema='claro'] .wa-composer {
+  border-color: var(--border);
+  background: #fff;
+}
+:root[data-tema='claro'] .wa-cabeza strong {
+  color: #0b2a5b;
+}
+:root[data-tema='claro'] .wa-cabeza small,
+:root[data-tema='claro'] .wa-vacio,
+:root[data-tema='claro'] .wa-composer .boton-clip,
+:root[data-tema='claro'] .wa-composer .hilo-composer-ayuda {
+  color: #5f7088;
+}
+:root[data-tema='claro'] .wa-hilo {
+  background: linear-gradient(180deg, #e6eef9, #f4f8fe);
+}
+:root[data-tema='claro'] .wa-burbuja {
+  box-shadow: 0 1px 3px rgb(40 80 130 / 18%);
+}
+:root[data-tema='claro'] .wa-burbuja.suya {
+  background: #fff;
+  color: #1d2c4a;
+}
+:root[data-tema='claro'] .wa-burbuja.mia {
+  background: #d8f5df;
+  color: #12351f;
+}
+:root[data-tema='claro'] .wa-autor {
+  color: #0b6b68;
+}
+:root[data-tema='claro'] .wa-hora {
+  color: rgb(29 44 74 / 55%);
+}
+:root[data-tema='claro'] .wa-composer .ant-input,
+:root[data-tema='claro'] .wa-composer textarea {
+  background: #f1f6fd !important;
+  color: #0b2a5b !important;
+}
+:root[data-tema='claro'] .hilo-completo,
+:root[data-tema='claro'] .evidencia-preview {
+  background: #f1f6fd;
+}
+
+/* Asistente */
+:root[data-tema='claro'] .fab-agente:not(.abierto) {
+  color: #fff;
+  background: linear-gradient(180deg, #3fbe53, #11807a);
+  box-shadow: 0 12px 28px rgb(17 128 122 / 40%);
+}
+:root[data-tema='claro'] .chat-flotante {
+  box-shadow: 0 22px 48px rgb(20 50 90 / 28%);
+}
+:root[data-tema='claro'] .chat-flotante header {
+  background: linear-gradient(135deg, #00a9ad, #05806f);
+}
+:root[data-tema='claro'] .chat-flotante header strong,
+:root[data-tema='claro'] .chat-flotante header span,
+:root[data-tema='claro'] .chat-flotante header .ant-btn {
+  color: #fff;
+}
+:root[data-tema='claro'] .fab-burbuja.usuario {
+  background: #d8f5df;
+}
+:root[data-tema='claro'] .fab-burbuja.agente {
+  background: #f1f6fd;
+}
+
+/* Avisos emergentes */
+:root[data-tema='claro'] .toast-aviso,
+:root[data-tema='claro'] .toast-aviso.toast-aviso-alerta {
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(20 50 90 / 22%);
+}
+:root[data-tema='claro'] .toast-aviso strong {
+  color: #0b2a5b;
+}
+:root[data-tema='claro'] .toast-aviso span {
+  color: #1d2c4a;
+}
+:root[data-tema='claro'] .toast-aviso em {
+  color: #11597f;
+}
+:root[data-tema='claro'] .toast-aviso.toast-aviso-alerta em {
+  color: #7a4b00;
+}
+
+/* El fondo azul claro se ve a través de las cajas de la estructura */
+:root[data-tema='claro'] .shell-app.ant-layout,
+:root[data-tema='claro'] .shell-principal.ant-layout,
+:root[data-tema='claro'] .shell-principal .ant-layout-content {
+  background: transparent !important;
+}
+:root[data-tema='claro'] .kpi-icono-circulo .anticon {
+  color: #fff;
+}
+:root[data-tema='claro'] .sider-app:not(.ant-layout-sider-collapsed) .ant-menu-item {
+  padding-left: 16px !important;
+  padding-right: 8px;
+}
+
+/* Celular: que la cabecera quepa completa */
+@media (max-width: 640px) {
+  .cabecera-acciones .cabecera-logo-empresa,
+  .cabecera-acciones .quien {
+    display: none;
+  }
+}
+
+/* Modal «Asignar nombre» (primer ingreso) */
+.modal-nombre .modal-nombre-ayuda {
+  margin: 0 0 16px;
+  color: var(--muted, #5b6b7b);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.modal-nombre .modal-nombre-campo {
+  display: block;
+  margin-bottom: 14px;
+}
+.modal-nombre .modal-nombre-campo > span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.modal-nombre .modal-nombre-campo > em {
+  display: block;
+  margin-top: 4px;
+  color: #d6453d;
+  font-size: 0.82rem;
+  font-style: normal;
+}
+.modal-nombre .modal-nombre-vista {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(4, 122, 130, 0.1);
+  font-size: 0.92rem;
+}
+.modal-nombre .modal-nombre-error {
+  margin: 0 0 12px;
+  color: #d6453d;
+  font-size: 0.9rem;
+}
+
+/* Modal de notificaciones (centrado, con timbre) */
+.modal-aviso .modal-aviso-titulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+.modal-aviso .modal-aviso-titulo svg {
+  color: #047a82;
+}
+.modal-aviso .modal-aviso-titulo em {
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(4, 122, 130, 0.14);
+  font-size: 0.75rem;
+  font-style: normal;
+  font-weight: 600;
+}
+.modal-aviso .modal-aviso-cuerpo strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 1.02rem;
+}
+.modal-aviso .modal-aviso-cuerpo p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.modal-aviso .modal-aviso-pie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.modal-aviso .modal-aviso-pie > span:last-child {
+  display: inline-flex;
+  gap: 8px;
+}
+
+:root[data-tema='claro'] .fab-agente:not(.abierto) .icono-asistente-ojo {
+  fill: #11807a;
+}
+:root[data-tema='claro'] .fab-agente:not(.abierto) .icono-asistente-boca {
+  stroke: #11807a;
+}
+:root[data-tema='claro'] .saludo-asistente {
+  box-shadow: 0 16px 36px rgb(20 50 90 / 22%);
+}

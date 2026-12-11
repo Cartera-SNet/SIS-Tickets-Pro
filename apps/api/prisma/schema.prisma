@@ -290,6 +290,11 @@ model Usuario {
   servidorEsculapio          String?              @map("servidor_esculapio")
   estadoAprobacion           EstadoAprobacion     @default(PENDIENTE) @map("estado_aprobacion")
   nombre                     String
+  /// Nombres y apellidos por separado; `nombre` guarda los dos juntos, ya con mayúscula inicial.
+  nombres                    String?
+  apellidos                  String?
+  /// Falso hasta que la persona escribe su nombre completo en el primer ingreso.
+  nombreConfirmado           Boolean              @default(false) @map("nombre_confirmado")
   celular                    String?
   celularVerificado          Boolean              @default(false) @map("celular_verificado")
   correoNotificaciones       String?              @map("correo_notificaciones")

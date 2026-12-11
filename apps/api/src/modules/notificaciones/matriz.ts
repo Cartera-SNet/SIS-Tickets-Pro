@@ -24,7 +24,17 @@ export const MATRIZ_DEFECTO: FilaMatriz[] = [
   { evento: 'preventivo_proximo', web: 'si', whatsapp: 'si', correo: 'opcional' },
   { evento: 'orden_vencida', web: 'si', whatsapp: 'no', correo: 'si' },
   { evento: 'whatsapp_fallo', web: 'si', whatsapp: 'no', correo: 'si' },
+  { evento: 'firma_rechazada', web: 'si', whatsapp: 'no', correo: 'no' },
 ];
+
+/** Eventos agregados después de la primera versión: una matriz guardada sin ellos sigue siendo válida. */
+const EVENTOS_NUEVOS = new Set(['firma_rechazada']);
+
+/** Completa una matriz guardada con los eventos nuevos (con su valor por defecto). */
+export function completarMatriz(filas: FilaMatriz[]): FilaMatriz[] {
+  const presentes = new Set(filas.map((fila) => fila.evento));
+  return [...filas, ...MATRIZ_DEFECTO.filter((fila) => !presentes.has(fila.evento))];
+}
 
 export type Destino = { web: boolean; whatsapp: boolean; correo: boolean };
 
@@ -52,7 +62,7 @@ export function canalesPara(
 }
 
 export function matrizValida(filas: unknown): filas is FilaMatriz[] {
-  if (!Array.isArray(filas) || filas.length !== MATRIZ_DEFECTO.length) {
+  if (!Array.isArray(filas) || filas.length > MATRIZ_DEFECTO.length) {
     return false;
   }
   const eventos = new Set(MATRIZ_DEFECTO.map((fila) => fila.evento));
@@ -70,5 +80,5 @@ export function matrizValida(filas: unknown): filas is FilaMatriz[] {
       return false;
     }
   }
-  return vistos.size === eventos.size;
+  return MATRIZ_DEFECTO.every((fila) => vistos.has(fila.evento) || EVENTOS_NUEVOS.has(fila.evento));
 }

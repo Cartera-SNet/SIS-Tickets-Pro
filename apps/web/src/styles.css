@@ -1846,8 +1846,8 @@ button:focus-visible,
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  object-fit: cover;
-  object-position: left center;
+  object-fit: contain;
+  padding: 3px;
   background: #ffffff;
   flex: 0 0 auto;
   border: 1px solid rgb(255 255 255 / 35%);
@@ -2863,5 +2863,439 @@ button:focus-visible,
 
   .config-ans-fila {
     align-items: stretch;
+  }
+}
+
+/* Acta de cierre: se ve en pantalla con el mismo diseño del PDF. */
+.hoja-acta {
+  position: relative;
+  max-width: 860px;
+  margin: 0 auto;
+  padding: clamp(10px, 2.6vw, 24px);
+  overflow: hidden;
+  background: #fff;
+  color: #10294a;
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 30%);
+}
+.hoja-acta::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 70px;
+  height: 78px;
+  background: linear-gradient(to bottom left, #5cb531 0 40%, #0f8a8a 40% 50%, transparent 50%);
+}
+.hoja-acta h1,
+.hoja-acta h2,
+.hoja-acta h3,
+.hoja-acta p {
+  color: #10294a;
+  margin: 0;
+}
+.hoja-cabeza {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.hoja-cabeza > * {
+  min-width: 0;
+}
+.hoja-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  padding: 6px 14px 6px 0;
+  border-right: 2px solid #0b2a4a;
+  color: #0b2a4a;
+  font-size: 1.15rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.hoja-logo img {
+  max-width: 100%;
+  max-height: 100px;
+  object-fit: contain;
+}
+.hoja-titulo {
+  padding: 0 14px;
+}
+.hoja-acta .hoja-titulo h1 {
+  color: #0b2a4a;
+  font-size: clamp(1.15rem, 2.8vw, 1.75rem);
+  font-weight: 800;
+  line-height: 1.15;
+}
+.hoja-titulo span {
+  display: inline-block;
+  padding-bottom: 6px;
+  color: #5b7089;
+  font-style: italic;
+  background: linear-gradient(#5cb531, #5cb531) left bottom / 64px 3px no-repeat;
+}
+.hoja-cabeza dl {
+  margin: 0;
+  padding: 8px;
+  display: grid;
+  gap: 5px;
+  border-radius: 10px;
+  background: #e5edf6;
+}
+.hoja-cabeza dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hoja-cabeza dt {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: #5b7089;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+}
+.hoja-cabeza dd {
+  margin: 0;
+  flex: 0 1 62%;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: #fff;
+  font-weight: 700;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+.hoja-bloque {
+  margin-bottom: 8px;
+  overflow: hidden;
+  border: 1px solid #c9d7e6;
+  border-radius: 9px;
+  background: #f7fafd;
+}
+.hoja-acta .hoja-bloque h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: #0b2a4a;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.hoja-acta .hoja-bloque p {
+  padding: 8px 12px;
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.hoja-fila {
+  display: flex;
+  flex-wrap: wrap;
+}
+.hoja-fila + .hoja-fila {
+  border-top: 1px solid #c9d7e6;
+}
+.hoja-dato {
+  flex: 1 1 150px;
+  display: flex;
+  flex-direction: column;
+  padding: 5px 12px;
+  min-width: 0;
+  border-right: 1px solid #c9d7e6;
+}
+.hoja-dato:last-child {
+  border-right: 0;
+}
+.hoja-dato > span {
+  color: #5b7089;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+}
+.hoja-dato strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+.hoja-azul {
+  color: #14539a;
+}
+.hoja-verde {
+  color: #4caf50;
+}
+.hoja-chequeo {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.85rem;
+}
+.hoja-chequeo td {
+  padding: 5px 12px;
+  border-top: 1px solid #c9d7e6;
+  overflow-wrap: anywhere;
+}
+.hoja-chequeo tr:first-child td {
+  border-top: 0;
+}
+.hoja-chequeo td + td {
+  width: 33%;
+  border-left: 1px solid #c9d7e6;
+  font-weight: 700;
+}
+.hoja-evidencias {
+  margin: 0;
+  padding: 6px 12px;
+  list-style: none;
+  font-size: 0.85rem;
+}
+.hoja-evidencias li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.hoja-firmas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+.hoja-firma {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-right: 1px solid #c9d7e6;
+}
+.hoja-firma:last-child {
+  border-right: 0;
+}
+.hoja-pie {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-top: 14px;
+  font-size: 0.78rem;
+}
+.hoja-pie > span {
+  padding-left: 8px;
+  border-left: 3px solid #5cb531;
+}
+.hoja-sello {
+  margin-left: auto !important;
+  margin: 0 calc(-1 * clamp(10px, 2.6vw, 24px)) calc(-1 * clamp(10px, 2.6vw, 24px)) 0;
+  padding: 10px 22px 10px 46px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: #fff;
+  background: linear-gradient(125deg, transparent 22px, #5cb531 22px 30px, #0f8a8a 30px 37px, #0b2a4a 37px);
+}
+.hoja-sello div {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 1.4rem;
+}
+.hoja-sello img {
+  height: 34px;
+}
+.hoja-sello small {
+  font-size: 0.66rem;
+  font-style: italic;
+}
+.hoja-firma h3 {
+  font-size: 0.9rem;
+}
+.hoja-firma-espacio {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  aspect-ratio: 3 / 1;
+  border: 1.5px dashed #7f979f;
+  border-radius: 6px;
+  background: #fff;
+  color: #5b6d77;
+  font-size: 0.82rem;
+  text-align: center;
+  touch-action: none;
+}
+/* Firma ya hecha: solo el trazo, sin recuadro ni fondo blanco (el recuadro es solo para dibujar). */
+img.hoja-firma-espacio {
+  object-fit: contain;
+  border: 0;
+  border-bottom: 1.5px solid #11597f;
+  border-radius: 0;
+  background: transparent;
+}
+canvas.hoja-firma-espacio {
+  cursor: crosshair;
+}
+.hoja-firma-ayuda {
+  color: #5b6d77;
+  font-size: 0.78rem;
+}
+.hoja-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 640px) {
+  .hoja-cabeza {
+    grid-template-columns: 1fr;
+  }
+  .hoja-logo {
+    padding: 0 0 10px;
+    border-right: 0;
+    border-bottom: 2px solid #0b2a4a;
+  }
+  .hoja-titulo {
+    padding: 10px 0;
+    text-align: center;
+  }
+}
+
+.cabecera-logo-empresa {
+  height: 40px;
+  max-width: 130px;
+  padding: 4px 8px;
+  border-radius: 10px;
+  background: #fff;
+  object-fit: contain;
+}
+.hoja-acta .hoja-bloque .hoja-firma p {
+  padding: 0;
+  white-space: normal;
+}
+
+/* Asistente con experto en TI: ventana un poco más amplia. */
+.chat-flotante.chat-experto {
+  width: min(390px, calc(100vw - 32px));
+  max-height: calc(100dvh - 110px);
+  overflow-y: auto;
+}
+.chat-experto .chat-flotante-hilo {
+  max-height: min(340px, 40dvh);
+}
+.fab-burbuja {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.fab-burbuja img {
+  display: block;
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 8px;
+}
+.chat-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chat-acciones > * {
+  flex: 1 1 140px;
+}
+.chat-foto img {
+  display: block;
+  width: 100%;
+  max-height: 150px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #000;
+}
+.chat-flotante-composer .chat-foto p {
+  margin: 6px 0;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+/* Icono y saludo del asistente */
+.fab-agente .icono-asistente {
+  display: block;
+  margin: 0 auto;
+}
+
+.icono-asistente-ojo {
+  fill: #0f6e66;
+}
+
+.icono-asistente-boca {
+  stroke: #0f6e66;
+  fill: none;
+}
+
+.saludo-asistente {
+  position: fixed;
+  right: 22px;
+  bottom: 90px;
+  z-index: 42;
+  display: flex;
+  align-items: flex-start;
+  max-width: min(300px, calc(100vw - 44px));
+  border: 1px solid var(--border);
+  border-radius: 16px 16px 4px 16px;
+  background: var(--bg-card);
+  color: var(--text);
+  box-shadow: 0 16px 36px rgb(0 0 0 / 30%);
+  animation: saludo-entra 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.saludo-asistente-texto {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 6px 12px 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+
+.saludo-asistente-cara {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(180deg, #3fbe53, #11807a);
+}
+
+.saludo-asistente-cerrar {
+  margin: 6px 6px 0 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted, #6b7a90);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+@keyframes saludo-entra {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saludo-asistente {
+    animation: none;
   }
 }

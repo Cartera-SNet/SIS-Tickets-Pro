@@ -1,14 +1,155 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import type { LlmProvider, MensajeLlm } from '../../adapters/contratos';
+import { LLM, OPCIONES_AGENTE, type OpcionesAgente } from '../../adapters/adaptadores.module';
+import { describirError, registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TicketsService } from '../tickets/tickets.service';
-import { clasificarConfianza, decidirTurno, textoSinSecretos } from './agente-turno';
+import {
+  PROMPT_EXPERTO,
+  imagenValida,
+  inicioDeDiaYMes,
+  limpiarHistorial,
+  pideAbrirCaso,
+  type TurnoPrevio,
+} from './agente-experto';
+import { clasificarConfianza, contieneDatoSensible, decidirTurno, esFueraDeSoporte, textoSinSecretos } from './agente-turno';
 
 @Injectable()
 export class AgenteService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly tickets: TicketsService,
+    @Inject(LLM) private readonly llm: LlmProvider,
+    @Inject(OPCIONES_AGENTE) private readonly opciones: OpcionesAgente,
   ) {}
+
+  /** Qué puede hacer el chat web según cómo esté configurado el servidor. */
+  capacidades(): { ia: boolean; pantalla: boolean } {
+    const ia = this.llm.modo === 'real';
+    return { ia, pantalla: ia && this.opciones.pantalla };
+  }
+
+  /**
+   * Chat web. Sin modelo conectado se comporta como siempre (`atender`).
+   * Con modelo, las reglas de privacidad, software y estado se aplican antes de consultarlo.
+   */
+  async conversarWeb(
+    usuario: { id: string; rol: string },
+    entrada: { texto: string; historial?: unknown; imagen?: string; crearCaso?: boolean },
+  ): Promise<string> {
+    const texto = entrada.texto.trim();
+    if (entrada.imagen && !this.capacidades().pantalla) {
+      return 'Mostrar la pantalla no está activado. No envié la imagen; descríbeme lo que ves.';
+    }
+    if (!this.capacidades().ia) {
+      return texto.length < 2
+        ? 'Cuéntame el problema del equipo o la red (sin datos de pacientes).'
+        : this.atender(usuario.id, texto, false);
+    }
+    const historial = limpiarHistorial(entrada.historial);
+    if (entrada.crearCaso || pideAbrirCaso(texto)) {
+      return this.abrirCaso(usuario.id, historial, texto);
+    }
+    if (entrada.imagen && !imagenValida(entrada.imagen)) {
+      return 'No pude leer la imagen. Vuelve a mostrar la pantalla.';
+    }
+    if (texto.length < 2 && !entrada.imagen) {
+      return 'Cuéntame qué pasa con el equipo o la red (sin contraseñas ni datos de pacientes).';
+    }
+    // Datos sensibles y pedidos que no son soporte siguen las reglas de siempre, sin pasar por el modelo.
+    if (contieneDatoSensible(texto) || esFueraDeSoporte(texto)) {
+      return this.atender(usuario.id, texto, false);
+    }
+    return this.preguntarAlExperto(usuario, texto, historial, entrada.imagen);
+  }
+
+  private async preguntarAlExperto(
+    usuario: { id: string; rol: string },
+    texto: string,
+    historial: TurnoPrevio[],
+    imagen?: string,
+  ): Promise<string> {
+    if (await this.superoElTope()) {
+      return 'El asistente llegó a su límite de consultas por ahora. Puedes abrir un caso con el botón «Abrir un caso».';
+    }
+    const articulo = texto.length > 1 ? await this.buscarPublicado(texto) : null;
+    const quien =
+      usuario.rol === 'SOLICITANTE'
+        ? 'Quien escribe no es técnico: evita la jerga.'
+        : 'Quien escribe es del equipo de TI: puedes ser técnico y dar comandos.';
+    const sistema = [PROMPT_EXPERTO, quien];
+    if (articulo) {
+      sistema.push(`Artículo publicado ${articulo.codigo}: ${articulo.titulo}. ${articulo.pasos}`);
+    }
+    const previos: MensajeLlm[] = historial
+      .filter((turno) => turno.lado === 'agente' || !contieneDatoSensible(turno.texto))
+      .map((turno) => ({ role: turno.lado === 'usuario' ? 'user' : 'assistant', content: textoSinSecretos(turno.texto) }));
+    const pregunta = textoSinSecretos(texto) || 'Mira mi pantalla y dime qué pasa y qué hago.';
+    const actual: MensajeLlm = {
+      role: 'user',
+      content: imagen
+        ? [
+            { type: 'text', text: pregunta },
+            { type: 'image_url', image_url: { url: imagen } },
+          ]
+        : pregunta,
+    };
+    try {
+      const salida = await this.llm.chat([{ role: 'system', content: sistema.join('\n\n') }, ...previos, actual], []);
+      const respuesta = salida.content.trim();
+      if (!respuesta) {
+        throw new Error('El modelo respondió vacío.');
+      }
+      // No se guarda ni la imagen ni el texto: solo que hubo un turno.
+      await this.prisma.conversacionIa.create({
+        data: {
+          usuarioId: usuario.id,
+          decisiones: [{ tipo: 'experto', pantalla: Boolean(imagen), articulo: articulo?.codigo ?? null }],
+          articuloId: articulo?.id,
+        },
+      });
+      return respuesta;
+    } catch (error) {
+      registrar('warn', 'El asistente no pudo consultar el modelo de IA. Revisa LLM_BASE_URL, LLM_API_KEY, LLM_MODEL y el saldo de la cuenta.', {
+        evento: 'agente_ia_sin_respuesta',
+        usuario: usuario.id,
+        conImagen: Boolean(imagen),
+        causa: describirError(error).mensaje,
+      });
+      return 'No pude consultar la inteligencia artificial en este momento. Intenta otra vez o usa «Abrir un caso» para que te atienda un técnico.';
+    }
+  }
+
+  private async superoElTope(): Promise<boolean> {
+    const filas = await this.prisma.configuracion.findMany({
+      where: { clave: { in: ['tope_diario_agente', 'tope_mensual_agente'] } },
+    });
+    const tope = (clave: string, porDefecto: number) => Number(filas.find((fila) => fila.clave === clave)?.valor ?? porDefecto);
+    const { dia, mes } = inicioDeDiaYMes(new Date());
+    const usados = (desde: Date) =>
+      this.prisma.conversacionIa.count({
+        where: { fecha: { gte: desde }, decisiones: { array_contains: [{ tipo: 'experto' }] } },
+      });
+    const [hoy, esteMes] = await Promise.all([usados(dia), usados(mes)]);
+    return hoy >= tope('tope_diario_agente', 200) || esteMes >= tope('tope_mensual_agente', 4000);
+  }
+
+  private async abrirCaso(usuarioId: string, historial: TurnoPrevio[], texto: string): Promise<string> {
+    const dicho = [...historial.filter((turno) => turno.lado === 'usuario').map((turno) => turno.texto), texto]
+      .filter((frase) => frase.trim().length > 1 && !pideAbrirCaso(frase) && !contieneDatoSensible(frase))
+      .map((frase) => textoSinSecretos(frase.trim()));
+    const descripcion = [...new Set(dicho)].join('\n').slice(0, 2000);
+    if (descripcion.length < 2) {
+      return 'Antes de abrir el caso, cuéntame en una frase qué problema tienes.';
+    }
+    const numero = await this.crearDelUsuario(usuarioId, descripcion);
+    await this.prisma.conversacionIa.create({
+      data: { usuarioId, decisiones: [{ tipo: 'crear_ticket', numero }] },
+    });
+    return numero
+      ? `Abrí el caso ${numero}. Un técnico continúa la atención.`
+      : 'No pude abrir el caso desde aquí porque no tienes un puesto registrado. Créalo en «Nuevo ticket».';
+  }
 
   async atender(usuarioId: string, textoOriginal: string, esImagen: boolean): Promise<string> {
     const texto = textoSinSecretos(textoOriginal);

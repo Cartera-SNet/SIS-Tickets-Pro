@@ -81,7 +81,7 @@ export function AccesoPage() {
   return (
     <main className="acceso-shell">
       <section className="acceso-card">
-        <MarcaSis className="marca-acceso" />
+        <MarcaSis className="marca-acceso" sobre="claro" />
         <h1>Empresa, sede y contacto</h1>
         <p>Confirma dónde trabajas y cómo te avisamos. Los datos de Esculapio o del catálogo local alimentan la sesión.</p>
         {token && (

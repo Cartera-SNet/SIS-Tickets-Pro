@@ -20,14 +20,18 @@ describe('leerEntorno', () => {
 
   it('avisa de los modos de demostración solo en producción', () => {
     const base = { DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave' };
-    expect(avisosProduccion(leerEntorno({ ...base, NODE_ENV: 'production' }))).toHaveLength(3);
+    expect(avisosProduccion(leerEntorno({ ...base, NODE_ENV: 'production' }))).toHaveLength(2);
     expect(avisosProduccion(leerEntorno({}))).toEqual([]);
     const real = leerEntorno({
       ...base,
       NODE_ENV: 'production',
       AUTH_MODE: 'oidc',
       ESCULAPIO_MODE: 'real',
+      GOOGLE_AUTH_ACTIVO: 'si',
       GOOGLE_AUTH_MODE: 'real',
+      GOOGLE_CLIENT_ID: 'cliente',
+      GOOGLE_CLIENT_SECRET: 'secreto',
+      GOOGLE_REDIRECT_URI: 'https://mesa.test/auth/google/callback',
       ESCULAPIO_API_KEY: 'clave',
     });
     expect(avisosProduccion(real)).toEqual([]);
@@ -36,8 +40,28 @@ describe('leerEntorno', () => {
       NODE_ENV: 'production',
       AUTH_MODE: 'oidc',
       ESCULAPIO_MODE: 'real',
+      GOOGLE_AUTH_ACTIVO: 'si',
       GOOGLE_AUTH_MODE: 'real',
     });
-    expect(avisosProduccion(sinClave)).toEqual([expect.stringContaining('ESCULAPIO_API_KEY')]);
+    expect(avisosProduccion(sinClave)).toEqual([
+      expect.stringContaining('ESCULAPIO_API_KEY'),
+      expect.stringContaining('GOOGLE_CLIENT_ID'),
+    ]);
+  });
+
+  it('deja el ingreso con Google apagado salvo que se active', () => {
+    expect(leerEntorno({}).googleActivo).toBe(false);
+    expect(leerEntorno({ GOOGLE_AUTH_ACTIVO: 'si' }).googleActivo).toBe(true);
+    expect(leerEntorno({ GOOGLE_AUTH_ACTIVO: 'no' }).googleActivo).toBe(false);
+  });
+
+  it('con Claude no pide LLM_BASE_URL, pero sí la clave y el modelo', () => {
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x' };
+    const completo = leerEntorno({ ...base, LLM_MODE: 'real', LLM_PROVIDER: 'anthropic', LLM_API_KEY: 'k', LLM_MODEL: 'm' });
+    expect(completo.llmProveedor).toBe('anthropic');
+    expect(avisosProduccion(completo)).toEqual([]);
+    const sinClave = leerEntorno({ ...base, LLM_MODE: 'real', LLM_PROVIDER: 'anthropic' });
+    expect(avisosProduccion(sinClave)).toEqual([expect.stringContaining('LLM_PROVIDER=anthropic')]);
+    expect(leerEntorno({}).llmProveedor).toBe('openai');
   });
 });

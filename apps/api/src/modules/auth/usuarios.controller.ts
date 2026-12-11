@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -57,6 +58,7 @@ export class UsuariosController {
         esJefeArea: true,
         celular: true,
         correoGoogle: true,
+        niveles: { select: { nivel: true } },
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
       },
@@ -67,10 +69,17 @@ export class UsuariosController {
   @CualquierPermiso('usuarios.administrar')
   async editar(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() cuerpo: { rol?: 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR'; sedeId?: string; areaId?: string; activo?: boolean; esJefeArea?: boolean },
+    @Body() cuerpo: { rol?: 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR'; sedeId?: string; areaId?: string; activo?: boolean; esJefeArea?: boolean; niveles?: string[] },
     @Req() peticion: Request,
   ) {
     const previo = await this.prisma.usuario.findUnique({ where: { id }, select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true } });
+    if (Array.isArray(cuerpo.niveles)) {
+      const validos = [...new Set(cuerpo.niveles.filter((nivel): nivel is 'N1' | 'N2' | 'N3' => ['N1', 'N2', 'N3'].includes(nivel)))];
+      await this.prisma.$transaction([
+        this.prisma.usuarioNivelAtencion.deleteMany({ where: { usuarioId: id } }),
+        this.prisma.usuarioNivelAtencion.createMany({ data: validos.map((nivel) => ({ usuarioId: id, nivel })) }),
+      ]);
+    }
     const actualizado = await this.prisma.usuario.update({
       where: { id },
       data: {
@@ -110,7 +119,8 @@ export class UsuariosController {
   sinCorreo(@Body() cuerpo: SinCorreoDto) {
     return this.prisma.usuario.create({
       data: {
-        nombre: cuerpo.nombre.trim(),
+        nombre: normalizarNombre(cuerpo.nombre),
+        nombreConfirmado: true,
         celular: cuerpo.celular.trim(),
         celularVerificado: false,
         rol: 'SOLICITANTE',

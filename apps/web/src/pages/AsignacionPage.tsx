@@ -7,8 +7,8 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { claseNivel } from '../ui/etiquetas';
 
 type Carga = {
-  pendientes: { id: string; numero: string; titulo: string; nivel: string; estado: string }[];
-  tecnicos: { id: string; nombre: string; sede: string; niveles: string[]; abiertos: number }[];
+  pendientes: { id: string; numero: string; titulo: string; nivel: string; estado: string; sede?: string }[];
+  tecnicos: { id: string; nombre: string; esAdmin?: boolean; sede: string; niveles: string[]; abiertos: number }[];
 };
 
 export function AsignacionPage() {
@@ -48,7 +48,7 @@ export function AsignacionPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Asignación</h1>
-          <p>Asigna casos pendientes a un técnico o administrador. No se pide motivo: solo el responsable.</p>
+          <p>Asigna cada caso a un técnico de su mismo nivel (un ticket N2 va a un técnico N2) o a un administrador. No se pide motivo: solo el responsable.</p>
         </div>
         <Button onClick={cargar}>Actualizar</Button>
       </div>
@@ -69,6 +69,7 @@ export function AsignacionPage() {
                 <tr>
                   <th>Ticket</th>
                   <th>Asunto</th>
+                  <th>Sede</th>
                   <th>Nivel</th>
                   <th>Asignar a</th>
                 </tr>
@@ -80,18 +81,23 @@ export function AsignacionPage() {
                       <Link to={`/tickets/${ticket.id}`}>{ticket.numero}</Link>
                     </td>
                     <td>{ticket.titulo}</td>
+                    <td>{ticket.sede || '—'}</td>
                     <td>
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>
                     </td>
                     <td>
                       <Select
-                        style={{ minWidth: 220 }}
-                        placeholder="Técnico o admin"
+                        style={{ minWidth: 240 }}
+                        popupMatchSelectWidth={false}
+                        placeholder={`Técnico ${ticket.nivel} o administrador`}
                         loading={asignando === ticket.id}
-                        options={(carga?.tecnicos ?? []).map((tecnico) => ({
-                          value: tecnico.id,
-                          label: `${tecnico.nombre} · ${tecnico.abiertos} abiertos`,
-                        }))}
+                        notFoundContent={`No hay técnicos de ${ticket.nivel}. Asigna el nivel en Configuración → Usuarios.`}
+                        options={(carga?.tecnicos ?? [])
+                          .filter((tecnico) => tecnico.esAdmin || tecnico.niveles.includes(ticket.nivel))
+                          .map((tecnico) => ({
+                            value: tecnico.id,
+                            label: `${tecnico.nombre} · ${tecnico.esAdmin ? 'N1-N2-N3' : tecnico.niveles.join('-')} · ${tecnico.sede || 'Sin sede'} · ${tecnico.abiertos} abiertos`,
+                          }))}
                         onChange={(valor) => void asignar(ticket.id, valor)}
                       />
                     </td>
@@ -122,7 +128,7 @@ export function AsignacionPage() {
                 <tr key={tecnico.id}>
                   <td>{tecnico.nombre}</td>
                   <td>{tecnico.sede || '—'}</td>
-                  <td>{tecnico.niveles.join(', ') || '—'}</td>
+                  <td>{tecnico.niveles.length > 0 ? tecnico.niveles.map((nivel) => <span key={nivel} className={claseNivel(nivel)} style={{ marginRight: 4 }}>{nivel}</span>) : <span className="chip chip-peligro">Sin nivel</span>}</td>
                   <td>{tecnico.abiertos}</td>
                 </tr>
               ))}

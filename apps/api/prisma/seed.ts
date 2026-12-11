@@ -180,6 +180,9 @@ async function main(): Promise<void> {
     create: {
       id: IDS.ana,
       nombre: 'Ana Gómez',
+      nombres: 'Ana',
+      apellidos: 'Gómez',
+      nombreConfirmado: true,
       correoGoogle: 'ana.gomez@example.com',
       correoNotificaciones: 'ana.gomez@example.com',
       rol: 'SOLICITANTE',
@@ -196,6 +199,9 @@ async function main(): Promise<void> {
     create: {
       id: IDS.luis,
       nombre: 'Luis Pérez',
+      nombres: 'Luis',
+      apellidos: 'Pérez',
+      nombreConfirmado: true,
       correoGoogle: 'luis.perez@example.com',
       correoNotificaciones: 'luis.perez@example.com',
       celular: '3000000000',
@@ -213,6 +219,9 @@ async function main(): Promise<void> {
     create: {
       id: IDS.marta,
       nombre: 'Marta Ruiz',
+      nombres: 'Marta',
+      apellidos: 'Ruiz',
+      nombreConfirmado: true,
       correoGoogle: 'marta.ruiz@example.com',
       correoNotificaciones: 'marta.ruiz@example.com',
       rol: 'ADMINISTRADOR',

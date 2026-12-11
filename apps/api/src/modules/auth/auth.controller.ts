@@ -10,6 +10,7 @@ import {
   DevLoginDto,
   GoogleCallbackDto,
   LoginEsculapioDto,
+  NombreDto,
   PerfilDto,
 } from './auth.dto';
 import { AuthService } from './auth.service';
@@ -31,6 +32,12 @@ export class AuthController {
   @Get('servidores')
   async servidores() {
     return { servidores: await this.auth.servidores() };
+  }
+
+  /** Qué formas de ingreso están activas (la pantalla de ingreso muestra solo esas). */
+  @Get('opciones')
+  opciones() {
+    return this.auth.opciones();
   }
 
   @Get('catalogo')
@@ -65,7 +72,7 @@ export class AuthController {
 
   @Post('google/callback')
   callbackGoogle(@Body() cuerpo: GoogleCallbackDto) {
-    return this.auth.callbackGoogleMock(cuerpo.state);
+    return this.auth.callbackGoogle(cuerpo.state, cuerpo.code);
   }
 
   @Post('google/completar')
@@ -125,6 +132,13 @@ export class AuthController {
   @UseGuards(SesionGuard)
   perfil(@Req() peticion: Request, @Body() cuerpo: PerfilDto) {
     return this.auth.guardarPerfil(peticion.usuario!.id, cuerpo);
+  }
+
+  /** Primer ingreso: guarda nombres y apellidos. Funciona aunque la cuenta esté pendiente de aprobación. */
+  @Post('nombre')
+  @UseGuards(SesionGuard)
+  nombre(@Req() peticion: Request, @Body() cuerpo: NombreDto) {
+    return this.auth.guardarNombre(peticion.usuario!.id, cuerpo);
   }
 
   @Post('celular/confirmar')

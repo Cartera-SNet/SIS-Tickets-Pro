@@ -71,11 +71,33 @@ No cargues pacientes ni datos reales hasta cambiar esto:
 | `ESCULAPIO_MODE` | `real` (necesita que `ESCULAPIO_BASE_URL` sea alcanzable desde Railway) |
 | `GOOGLE_AUTH_MODE` | `real`, con `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI=https://<tu-dominio>/auth/google/callback` |
 | `WHATSAPP_MODE` | `real`, con `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` y un `WHATSAPP_VERIFY_TOKEN` propio |
-| `LLM_MODE` | `real`, con `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL` |
+| `LLM_MODE` | `real`, con `LLM_PROVIDER=anthropic`, `LLM_API_KEY` y `LLM_MODEL` (o, con otro proveedor, `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL`) |
 
 El webhook de WhatsApp queda en `https://<tu-dominio>/webhook/whatsapp`.
 
-Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja definidos los usuarios reales (ingreso por Esculapio o Gmail, o `SKIP_SEED=true` y carga directa en la base).
+Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja definidos los usuarios reales (ingreso por Esculapio o Google, o `SKIP_SEED=true` y carga directa en la base).
+
+## Ingreso con Google (Gmail)
+
+El ingreso con Google está **apagado por defecto**: el botón no aparece y sus rutas responden «no disponible». Para encenderlo pon `GOOGLE_AUTH_ACTIVO=si` y sigue los pasos de abajo (con `GOOGLE_AUTH_MODE=real` para cuentas reales). Para apagarlo de nuevo, quita la variable o ponla en `no`; no se pierde nada del código. El botón **Continuar con Google** sirve para un @gmail.com o para un correo de empresa que use Google:
+
+1. En [Google Cloud Console](https://console.cloud.google.com/) crea (o abre) un proyecto, entra a **APIs y servicios → Pantalla de consentimiento de OAuth** y configúrala (tipo *Externo* si los usuarios no son de un solo dominio). Los permisos que se piden son solo `openid`, `email` y `profile`.
+2. En **Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo **Aplicación web**. En *URI de redireccionamiento autorizados* agrega **exactamente** `https://<tu-dominio>/auth/google/callback` (con `https`, sin barra final).
+3. En Railway → Variables del servicio de la API:
+
+| Variable | Valor |
+|---|---|
+| `GOOGLE_AUTH_ACTIVO` | `si` (sin esta variable el ingreso con Google queda apagado) |
+| `GOOGLE_AUTH_MODE` | `real` |
+| `GOOGLE_CLIENT_ID` | el ID de cliente de Google |
+| `GOOGLE_CLIENT_SECRET` | el secreto de cliente (solo en Railway, nunca en el código ni en el chat) |
+| `GOOGLE_REDIRECT_URI` | `https://<tu-dominio>/auth/google/callback`, idéntica a la del paso 2 |
+
+4. Redeploy y prueba: Ingreso → **Continuar con Google** → elige la cuenta → vuelve a la mesa de ayuda. La primera vez pide sede y área; las siguientes entra directo.
+
+Si la pantalla de consentimiento está en modo *Pruebas*, solo entran los correos agregados como *usuarios de prueba*; para abrirlo a todos hay que publicarla.
+
+Solo se aceptan correos que Google marca como verificados. En `mock` el botón entra con una cuenta de prueba.
 
 ## Variables opcionales
 
@@ -100,6 +122,34 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 3. Si `commit` no coincide (o `/api/preventivo/tipos` da 404), Railway **no** está sirviendo ese `main`.
 4. En el servicio: **Settings → Source** (repo `Cartera-SNet/SIS-Tickets-Pro`, rama `main`, auto-deploy ON) → pestaña **Deployments** → **Redeploy** del último o **Deploy** manual. Si el deploy falla, abre los logs del build.
 
+## Asistente con inteligencia artificial
+
+Sin estas variables el asistente (ASIS) funciona como antes. Para encenderlo con inteligencia artificial, en Variables del servicio:
+
+**Con Claude (Anthropic) — la opción recomendada:**
+
+| Variable | Valor |
+|---|---|
+| `LLM_MODE` | `real` |
+| `LLM_PROVIDER` | `anthropic` |
+| `LLM_API_KEY` | La clave de la cuenta de Anthropic (se paga por uso). Solo en Variables de Railway; nunca en el repositorio ni en el chat |
+| `LLM_MODEL` | Nombre del modelo de Claude. Por ejemplo `claude-sonnet-5-5` (mejor calidad) o `claude-haiku-5-5` (más económico y rápido). Acepta imágenes |
+| `AGENTE_PANTALLA` | `si` para mostrar el botón «Mostrar mi pantalla». Vacío o `no`: apagado |
+
+`LLM_BASE_URL` no hace falta con Anthropic (usa `https://api.anthropic.com/v1/`).
+
+**Con otro proveedor** que use el formato «chat completions»: deja `LLM_PROVIDER` vacío y pon `LLM_BASE_URL` (con su `/v1` si lo usa), `LLM_API_KEY` y `LLM_MODEL`.
+
+Si el asistente no responde, mira el log: la línea `agente_ia_sin_respuesta` trae lo que contestó Anthropic (`401` clave mala o sin permiso, `404` modelo que no existe, `429` demasiadas consultas o sin saldo).
+
+**Antes de poner `AGENTE_PANTALLA=si`:** el requerimiento (sección 7) dice que las imágenes no se envían al modelo porque el entorno es clínico y pueden contener datos de pacientes (Ley 1581/2012). Debe autorizarlo quien responde por esos datos. Con la IA encendida, el texto de las consultas también sale hacia el proveedor.
+
+El tope de consultas diario y mensual se cambia en Configuración → Agente IA. La imagen no se guarda en la base ni en el log.
+
+Solo cambia el chat de la web. WhatsApp sigue igual.
+
+En `docs/variables-railway.example.env` está la lista completa de variables, con los secretos como «pega aquí».
+
 ## Cómo leer el log
 
 Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` o `error`) y `message`; Railway muestra ese nivel. En **Deploy Logs** puedes filtrar con `level:error` o buscar por `evento`:
@@ -113,6 +163,11 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `error_en_peticion` | Una petición respondió 500 o más. Trae `requestId`, `method`, `route`, `status`, `usuarioId` y la causa. El `requestId` también le llega a quien vio el error en pantalla. |
 | `aviso_configuracion` | Aviso de configuración (por ejemplo `ESCULAPIO_MODE=mock`). No es un fallo. |
 | `esculapio_no_disponible` | Esculapio no respondió o rechazó la consulta. |
+| `google_ingreso_fallido` | Aviso: Google no confirmó el ingreso. `causa` trae lo que respondió Google: `invalid_grant` (código vencido o repetido, normalmente un reintento), `invalid_client` (`GOOGLE_CLIENT_ID` o `GOOGLE_CLIENT_SECRET` mal puestos) o `redirect_uri_mismatch` (la URI de Railway no es idéntica a la de Google Cloud). La persona ve «No pudimos confirmar tu cuenta de Google». |
+| `agente_ia_sin_respuesta` | Aviso: el asistente no pudo consultar el modelo. `causa` trae lo que respondió el proveedor (clave mala, sin saldo, modelo que no existe o no acepta imágenes). Revisa `LLM_PROVIDER`, `LLM_API_KEY` y `LLM_MODEL` (y `LLM_BASE_URL` si no usas Anthropic). |
+| `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |
+| `nombres_normalizados_fallo` | Aviso: no se pudo revisar los nombres al arrancar (normalmente la base aún no respondía). No afecta el servicio; se reintenta en el próximo arranque. `causa` trae el motivo. |
+| `acta_logo_no_disponible` | Aviso: no se pudo leer el logo de la empresa para el acta. El acta se genera igual, con el nombre escrito. Revisa `apps/web/public/logos-empresas/empresas.json`. |
 
 Las contraseñas de la base y los parámetros secretos se reemplazan por `***` antes de escribir el log. Los errores de **build** (compilación) salen en **Build Logs**, no en Deploy Logs: la línea con `error TS…` indica el archivo y la línea exacta. Los errores que ocurren en el navegador no llegan a este log.
 

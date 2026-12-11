@@ -9,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { dondeTickets, type Principal } from '../auth/reglas-acceso';
 import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
-import { validarEscalamiento, type Nivel } from './escalamiento';
+import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
@@ -463,6 +463,17 @@ export class TicketsService {
         })
         .catch(() => undefined);
       this.tiempo.emitir(ticket.solicitanteId, 'ticket:resuelto', payload);
+      const admins = await this.avisos.idsAdministradores([ticket.solicitanteId, actor.id]);
+      await this.avisos
+        .avisar({
+          evento: 'ticket_resuelto',
+          usuarios: admins,
+          titulo: `${ticket.numero} pasó a validación`,
+          cuerpo: 'El técnico terminó el caso y espera que el solicitante confirme.',
+          ticketId: ticket.id,
+          clave: (usuarioId) => `resuelto:${ticket.id}:${usuarioId}:${Date.now()}`,
+        })
+        .catch(() => undefined);
     }
     return payload;
   }
@@ -1116,9 +1127,10 @@ export class TicketsService {
         },
       },
     });
+    const adminsEscalamiento = await this.avisos.idsAdministradores([ticket.solicitanteId, responsable.id, actor.id]);
     await this.avisos.avisar({
       evento: 'cambio_nivel',
-      usuarios: [ticket.solicitanteId, responsable.id],
+      usuarios: [ticket.solicitanteId, responsable.id, ...adminsEscalamiento],
       titulo: `${ticket.numero} escaló a ${entrada.nivelDestino}`,
       cuerpo: `Quedó asignado a ${responsable.nombre}.`,
       clave: () => `nivel:${ticketId}:${entrada.nivelDestino}:${Date.now()}`,
@@ -1193,9 +1205,17 @@ export class TicketsService {
       },
     });
     return {
-      pendientes,
+      pendientes: pendientes.map((ticket) => ({
+        id: ticket.id,
+        numero: ticket.numero,
+        titulo: ticket.titulo,
+        nivel: ticket.nivel,
+        estado: ticket.estado,
+        sede: ticket.sede?.nombre ?? '',
+      })),
       tecnicos: tecnicos.map((tecnico) => ({
         id: tecnico.id,
+        esAdmin: tecnico.rol === 'ADMINISTRADOR',
         nombre: tecnico.rol === 'ADMINISTRADOR' ? `${tecnico.nombre} (Admin)` : tecnico.nombre,
         sede: tecnico.sede?.nombre ?? '',
         niveles: tecnico.rol === 'ADMINISTRADOR' ? ['N1', 'N2', 'N3'] : tecnico.niveles.map((nivel) => nivel.nivel),
@@ -1218,13 +1238,21 @@ export class TicketsService {
         deletedAt: null,
         OR: [{ rol: 'TECNICO' }, { rol: 'ADMINISTRADOR' }],
       },
-      select: { id: true, nombre: true },
+      select: { id: true, nombre: true, rol: true, niveles: { select: { nivel: true } } },
     });
     if (!responsable) {
       throw new HttpException(
         { code: 'validation_error', message: 'El responsable debe ser un técnico o administrador activo.' },
         HttpStatus.BAD_REQUEST,
       );
+    }
+    const regla = validarAsignacionPorNivel({
+      nivelTicket: ticket.nivel as Nivel,
+      rolResponsable: responsable.rol === 'ADMINISTRADOR' ? 'ADMINISTRADOR' : 'TECNICO',
+      nivelesResponsable: responsable.niveles.map((fila) => fila.nivel as Nivel),
+    });
+    if (!regla.ok) {
+      throw new HttpException({ code: 'validation_error', message: regla.mensaje }, HttpStatus.BAD_REQUEST);
     }
     const estado =
       ticket.estado === 'NUEVO' || ticket.estado === 'ESCALADO' || ticket.estado === 'REABIERTO' ? 'ASIGNADO' : ticket.estado;

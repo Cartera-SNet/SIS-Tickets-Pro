@@ -1,8 +1,9 @@
-import { MATRIZ_DEFECTO, canalesPara, matrizValida } from './matriz';
+import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida } from './matriz';
 
 describe('matriz de avisos', () => {
-  it('trae los quince eventos de la sección 9', () => {
-    expect(MATRIZ_DEFECTO).toHaveLength(15);
+  it('trae los eventos de la sección 9 y el aviso de firma rechazada', () => {
+    expect(MATRIZ_DEFECTO).toHaveLength(16);
+    expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toContain('firma_rechazada');
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toContain('whatsapp_fallo');
   });
 
@@ -21,5 +22,13 @@ describe('matriz de avisos', () => {
   it('rechaza una matriz incompleta', () => {
     expect(matrizValida(MATRIZ_DEFECTO)).toBe(true);
     expect(matrizValida(MATRIZ_DEFECTO.slice(0, 14))).toBe(false);
+  });
+
+  it('acepta una matriz guardada antes del aviso de firma rechazada y la completa', () => {
+    const antigua = MATRIZ_DEFECTO.filter((fila) => fila.evento !== 'firma_rechazada');
+    expect(matrizValida(antigua)).toBe(true);
+    const completa = completarMatriz(antigua);
+    expect(completa).toHaveLength(16);
+    expect(completa.find((fila) => fila.evento === 'firma_rechazada')?.web).toBe('si');
   });
 });

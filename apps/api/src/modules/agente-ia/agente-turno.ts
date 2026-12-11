@@ -55,6 +55,15 @@ export function decidirTurno(entrada: {
   return { tipo: 'crear_ticket', confianza: entrada.confianza };
 }
 
+export function contieneDatoSensible(texto: string): 'privacidad' | 'credencial' | null {
+  if (CLINICO.test(texto)) return 'privacidad';
+  return CREDENCIAL.test(texto) ? 'credencial' : null;
+}
+
+export function esFueraDeSoporte(texto: string): boolean {
+  return SOFTWARE.test(texto) || ESTADO.test(texto);
+}
+
 export function textoSinSecretos(texto: string): string {
   return texto.replace(/\b(contraseña|password|clave)(\s+es)?\s+\S+/gi, '$1 ***');
 }

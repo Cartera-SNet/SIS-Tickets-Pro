@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 183 941" preserveAspectRatio="none">
+<defs>
+<linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00a9ad"/><stop offset=".42" stop-color="#047a82"/><stop offset=".7" stop-color="#056e7d"/><stop offset="1" stop-color="#05806f"/></linearGradient>
+<linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#28b84f"/><stop offset="1" stop-color="#0aa88f"/></linearGradient>
+<linearGradient id="c" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#0fa76a"/><stop offset="1" stop-color="#3dbb4c"/></linearGradient>
+</defs>
+<rect width="183" height="941" fill="url(#a)"/>
+<path d="M0 0H120C95 40 70 70 0 118Z" fill="#17bdb9" opacity=".45"/>
+<path d="M0 0H70C50 25 25 45 0 60Z" fill="#35d1c4" opacity=".35"/>
+<path d="M0 668C60 640 150 660 183 735V941H0Z" fill="url(#b)" opacity=".55"/>
+<path d="M0 760C70 720 150 740 183 800V941H0Z" fill="url(#c)" opacity=".85"/>
+<path d="M0 858C60 800 140 810 183 860V941H0Z" fill="#14a35c" opacity=".7"/>
+</svg>

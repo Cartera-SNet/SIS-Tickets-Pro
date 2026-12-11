@@ -76,7 +76,7 @@ Integraciones (modo `mock` por defecto → `real` cuando haya credenciales):
 | Prefijo | Uso |
 |---|---|
 | `WHATSAPP_*` | Agente N1 por WhatsApp |
-| `LLM_*` | Modelo del agente |
+| `LLM_*` | Modelo del asistente ASIS (`LLM_PROVIDER=anthropic` para Claude) |
 | `GOOGLE_*` / OIDC Esculapio | Login real |
 | `ESCULAPIO_*` | Directorio / identidad institucional |
 

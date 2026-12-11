@@ -4,6 +4,12 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
+import './tema-claro.css';
+import { aplicarTema } from './ui/tema-color';
+import { prepararTimbre } from './ui/timbre';
+
+aplicarTema();
+prepararTimbre();
 
 const raiz = document.getElementById('root');
 if (!raiz) {

@@ -38,6 +38,54 @@ const SECCIONES: Seccion[] = [
     ],
   },
   {
+    titulo: 'Ingresar a la mesa de ayuda',
+    quien: 'Todos',
+    pasos: [
+      'Si tiene usuario de Esculapio: escriba el usuario y la contraseña, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar».',
+      'Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.',
+      'El ingreso con Google está apagado por ahora: entre siempre con su usuario de Esculapio.',
+    ],
+  },
+  {
+    titulo: 'Su nombre (primer ingreso)',
+    quien: 'Todos',
+    pasos: [
+      'La primera vez que entra aparece una ventana en el centro: «Asignar nombre».',
+      'Escriba sus Nombres y sus Apellidos. Las dos casillas son obligatorias y puede poner uno o varios.',
+      'No importa si escribe en mayúsculas o minúsculas: el sistema lo guarda siempre con la primera letra de cada nombre y apellido en mayúscula («ANIBAL CASTRO» queda «Anibal Castro»).',
+      'Toque «Guardar y continuar». Ese es el nombre que verá en sus tickets y en las actas.',
+    ],
+  },
+  {
+    titulo: 'Avisos con ventana y sonido',
+    quien: 'Todos',
+    pasos: [
+      'Cuando llega una notificación nueva (le asignaron un ticket, le respondieron, un caso se solucionó, hay un acta por firmar) aparece al instante una ventana en el centro y suena un timbre.',
+      'Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo que hacía. Si llegan varias, salen una tras otra; con «Cerrar todas» las despeja.',
+      'El botón del altavoz (arriba, junto a la luna) silencia o activa el sonido. La ventana sigue saliendo aunque silencie el sonido.',
+      'Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.',
+      'Administradores: además de los tickets nuevos, reciben aviso cuando un caso se escala, pasa a validación, un acta queda firmada o el solicitante rechaza una firma. Los técnicos también reciben el aviso del rechazo, con el motivo.',
+    ],
+  },
+  {
+    titulo: 'Asignar por nivel y niveles de cada técnico',
+    quien: 'Administrador',
+    pasos: [
+      'En «Asignación», la lista de cada ticket muestra solo a los técnicos de su mismo nivel (un ticket N2 va a un técnico N2) y a los administradores, que atienden todos los niveles. Verá sus niveles, su sede y cuántos tickets abiertos tienen.',
+      'Para que un técnico reciba tickets, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención» (N1 remoto, N2 en sitio, N3 especialista).',
+      'Un técnico sin nivel no aparece en la lista de asignar.',
+    ],
+  },
+  {
+    titulo: 'Modo claro y modo oscuro',
+    quien: 'Todos',
+    pasos: [
+      'La página abre en modo claro (fondo azul muy suave y menú verde).',
+      'Si la pantalla le cansa la vista, toque el botón de la luna, arriba junto a la campana: cambia a modo oscuro.',
+      'Para volver al modo claro toque el botón del sol. La página recuerda su elección en este equipo.',
+    ],
+  },
+  {
     titulo: 'Inicio',
     quien: 'Todos',
     pasos: ['Es el resumen del día: casos abiertos, vencimientos y accesos rápidos.', 'Desde aquí puedes ir a tus tickets o crear uno nuevo.'],
@@ -88,11 +136,16 @@ const SECCIONES: Seccion[] = [
     pasos: ['Asignación: reparte los casos entre técnicos según su nivel y carga.', 'Descartes: revisa casos que se descartaron y por qué.'],
   },
   {
-    titulo: 'Agente IA (flotante)',
+    titulo: 'Asistente (flotante)',
     quien: 'Todos',
     pasos: [
-      'No hay un módulo aparte: usa el ícono flotante del robot abajo a la derecha.',
+      'No hay un módulo aparte: usa el ícono flotante del asistente abajo a la derecha.',
+      'Al entrar sale un saludo junto al ícono: «Hola, soy ASIS, tu asistente de TI. ¿En qué te puedo ayudar?». Aparece una vez por sesión, se esconde solo y, si lo toca, abre el chat.',
       'Consultas de equipo, red o apps básicas desde cualquier pantalla.',
+      'Si la inteligencia artificial está conectada, ASIS responde como experto en TI: soporte de equipos, redes, cableado, enlaces, HTTP y HTTPS y buenas prácticas ITIL.',
+      '«Abrir un caso»: crea el ticket con lo que le contaste y lo atiende un técnico.',
+      '«Mostrar mi pantalla» (solo si la mesa lo activó, y desde un computador): eliges qué mostrar, se toma una sola foto y la revisas antes de enviarla. No queda grabando ni puede manejar tu equipo.',
+      'Antes de enviar una foto, cierra todo lo que tenga datos de pacientes, contraseñas o documentos.',
     ],
   },
   {
@@ -105,6 +158,10 @@ const SECCIONES: Seccion[] = [
     quien: 'Técnico / Administrador',
     pasos: [
       'Genera el acta desde el seguimiento del ticket: incluye ID/consecutivo, equipo, fechas, solución, evidencias y confirmación.',
+      'La hoja lleva el logo de la empresa que se eligió al entrar. Si esa empresa aún no tiene logo, sale su nombre.',
+      'Firma primero el técnico, dentro del recuadro. Luego el solicitante (o el jefe de área en un preventivo): ahí mismo, con el código que le llega, o desde un enlace en su propio equipo.',
+      'Las dos firmas se ven en la pantalla del acta, tanto para el técnico como para el solicitante, sin fondo blanco, y salen igual en el PDF.',
+      'El PDF se puede descargar cuando las dos personas han firmado.',
       'Cualquier persona puede verificar un acta en la página «Verificar» con su código.',
     ],
   },

@@ -1,6 +1,6 @@
 export type BloquesActa = {
   identificacion: { numero: string; version: number; referencia: string; ticketId?: string };
-  personas: { solicitante: string; sede: string; ubicacion: string; tecnico?: string };
+  personas: { solicitante: string; sede: string; ubicacion: string; tecnico?: string; empresa?: string };
   equipo: { placa: string | null; serial: string | null; nombre?: string | null };
   fechas: {
     apertura: string;
@@ -23,6 +23,7 @@ export function armarBloques(entrada: {
   ticketId?: string;
   solicitante: string;
   tecnico?: string;
+  empresa?: string;
   sede: string;
   ubicacion: string;
   placa: string | null;
@@ -53,6 +54,7 @@ export function armarBloques(entrada: {
       sede: entrada.sede,
       ubicacion: entrada.ubicacion,
       tecnico: entrada.tecnico,
+      empresa: entrada.empresa,
     },
     equipo: {
       placa: entrada.placa,
@@ -77,4 +79,28 @@ export function armarBloques(entrada: {
     confirmacionSolicitante: entrada.confirmacionSolicitante ?? null,
     firmas: [],
   };
+}
+
+export type FilaChequeo = { itemId: string; texto: string; resultado: string };
+
+type ItemPlan = { id?: string; texto?: string; unidad?: string };
+type Resultado = { itemId?: string; valor?: string; foto?: boolean };
+
+/** Une la lista del plan con lo que registró el técnico, para que el acta diga qué se revisó y no solo códigos. */
+export function armarChequeo(plan: unknown, resultados: unknown): FilaChequeo[] {
+  const lista = Array.isArray(plan) ? plan : (plan as { items?: unknown } | null)?.items;
+  const items = Array.isArray(lista) ? (lista as ItemPlan[]) : [];
+  const filas = Array.isArray(resultados) ? (resultados as Resultado[]) : [];
+  return filas.map((fila) => {
+    const item = items.find((candidato) => candidato.id === fila.itemId);
+    const valor = fila.valor?.trim();
+    const texto = valor === 'si' ? 'Sí' : valor === 'no' ? 'No' : valor;
+    const medida = texto && item?.unidad ? `${texto} ${item.unidad}` : texto;
+    const partes = [medida, fila.foto ? 'Foto registrada' : null].filter(Boolean);
+    return {
+      itemId: fila.itemId ?? '',
+      texto: item?.texto ?? fila.itemId ?? 'Ítem',
+      resultado: partes.join(' · ') || 'Sin registrar',
+    };
+  });
 }

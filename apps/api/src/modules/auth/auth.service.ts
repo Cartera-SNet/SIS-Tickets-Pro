@@ -6,6 +6,7 @@ import {
   Logger,
   forwardRef,
   NotFoundException,
+  OnApplicationBootstrap,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -13,6 +14,9 @@ import type { EmpresaEsculapio, EsculapioClient, GoogleAuthProvider } from '../.
 import { ESCULAPIO, GOOGLE_AUTH } from '../../adapters/adaptadores.module';
 import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
+import { describirError, registrar } from '../../common/log/registro';
+import { esNombrePersonaValido, nombreCompleto, normalizarNombre } from '@sis/shared';
+import { normalizarNombresExistentes } from './nombres-existentes';
 import { ColaService } from '../cola/cola.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { codigoSeis, crearPkce, hashToken, tokenOpaco } from './cripto';
@@ -32,7 +36,7 @@ const CODIGO_MS = 10 * 60 * 1000;
 const VERSION_DATOS = 'LEY-1581-2012';
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnApplicationBootstrap {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
@@ -42,6 +46,27 @@ export class AuthService {
     @Inject(forwardRef(() => ColaService)) private readonly cola: ColaService,
     @Inject(ENTORNO) private readonly entorno: Entorno,
   ) {}
+
+  /** Al arrancar: deja con mayúscula inicial los nombres que ya estaban guardados (repetible, no daña nada). */
+  async onApplicationBootstrap(): Promise<void> {
+    if (!process.env.DATABASE_URL) {
+      return;
+    }
+    try {
+      const cambiados = await normalizarNombresExistentes(this.prisma);
+      if (cambiados > 0) {
+        registrar('info', `Se corrigieron las mayúsculas de ${cambiados} nombre(s) de personas.`, {
+          evento: 'nombres_normalizados',
+          cambiados,
+        });
+      }
+    } catch (error) {
+      registrar('warn', 'No se pudieron revisar las mayúsculas de los nombres guardados. Se reintenta en el próximo arranque.', {
+        evento: 'nombres_normalizados_fallo',
+        causa: describirError(error),
+      });
+    }
+  }
 
   async servidores(): Promise<{ id: string; descripcion: string; ip: string; puerto: number; usuario: string }[]> {
     return this.enBase(async () => {
@@ -164,7 +189,19 @@ export class AuthService {
     });
   }
 
+  /** El ingreso con Google está apagado por defecto (GOOGLE_AUTH_ACTIVO). */
+  private exigirGoogleActivo(): void {
+    if (!this.entorno.googleActivo) {
+      throw new NotFoundException({ code: 'not_found', message: 'El ingreso con Google no está disponible por ahora.' });
+    }
+  }
+
+  opciones(): { google: boolean } {
+    return { google: this.entorno.googleActivo };
+  }
+
   async iniciarGoogle() {
+    this.exigirGoogleActivo();
     return this.enBase(async () => {
       const { verifier, challenge } = crearPkce();
       const state = tokenOpaco();
@@ -186,19 +223,33 @@ export class AuthService {
     });
   }
 
-  async callbackGoogleMock(state: string) {
+  async callbackGoogle(state: string, codigo?: string) {
+    this.exigirGoogleActivo();
     return this.enBase(async () => {
       const previa = await this.prisma.preautenticacion.findFirst({
-        where: { state, usado: false, metodo: 'GOOGLE', expira: { gt: new Date() } },
+        where: { state, usado: false, metodo: 'GOOGLE', correoGoogle: null, expira: { gt: new Date() } },
       });
       if (!previa) {
-        throw new UnauthorizedException({ code: 'unauthenticated', message: 'El ingreso con Gmail venció. Intenta de nuevo.' });
+        throw new UnauthorizedException({ code: 'unauthenticated', message: 'El ingreso con Google venció. Intenta de nuevo.' });
+      }
+      let persona: { correo: string; nombre: string | null };
+      try {
+        persona = await this.google.intercambiarCodigo(codigo, previa.codeVerifier ?? '');
+      } catch (error) {
+        registrar('warn', 'Google no confirmó el ingreso. Revisa GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y que GOOGLE_REDIRECT_URI sea idéntica a la registrada en Google Cloud.', {
+          evento: 'google_ingreso_fallido',
+          causa: describirError(error).mensaje,
+        });
+        throw new UnauthorizedException({
+          code: 'unauthenticated',
+          message: 'No pudimos confirmar tu cuenta de Google. Intenta de nuevo o ingresa con tu usuario de Esculapio.',
+        });
       }
       await this.prisma.preautenticacion.update({
         where: { id: previa.id },
-        data: { correoGoogle: 'persona.prueba@gmail.com', nombre: 'Persona Prueba' },
+        data: { correoGoogle: persona.correo, nombre: persona.nombre ?? persona.correo },
       });
-      return { token: state, correo: 'persona.prueba@gmail.com', nombre: 'Persona Prueba' };
+      return { token: state, correo: persona.correo, nombre: persona.nombre ?? persona.correo };
     });
   }
 
@@ -210,6 +261,7 @@ export class AuthService {
     ip: string;
     userAgent: string;
   }) {
+    this.exigirGoogleActivo();
     return this.enBase(async () => {
       const previa = await this.tomarPreauth(entrada.token, 'GOOGLE');
       if (!previa.correoGoogle) {
@@ -221,7 +273,7 @@ export class AuthService {
         existente ??
         (await this.prisma.usuario.create({
           data: {
-            nombre: previa.nombre ?? 'Colaborador',
+            nombre: normalizarNombre(previa.nombre ?? 'Colaborador'),
             correoGoogle: previa.correoGoogle,
             correoNotificaciones: entrada.correoNotificaciones,
             rol: 'SOLICITANTE',
@@ -303,7 +355,10 @@ export class AuthService {
       const usuario = sesion.usuario;
       return {
         id: usuario.id,
-        nombre: usuario.nombre,
+        nombre: normalizarNombre(usuario.nombre),
+        nombres: usuario.nombres,
+        apellidos: usuario.apellidos,
+        faltaNombre: !usuario.nombreConfirmado,
         rol: usuario.rol,
         sedeId: usuario.sedeId,
         sedeNombre: usuario.sede?.nombre ?? null,
@@ -416,6 +471,28 @@ export class AuthService {
     });
   }
 
+  /** Primer ingreso: la persona escribe su nombre completo (nombres y apellidos, ambos obligatorios). */
+  async guardarNombre(usuarioId: string, entrada: { nombres: string; apellidos: string }) {
+    if (!esNombrePersonaValido(entrada.nombres) || !esNombrePersonaValido(entrada.apellidos)) {
+      throw new HttpException(
+        {
+          code: 'validation_error',
+          message: 'Escribe tu nombre y tu apellido, solo con letras.',
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const nombres = normalizarNombre(entrada.nombres);
+    const apellidos = normalizarNombre(entrada.apellidos);
+    return this.enBase(async () => {
+      await this.prisma.usuario.update({
+        where: { id: usuarioId },
+        data: { nombres, apellidos, nombre: nombreCompleto(nombres, apellidos), nombreConfirmado: true },
+      });
+      return { nombre: nombreCompleto(nombres, apellidos), nombres, apellidos, faltaNombre: false };
+    });
+  }
+
   async catalogo() {
     return this.enBase(async () => {
       const [sedes, areas, ubicaciones] = await Promise.all([
@@ -507,7 +584,7 @@ export class AuthService {
     }
     return this.prisma.usuario.create({
       data: {
-        nombre: entrada.nombre,
+        nombre: normalizarNombre(entrada.nombre),
         usuarioEsculapio: entrada.usuario,
         servidorEsculapio: entrada.servidor,
         rol: 'SOLICITANTE',

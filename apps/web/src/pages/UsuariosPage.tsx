@@ -12,6 +12,7 @@ type Usuario = {
   activo: boolean;
   esJefeArea: boolean;
   celular: string | null;
+  niveles?: { nivel: string }[];
   sede: { nombre: string } | null;
   area: { nombre: string } | null;
 };
@@ -53,6 +54,16 @@ export function UsuariosPage() {
     }
   }
 
+  async function cambiarNiveles(id: string, niveles: string[]) {
+    try {
+      await api(`/api/usuarios/${id}`, { method: 'PATCH', body: { niveles } });
+      avisar('Niveles actualizados. Desde ahora solo recibirá tickets de esos niveles.');
+      cargar();
+    } catch (error) {
+      avisar(error instanceof ErrorHttp ? error.message : 'No se pudieron cambiar los niveles.');
+    }
+  }
+
   return (
     <section className="config-page">
       <ConfigSubnav actual="Usuarios y roles" />
@@ -80,6 +91,7 @@ export function UsuariosPage() {
                   <th>Contacto</th>
                   <th>Estado</th>
                   <th>Rol</th>
+                  <th>Niveles de atención</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,6 +120,26 @@ export function UsuariosPage() {
                           onChange={(valor) => void cambiarRol(usuario.id, valor)}
                         />
                       </div>
+                    </td>
+                    <td>
+                      {usuario.rol === 'TECNICO' ? (
+                        <Select
+                          mode="multiple"
+                          aria-label={`Niveles de ${usuario.nombre}`}
+                          style={{ minWidth: 200 }}
+                          placeholder="Sin nivel"
+                          title="Sin nivel no recibe tickets: elige al menos uno"
+                          value={(usuario.niveles ?? []).map((fila) => fila.nivel)}
+                          options={[
+                            { value: 'N1', label: 'N1 · remoto' },
+                            { value: 'N2', label: 'N2 · en sitio' },
+                            { value: 'N3', label: 'N3 · especialista' },
+                          ]}
+                          onChange={(valores) => void cambiarNiveles(usuario.id, valores)}
+                        />
+                      ) : (
+                        <span className="chip-suave">{usuario.rol === 'ADMINISTRADOR' ? 'Todos' : '—'}</span>
+                      )}
                     </td>
                   </tr>
                 ))}

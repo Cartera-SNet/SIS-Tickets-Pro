@@ -1,14 +1,19 @@
 import { Button, Input } from 'antd';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { mostrarAlerta } from '../ui/alerta';
+import { HojaActa, type ContenidoActa } from '../components/HojaActa';
+import { useLienzoFirma } from '../components/LienzoFirma';
+import { ESTADO_ACTA, METODO_FIRMA, fechaActa } from '../ui/acta';
+import { normalizarNombre } from '../lib/nombre';
 
 type ActaDetalle = {
   id: string;
   numero: string;
   version: number;
   estado: string;
+  contenido: ContenidoActa;
   codigoVerificacion: string | null;
   tienePdf: boolean;
   ticket: { id: string; numero: string } | null;
@@ -21,84 +26,9 @@ type ActaDetalle = {
     metodo: string;
     fecha: string;
     firmante: string;
+    imagen?: string | null;
   }[];
 };
-
-const ETIQUETA_ESTADO: Record<string, string> = {
-  PENDIENTE_DE_FIRMA: 'Pendiente de firma',
-  CERRADO_CON_ACTA: 'Cerrada con acta',
-  CERRADO_SIN_FIRMA: 'Cerrada sin firma',
-  RECHAZADA: 'Rechazada',
-};
-
-function useLienzoFirma(habilitado: boolean) {
-  const ref = useRef<HTMLCanvasElement>(null);
-
-  const limpiar = useCallback(() => {
-    const canvas = ref.current;
-    const contexto = canvas?.getContext('2d');
-    if (!canvas || !contexto) {
-      return;
-    }
-    contexto.fillStyle = '#ffffff';
-    contexto.fillRect(0, 0, canvas.width, canvas.height);
-    contexto.beginPath();
-  }, []);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    if (!canvas) {
-      return;
-    }
-    const contexto = canvas.getContext('2d');
-    if (!contexto) {
-      return;
-    }
-    contexto.fillStyle = '#ffffff';
-    contexto.fillRect(0, 0, canvas.width, canvas.height);
-    contexto.strokeStyle = '#111111';
-    contexto.lineWidth = 2;
-    let activo = false;
-    const punto = (evento: PointerEvent) => {
-      const recta = canvas.getBoundingClientRect();
-      return { x: evento.clientX - recta.left, y: evento.clientY - recta.top };
-    };
-    const empezar = (evento: PointerEvent) => {
-      if (!habilitado) {
-        return;
-      }
-      activo = true;
-      const p = punto(evento);
-      contexto.beginPath();
-      contexto.moveTo(p.x, p.y);
-    };
-    const mover = (evento: PointerEvent) => {
-      if (!activo || !habilitado) {
-        return;
-      }
-      const p = punto(evento);
-      contexto.lineTo(p.x, p.y);
-      contexto.stroke();
-    };
-    const soltar = () => {
-      activo = false;
-    };
-    canvas.addEventListener('pointerdown', empezar);
-    canvas.addEventListener('pointermove', mover);
-    canvas.addEventListener('pointerup', soltar);
-    canvas.addEventListener('pointerleave', soltar);
-    return () => {
-      canvas.removeEventListener('pointerdown', empezar);
-      canvas.removeEventListener('pointermove', mover);
-      canvas.removeEventListener('pointerup', soltar);
-      canvas.removeEventListener('pointerleave', soltar);
-    };
-  }, [habilitado]);
-
-  const imagen = useCallback(() => ref.current?.toDataURL('image/png'), []);
-
-  return { ref, limpiar, imagen };
-}
 
 export function ActaDetallePage() {
   const { id = '' } = useParams();
@@ -140,156 +70,111 @@ export function ActaDetallePage() {
     }
   }
 
-  return (
-    <section>
-      <div className="pagina-cabecera">
-        <div>
-          <h1>
-            Firma presencial del acta{acta ? ` · ${acta.numero}` : ''}
-          </h1>
-          <p>
-            Opción A: el técnico firma primero; el solicitante confirma con el código de WhatsApp (5 min).
-            {acta && (
-              <>
-                {' '}
-                · Estado: <strong>{ETIQUETA_ESTADO[acta.estado] ?? acta.estado}</strong>
-                {acta.ticket && (
-                  <>
-                    {' '}
-                    · Ticket <Link to={`/tickets/${acta.ticket.id}`}>{acta.ticket.numero}</Link>
-                  </>
-                )}
-                {acta.orden && <> · Orden {acta.orden.numero}</>}
-              </>
-            )}
+  const preventivo = Boolean(acta && !acta.contenido.identificacion.ticketId);
+  const firmaDe = (rol: string) => acta?.firmas.find((firma) => firma.rol === rol && firma.resultado === 'FIRMO');
+
+  /** Recuadro de una firma que ya quedó registrada, o vacío si el acta se cerró sin ella. */
+  function firmaRegistrada(rol: string, titulo: string) {
+    const firma = firmaDe(rol);
+    return (
+      <>
+        <h3>{titulo}</h3>
+        {firma?.imagen ? (
+          <img className="hoja-firma-espacio" src={firma.imagen} alt={`Firma de ${firma.firmante}`} />
+        ) : (
+          <div className="hoja-firma-espacio">{firma ? 'Firmado, sin trazo dibujado' : 'Sin firma'}</div>
+        )}
+        {firma && (
+          <p className="hoja-firma-ayuda">
+            <strong>{normalizarNombre(firma.firmante)}</strong>
+            <br />
+            {fechaActa(firma.fecha)} · {METODO_FIRMA[firma.metodo] ?? firma.metodo}
           </p>
-        </div>
-        <Link to="/actas">Volver a las actas</Link>
+        )}
+      </>
+    );
+  }
+
+  const cuadroTecnico = puedeFirmarTecnico ? (
+    <>
+      <h3>Firma del técnico</h3>
+      <canvas
+        ref={lienzoTecnico.ref}
+        className="hoja-firma-espacio"
+        width={600}
+        height={200}
+        aria-label="Lienzo de firma del técnico"
+      />
+      <p className="hoja-firma-ayuda">Firma dentro del recuadro. El técnico firma primero.</p>
+      <div className="hoja-botones">
+        <Button
+          type="primary"
+          onClick={() =>
+            void ejecutar(async () => {
+              await api(`/api/actas/${id}/firma-tecnico`, {
+                method: 'POST',
+                body: { imagen: lienzoTecnico.imagen() },
+              });
+              void mostrarAlerta('Firmaste como técnico. Ahora pide el código o crea el enlace.', 'success');
+              await cargar();
+            })
+          }
+        >
+          Firmar como técnico
+        </Button>
+        <Button onClick={lienzoTecnico.limpiar}>Limpiar</Button>
       </div>
+    </>
+  ) : (
+    firmaRegistrada('TECNICO', 'Firma del técnico')
+  );
 
-      {cargando && <p>Cargando acta…</p>}
-      {!cargando && acta && !admiteFirma && (
-        <div className="info-discreta">
-          Esta acta está en estado <strong>{ETIQUETA_ESTADO[acta.estado] ?? acta.estado}</strong> y ya no admite
-          firmas.
-          {acta.codigoVerificacion ? ` Código de verificación: ${acta.codigoVerificacion}.` : ''}
-        </div>
-      )}
-
-      <div className="detalle-dos">
-        <article className="panel-tarjeta">
-          <h2>Paso 1 · técnico</h2>
-          <p>
-            {tecnicoFirmo
-              ? 'El técnico ya firmó esta acta. Ahora pide el código de WhatsApp o crea el enlace para el solicitante.'
-              : 'Firma con tu sesión. Sin esta firma no se pasa al solicitante.'}
-          </p>
-          <canvas
-            ref={lienzoTecnico.ref}
-            className="firma-lienzo"
-            width={420}
-            height={140}
-            aria-label="Lienzo de firma del técnico"
-            style={!puedeFirmarTecnico ? { opacity: 0.55, pointerEvents: 'none' } : undefined}
-          />
-          <div className="filtros-fila" style={{ marginTop: 12 }}>
-            <Button onClick={lienzoTecnico.limpiar} disabled={!puedeFirmarTecnico}>
-              Limpiar firma
-            </Button>
+  const tituloSegunda = preventivo ? 'Firma del jefe de área' : 'Firma del solicitante';
+  const cuadroSolicitante = puedeFirmarSolicitante ? (
+    <>
+      <h3>{tituloSegunda}</h3>
+      <canvas
+        ref={lienzoSolicitante.ref}
+        className="hoja-firma-espacio"
+        width={600}
+        height={200}
+        aria-label="Lienzo de firma del solicitante"
+      />
+      <p className="hoja-firma-ayuda">
+        Si firma aquí mismo: pide el código, que le llega a esa persona, y que lo escriba antes de firmar.
+      </p>
+      <div className="hoja-botones">
+        <Button
+          onClick={() =>
+            void ejecutar(async () => {
+              const cuerpo = await api<{ codigoPrueba?: string }>(`/api/actas/${id}/codigo`, { method: 'POST' });
+              void mostrarAlerta(
+                cuerpo.codigoPrueba ? `Código de prueba: ${cuerpo.codigoPrueba}` : 'Código enviado.',
+                'info',
+              );
+            })
+          }
+        >
+          Pedir código
+        </Button>
+        <Button onClick={lienzoSolicitante.limpiar}>Limpiar</Button>
+      </div>
+      <Input
+        style={{ maxWidth: 220 }}
+        value={codigo}
+        onChange={(evento) => setCodigo(evento.target.value)}
+        placeholder="Código de 6 dígitos"
+        maxLength={6}
+      />
+      <Input.TextArea
+        value={motivo}
+        onChange={(evento) => setMotivo(evento.target.value)}
+        placeholder="Si no quedó resuelto, escribe aquí el motivo"
+        rows={2}
+      />
+      <div className="hoja-botones">
             <Button
               type="primary"
-              disabled={!puedeFirmarTecnico}
-              onClick={() =>
-                void ejecutar(async () => {
-                  await api(`/api/actas/${id}/firma-tecnico`, {
-                    method: 'POST',
-                    body: { imagen: lienzoTecnico.imagen() },
-                  });
-                  void mostrarAlerta('Firmaste como técnico. Ahora pide el código o crea el enlace.', 'success');
-                  await cargar();
-                })
-              }
-            >
-              Firmar como técnico
-            </Button>
-            <Button
-              disabled={!puedeFirmarSolicitante}
-              onClick={() =>
-                void ejecutar(async () => {
-                  const cuerpo = await api<{ codigoPrueba?: string }>(`/api/actas/${id}/codigo`, { method: 'POST' });
-                  void mostrarAlerta(
-                    cuerpo.codigoPrueba ? `Código de prueba: ${cuerpo.codigoPrueba}` : 'Código enviado.',
-                    'info',
-                  );
-                })
-              }
-            >
-              Pedir código WhatsApp
-            </Button>
-            <Button
-              disabled={!puedeFirmarSolicitante}
-              onClick={() =>
-                void ejecutar(async () => {
-                  const cuerpo = await api<{ url: string; venceHoras?: number }>(`/api/actas/${id}/enlace`, {
-                    method: 'POST',
-                  });
-                  setEnlace(cuerpo.url);
-                  void mostrarAlerta(
-                    cuerpo.venceHoras
-                      ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
-                      : 'Enlace de un solo uso creado.',
-                    'success',
-                  );
-                })
-              }
-            >
-              Crear enlace (opción B)
-            </Button>
-          </div>
-        </article>
-
-        <article className="panel-tarjeta">
-          <h2>Paso 2 · solicitante</h2>
-          <p>
-            {puedeFirmarSolicitante
-              ? 'En el mismo dispositivo. El código prueba la identidad; la traza sola no basta.'
-              : !admiteFirma && acta
-                ? 'Esta acta ya fue cerrada.'
-                : 'Se habilita cuando el técnico firme en el Paso 1.'}
-          </p>
-          <canvas
-            ref={lienzoSolicitante.ref}
-            className="firma-lienzo"
-            width={420}
-            height={140}
-            aria-label="Lienzo de firma del solicitante"
-            style={!puedeFirmarSolicitante ? { opacity: 0.55, pointerEvents: 'none' } : undefined}
-          />
-          <div className="filtros-fila" style={{ marginTop: 12, marginBottom: 12 }}>
-            <Button onClick={lienzoSolicitante.limpiar} disabled={!puedeFirmarSolicitante}>
-              Limpiar firma
-            </Button>
-          </div>
-          <Input
-            style={{ maxWidth: 220, marginBottom: 12 }}
-            value={codigo}
-            onChange={(evento) => setCodigo(evento.target.value)}
-            placeholder="Código de 6 dígitos"
-            maxLength={6}
-            disabled={!puedeFirmarSolicitante}
-          />
-          <Input.TextArea
-            value={motivo}
-            onChange={(evento) => setMotivo(evento.target.value)}
-            placeholder="Observaciones o motivo si no quedó resuelto"
-            rows={3}
-            style={{ marginBottom: 12 }}
-            disabled={!puedeFirmarSolicitante}
-          />
-          <div className="filtros-fila">
-            <Button
-              type="primary"
-              disabled={!puedeFirmarSolicitante}
               onClick={() =>
                 void ejecutar(async () => {
                   const cuerpo = await api<{ codigo: string }>(`/api/actas/${id}/firma-solicitante`, {
@@ -306,7 +191,6 @@ export function ActaDetallePage() {
             </Button>
             <Button
               danger
-              disabled={!puedeFirmarSolicitante}
               onClick={() =>
                 void ejecutar(async () => {
                   await api(`/api/actas/${id}/rechazar`, { method: 'POST', body: { codigo, motivo } });
@@ -317,19 +201,75 @@ export function ActaDetallePage() {
             >
               No quedó resuelto
             </Button>
-          </div>
-          {enlace && (
-            <p style={{ marginTop: 12 }}>
-              Enlace: <a href={enlace}>{enlace}</a>
-            </p>
-          )}
-          {acta?.tienePdf && (
-            <p style={{ marginTop: 12 }}>
-              <a href={`/api/actas/${id}/pdf`}>Descargar PDF</a>
-            </p>
-          )}
-        </article>
+            <Button
+              onClick={() =>
+                void ejecutar(async () => {
+                  const cuerpo = await api<{ url: string; venceHoras?: number }>(`/api/actas/${id}/enlace`, {
+                    method: 'POST',
+                  });
+                  setEnlace(cuerpo.url);
+                  void mostrarAlerta(
+                    cuerpo.venceHoras
+                      ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
+                      : 'Enlace de un solo uso creado.',
+                    'success',
+                  );
+                })
+              }
+            >
+              Enviar enlace para firmar en otro equipo
+            </Button>
       </div>
+      {enlace && (
+        <p className="hoja-firma-ayuda">
+          Enlace: <a href={enlace}>{enlace}</a>
+        </p>
+      )}
+    </>
+  ) : admiteFirma ? (
+    <>
+      <h3>{tituloSegunda}</h3>
+      <div className="hoja-firma-espacio">Se habilita cuando firme el técnico</div>
+    </>
+  ) : (
+    firmaRegistrada('SOLICITANTE', tituloSegunda)
+  );
+
+  return (
+    <section>
+      <div className="pagina-cabecera">
+        <div>
+          <h1>Acta de cierre{acta ? ` · ${acta.numero}` : ''}</h1>
+          <p>
+            {acta && (
+              <>
+                Estado: <strong>{ESTADO_ACTA[acta.estado] ?? acta.estado}</strong>
+                {acta.ticket && (
+                  <>
+                    {' '}
+                    · Ticket <Link to={`/tickets/${acta.ticket.id}`}>{acta.ticket.numero}</Link>
+                  </>
+                )}
+                {acta.orden && <> · Orden {acta.orden.numero}</>}
+                {acta.codigoVerificacion && <> · Código {acta.codigoVerificacion}</>}
+              </>
+            )}
+          </p>
+        </div>
+        <div className="hoja-botones">
+          {acta?.tienePdf && (
+            <Button type="primary" href={`/api/actas/${id}/pdf`}>
+              Descargar PDF
+            </Button>
+          )}
+          <Link to="/actas">Volver a las actas</Link>
+        </div>
+      </div>
+
+      {cargando && <p>Cargando acta…</p>}
+      {acta && (
+        <HojaActa contenido={acta.contenido} firmaTecnico={cuadroTecnico} firmaSolicitante={cuadroSolicitante} />
+      )}
     </section>
   );
 }

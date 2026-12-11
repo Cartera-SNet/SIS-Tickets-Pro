@@ -1,91 +1,130 @@
-import { Button, Form, Input, Modal, Select } from 'antd';
-import { useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api, prepararCsrf } from '../api/http';
-import { MarcaSis } from '../components/MarcaSis';
-import { useAlerta } from '../ui/alerta';
+import { IconoAcceso } from '../components/IconoAcceso';
+import { CLAVE_ESTADO_GOOGLE } from './GoogleRetornoPage';
+import './ingreso.css';
 
 type Servidor = { descripcion: string };
 type Empresa = { cod: string; nombre: string; sede: string };
 
+/** Pantalla de ingreso con el mismo diseño del tablero de radicación. */
 export function LoginPage() {
   const navigate = useNavigate();
-  const alertar = useAlerta();
   const [servidores, setServidores] = useState<Servidor[]>([]);
+  /** Google está apagado por defecto: el botón solo sale si el servidor lo activa. */
+  const [googleActivo, setGoogleActivo] = useState(false);
   const [cargandoServidores, setCargandoServidores] = useState(true);
+  const [usuario, setUsuario] = useState('');
+  const [password, setPassword] = useState('');
+  const [verPassword, setVerPassword] = useState(false);
+  const [servidor, setServidor] = useState('');
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [empresaElegida, setEmpresaElegida] = useState('');
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const [filtro, setFiltro] = useState('');
   const [token, setToken] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [error, setError] = useState('');
+  const listaEmpresas = useRef<HTMLDivElement>(null);
 
   const cargarServidores = useCallback(async () => {
     setCargandoServidores(true);
+    setError('');
     try {
       await prepararCsrf();
       const cuerpo = await api<{ servidores: Servidor[] }>('/api/auth/servidores');
       setServidores(cuerpo.servidores);
-    } catch (error) {
+      if (cuerpo.servidores.length === 1) {
+        setServidor(cuerpo.servidores[0]!.descripcion);
+      }
+    } catch (fallo) {
       setServidores([]);
-      alertar(texto(error), 'error');
+      setError(texto(fallo));
     } finally {
       setCargandoServidores(false);
     }
-  }, [alertar]);
+  }, []);
 
   useEffect(() => {
     void cargarServidores();
   }, [cargarServidores]);
 
-  async function conectar(valores: { usuario: string; password: string; servidor: string }) {
+  useEffect(() => {
+    api<{ google: boolean }>('/api/auth/opciones')
+      .then((opciones) => setGoogleActivo(opciones.google === true))
+      .catch(() => setGoogleActivo(false));
+  }, []);
+
+  useEffect(() => {
+    if (!menuAbierto) {
+      return;
+    }
+    const fuera = (evento: MouseEvent) => {
+      if (!listaEmpresas.current?.contains(evento.target as Node)) {
+        setMenuAbierto(false);
+      }
+    };
+    document.addEventListener('mousedown', fuera);
+    return () => document.removeEventListener('mousedown', fuera);
+  }, [menuAbierto]);
+
+  async function conectar(evento: FormEvent) {
+    evento.preventDefault();
+    if (ocupado) return;
+    if (!usuario.trim()) return setError('Ingresa tu usuario');
+    if (!password) return setError('Ingresa tu contraseña');
+    if (!servidor) return setError('Selecciona un servidor');
+    setError('');
     setOcupado(true);
     try {
       const cuerpo = await api<{ token: string; empresas: Empresa[] }>('/api/auth/esculapio/conectar', {
         method: 'POST',
-        body: {
-          usuario: valores.usuario.trim(),
-          password: valores.password,
-          servidor: valores.servidor,
-        },
+        body: { usuario: usuario.trim(), password, servidor },
       });
       if (!cuerpo.empresas.length || !cuerpo.token) {
-        alertar('El usuario no tiene empresas asociadas.', 'warning');
+        setError('El usuario no tiene empresas asociadas.');
         return;
       }
+      setPassword('');
+      setVerPassword(false);
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
-      setEmpresaElegida(cuerpo.empresas[0]?.cod ?? '');
-    } catch (error) {
-      alertar(texto(error), 'error');
+      setEmpresaElegida(cuerpo.empresas.length === 1 ? cuerpo.empresas[0]!.cod : '');
+    } catch (fallo) {
+      setError(texto(fallo));
     } finally {
       setOcupado(false);
     }
   }
 
-  async function elegirEmpresa(empresa: string) {
-    if (!empresa || ocupado) {
-      return;
-    }
+  async function ingresar(evento: FormEvent) {
+    evento.preventDefault();
+    if (ocupado) return;
+    if (!empresaElegida) return setError('Selecciona una empresa');
+    setError('');
     setOcupado(true);
     try {
-      await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa } });
+      await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa: empresaElegida } });
       navigate('/');
-    } catch (error) {
-      alertar(texto(error), 'error');
+    } catch (fallo) {
+      setError(texto(fallo));
     } finally {
       setOcupado(false);
     }
   }
 
-  function cerrarModalEmpresas() {
-    if (ocupado) {
-      return;
-    }
+  function volver() {
     setEmpresas([]);
     setEmpresaElegida('');
+    setMenuAbierto(false);
     setToken('');
+    setError('');
   }
 
-  async function gmail() {
+  /** Entra con la cuenta de Google (sirve un @gmail.com o un correo de empresa que use Google). */
+  async function entrarConGoogle() {
+    setError('');
     setOcupado(true);
     try {
       const inicio = await api<{ state: string; modo: string; url: string }>('/api/auth/google/iniciar', {
@@ -99,143 +138,249 @@ export function LoginPage() {
         navigate(`/acceso?token=${encodeURIComponent(callback.token)}`);
         return;
       }
+      try {
+        sessionStorage.setItem(CLAVE_ESTADO_GOOGLE, inicio.state);
+      } catch {
+        setError('Tu navegador no permite continuar con Google (está bloqueando el almacenamiento). Prueba en otra ventana normal.');
+        return;
+      }
       window.location.assign(inicio.url);
-    } catch (error) {
-      alertar(texto(error), 'error');
+    } catch (fallo) {
+      setError(texto(fallo));
     } finally {
       setOcupado(false);
     }
   }
 
+  function elegir(empresa: Empresa) {
+    setEmpresaElegida(empresa.cod);
+    setMenuAbierto(false);
+    setError('');
+  }
+
+  const enEmpresas = empresas.length > 0;
+  const elegida = empresas.find((empresa) => empresa.cod === empresaElegida);
+  const buscado = filtro.trim().toLowerCase();
+  const visibles = empresas.filter((empresa) =>
+    `${empresa.cod} ${empresa.nombre} ${empresa.sede ?? ''}`.toLowerCase().includes(buscado),
+  );
+
   return (
-    <main className="login-hero">
-      <section className="login-copy">
-        <MarcaSis variante="completa" className="marca-login" />
-        <h1>Soporte de hardware, redes y aplicaciones básicas</h1>
-        <p>
-          Reporta fallas de tu equipo, impresora, conexión o programas de oficina. También puedes escribirnos por
-          WhatsApp y nuestro asistente te atiende de inmediato.
-        </p>
-        <div className="login-pills" aria-label="Alcance">
-          <span>Hardware</span>
-          <span>Redes</span>
-          <span>Aplicaciones básicas</span>
+    <main className="ing-pagina">
+      <div className="ing-tarjeta">
+        <div className="ing-cab">
+          <img className="ing-logo" src="/sis-logo.png" alt="SIS · Servicios Integrales en Sistemas" />
+          <h1>
+            Mesa de <span>Ayuda TI</span>
+          </h1>
+          <p>Ingresa tus credenciales para continuar</p>
         </div>
-      </section>
 
-      <section className="login-card">
-        <h1>Ingreso</h1>
-        <p>Entra con tu usuario de Esculapio para ver las empresas asignadas, o usa Gmail.</p>
+        {error && (
+          <div className="ing-error" role="alert">
+            <IconoAcceso nombre="alerta" />
+            <span>{error}</span>
+          </div>
+        )}
 
-        <Form layout="vertical" onFinish={(valores) => void conectar(valores)}>
-          <Form.Item name="usuario" label="Usuario" rules={[{ required: true, message: 'Escribe el usuario' }]}>
-            <Input autoComplete="username" disabled={ocupado} />
-          </Form.Item>
-          <Form.Item
-            name="password"
-            label="Contraseña"
-            rules={[{ required: true, message: 'Escribe la contraseña' }]}
-          >
-            <Input.Password autoComplete="current-password" disabled={ocupado} />
-          </Form.Item>
-          <Form.Item name="servidor" label="Servidor" rules={[{ required: true, message: 'Elige el servidor' }]}>
-            <Select
-              loading={cargandoServidores}
-              disabled={ocupado || cargandoServidores}
-              placeholder={cargandoServidores ? 'Cargando servidores…' : 'Elige el servidor'}
-              options={servidores.map((servidor) => ({
-                value: servidor.descripcion,
-                label: servidor.descripcion,
-              }))}
-            />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={ocupado} disabled={cargandoServidores} block>
-            {ocupado ? 'Entrando…' : 'Entrar'}
-          </Button>
-          {!cargandoServidores && servidores.length === 0 && (
-            <Button style={{ marginTop: 10 }} onClick={() => void cargarServidores()} block>
-              Reintentar servidores
-            </Button>
-          )}
-        </Form>
+        {!enEmpresas && (
+          <>
+            <form onSubmit={(evento) => void conectar(evento)} noValidate>
+              <div className="ing-grupo">
+                <label className="ing-rotulo" htmlFor="ing-usuario">
+                  <IconoAcceso nombre="usuario" />
+                  Usuario
+                </label>
+                <div className="ing-caja">
+                  <IconoAcceso nombre="usuario" className="ing-dentro" />
+                  <input
+                    id="ing-usuario"
+                    className="ing-campo"
+                    type="text"
+                    placeholder="Digite su usuario"
+                    autoComplete="username"
+                    autoFocus
+                    value={usuario}
+                    disabled={ocupado}
+                    onChange={(evento) => {
+                      setUsuario(evento.target.value);
+                      setError('');
+                    }}
+                  />
+                </div>
+              </div>
+              <div className="ing-grupo">
+                <label className="ing-rotulo" htmlFor="ing-password">
+                  <IconoAcceso nombre="candado" />
+                  Contraseña
+                </label>
+                <div className="ing-caja">
+                  <IconoAcceso nombre="candado" className="ing-dentro" />
+                  <input
+                    id="ing-password"
+                    className="ing-campo"
+                    type={verPassword ? 'text' : 'password'}
+                    placeholder="Digite su contraseña"
+                    autoComplete="current-password"
+                    value={password}
+                    disabled={ocupado}
+                    onChange={(evento) => {
+                      setPassword(evento.target.value);
+                      setError('');
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="ing-ver"
+                    aria-label={verPassword ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+                    onClick={() => setVerPassword((ver) => !ver)}
+                  >
+                    <IconoAcceso nombre={verPassword ? 'ojoTachado' : 'ojo'} />
+                  </button>
+                </div>
+              </div>
+              <div className="ing-grupo">
+                <label className="ing-rotulo" htmlFor="ing-servidor">
+                  <IconoAcceso nombre="servidor" />
+                  Servidor
+                </label>
+                <div className="ing-caja">
+                  <IconoAcceso nombre="servidor" className="ing-dentro" />
+                  <select
+                    id="ing-servidor"
+                    className="ing-campo"
+                    value={servidor}
+                    disabled={ocupado || cargandoServidores}
+                    onChange={(evento) => {
+                      setServidor(evento.target.value);
+                      setError('');
+                    }}
+                  >
+                    <option value="">{cargandoServidores ? 'Cargando servidores…' : '— Selecciona servidor —'}</option>
+                    {servidores.map((item) => (
+                      <option key={item.descripcion} value={item.descripcion}>
+                        {item.descripcion}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" className="ing-boton" disabled={ocupado || cargandoServidores}>
+                {ocupado ? (
+                  <span className="ing-giro" aria-label="Conectando" />
+                ) : (
+                  <>
+                    <IconoAcceso nombre="enchufe" />
+                    Conectar
+                  </>
+                )}
+              </button>
+              {!cargandoServidores && servidores.length === 0 && (
+                <button type="button" className="ing-otro" onClick={() => void cargarServidores()}>
+                  Volver a cargar los servidores
+                </button>
+              )}
+            </form>
 
-        <Button style={{ marginTop: 12 }} onClick={() => void gmail()} disabled={ocupado} block>
-          Continuar con Gmail
-        </Button>
+            {googleActivo && (
+              <>
+                <div className="ing-separador">o</div>
+                <button type="button" className="ing-otro" disabled={ocupado} onClick={() => void entrarConGoogle()}>
+                  <IconoAcceso nombre="google" className="ing-google" />
+                  Continuar con Google
+                </button>
+              </>
+            )}
+          </>
+        )}
 
-        <p className="login-pie">
-          ¿No tienes usuario de Esculapio? Ingresa con Gmail o reporta por WhatsApp.
-        </p>
-      </section>
-
-      <Modal
-        centered
-        open={empresas.length > 0}
-        title="Seleccionar empresa"
-        onCancel={cerrarModalEmpresas}
-        footer={[
-          <Button key="cancelar" onClick={cerrarModalEmpresas} disabled={ocupado}>
-            Cancelar
-          </Button>,
-          <Button
-            key="aceptar"
-            type="primary"
-            loading={ocupado}
-            disabled={!empresaElegida}
-            onClick={() => void elegirEmpresa(empresaElegida)}
-          >
-            Aceptar
-          </Button>,
-        ]}
-        width={520}
-      >
-        <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 13 }}>
-          Haz doble clic sobre una empresa o márcala y pulsa <strong>Aceptar</strong>.
-        </p>
-        <div
-          role="radiogroup"
-          aria-label="Empresas asignadas"
-          style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 340, overflowY: 'auto' }}
-        >
-          {empresas.map((empresa) => {
-            const seleccionada = empresaElegida === empresa.cod;
-            return (
-              <label
-                key={empresa.cod}
-                onClick={() => setEmpresaElegida(empresa.cod)}
-                onDoubleClick={() => void elegirEmpresa(empresa.cod)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '10px 12px',
-                  borderRadius: 10,
-                  border: `1px solid ${seleccionada ? 'var(--sis-primario, #2d9b8f)' : 'var(--border)'}`,
-                  background: seleccionada ? 'rgba(45, 155, 143, 0.14)' : 'var(--bg-card-2)',
-                  cursor: ocupado ? 'not-allowed' : 'pointer',
-                  userSelect: 'none',
+        {enEmpresas && (
+          <form onSubmit={(evento) => void ingresar(evento)}>
+            <div className="ing-paso">
+              <div className="ing-insignia">
+                <IconoAcceso nombre="listo" />
+                <span>
+                  {usuario.trim()} @ {servidor}
+                </span>
+              </div>
+              <button type="button" className="ing-enlace" onClick={volver} disabled={ocupado}>
+                <IconoAcceso nombre="volver" /> Cambiar
+              </button>
+            </div>
+            <div className="ing-grupo">
+              <span className="ing-rotulo">
+                <IconoAcceso nombre="edificio" />
+                Empresa / IPS
+              </span>
+              <div
+                className="ing-desplegable"
+                ref={listaEmpresas}
+                onKeyDown={(evento) => {
+                  if (evento.key === 'Escape') setMenuAbierto(false);
                 }}
               >
-                <input
-                  type="radio"
-                  name="empresa-esculapio"
-                  value={empresa.cod}
-                  checked={seleccionada}
+                <button
+                  type="button"
+                  className={menuAbierto ? 'ing-campo ing-elegir abierto' : 'ing-campo ing-elegir'}
+                  aria-haspopup="true"
+                  aria-expanded={menuAbierto}
                   disabled={ocupado}
-                  onChange={() => setEmpresaElegida(empresa.cod)}
-                />
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  <strong>{empresa.nombre || empresa.cod}</strong>
-                  <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
-                    Código: {empresa.cod}
-                    {empresa.sede ? ` · ${empresa.sede}` : ''}
+                  onClick={() => {
+                    setFiltro('');
+                    setMenuAbierto((abierto) => !abierto);
+                  }}
+                >
+                  <span className={elegida ? 'elegida' : undefined}>
+                    {elegida ? `${elegida.cod} — ${elegida.nombre}` : '— Selecciona empresa —'}
                   </span>
-                </div>
-              </label>
-            );
-          })}
-        </div>
-      </Modal>
+                  <IconoAcceso nombre="abajo" />
+                </button>
+                {menuAbierto && (
+                  <div className="ing-menu">
+                    <div className="ing-buscar">
+                      <input
+                        type="text"
+                        placeholder="Buscar empresa..."
+                        autoFocus
+                        value={filtro}
+                        onChange={(evento) => setFiltro(evento.target.value)}
+                        onKeyDown={(evento) => {
+                          if (evento.key !== 'Enter') return;
+                          evento.preventDefault();
+                          if (visibles[0]) elegir(visibles[0]);
+                        }}
+                      />
+                    </div>
+                    <div className="ing-lista">
+                      {visibles.length === 0 && <p>Sin resultados</p>}
+                      {visibles.map((empresa) => (
+                        <button type="button" key={empresa.cod} onClick={() => elegir(empresa)}>
+                          <span className="ing-codigo">{empresa.cod}</span>
+                          <span className="ing-nombre">
+                            {empresa.nombre || empresa.cod}
+                            {empresa.sede ? ` · ${empresa.sede}` : ''}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+            <button type="submit" className="ing-boton" disabled={ocupado}>
+              {ocupado ? (
+                <span className="ing-giro" aria-label="Ingresando" />
+              ) : (
+                <>
+                  <IconoAcceso nombre="ingresar" />
+                  Ingresar
+                </>
+              )}
+            </button>
+          </form>
+        )}
+      </div>
+      <p className="ing-pie">© {new Date().getFullYear()} — Mesa de Ayuda TI · SIS</p>
     </main>
   );
 }

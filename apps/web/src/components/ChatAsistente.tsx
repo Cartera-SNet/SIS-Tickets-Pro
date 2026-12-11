@@ -1,0 +1,163 @@
+import { CloseOutlined, DesktopOutlined, FileAddOutlined } from '@ant-design/icons';
+import { Button, Input } from 'antd';
+import { useEffect, useRef, useState } from 'react';
+import { ErrorHttp, api } from '../api/http';
+import { capturarPantalla, puedeCapturarPantalla } from '../lib/capturar-pantalla';
+
+type Burbuja = { id: string; lado: 'usuario' | 'agente'; texto: string; imagen?: string };
+
+const SALUDO = 'Hola, soy ASIS. Cuéntame el problema del equipo, la red o una app básica (sin datos sensibles).';
+const SALUDO_EXPERTO =
+  'Hola, soy ASIS, tu asistente de TI. ¿Qué está pasando? No escribas contraseñas ni datos de pacientes.';
+
+/** Ventana del asistente. Sigue montada al cerrarse para no perder la conversación. */
+export function ChatAsistente({
+  visible,
+  esMesa,
+  onCerrar,
+  onSupervision,
+}: {
+  visible: boolean;
+  esMesa: boolean;
+  onCerrar: () => void;
+  onSupervision: () => void;
+}) {
+  const [capacidades, setCapacidades] = useState({ ia: false, pantalla: false });
+  const [hilo, setHilo] = useState<Burbuja[]>([]);
+  const [texto, setTexto] = useState('');
+  const [foto, setFoto] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [capturando, setCapturando] = useState(false);
+  const fin = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    api<{ ia: boolean; pantalla: boolean }>('/api/agente/capacidades')
+      .then((cuerpo) => setCapacidades({ ia: cuerpo.ia === true, pantalla: cuerpo.pantalla === true }))
+      .catch(() => setCapacidades({ ia: false, pantalla: false }));
+  }, []);
+
+  useEffect(() => {
+    fin.current?.scrollIntoView({ block: 'nearest' });
+  }, [hilo, foto, visible]);
+
+  function agregar(lado: Burbuja['lado'], contenido: string, imagen?: string) {
+    setHilo((actual) => [...actual, { id: `${lado}-${actual.length}-${Date.now()}`, lado, texto: contenido, imagen }]);
+  }
+
+  async function enviar(crearCaso = false) {
+    const mensaje = texto.trim();
+    if (enviando || (!crearCaso && !foto && mensaje.length < 2)) {
+      return;
+    }
+    const imagen = crearCaso ? '' : foto;
+    const historial = hilo.map((burbuja) => ({ lado: burbuja.lado, texto: burbuja.texto }));
+    agregar('usuario', crearCaso ? mensaje || 'Abrir un caso' : mensaje || 'Mira mi pantalla.', imagen || undefined);
+    setTexto('');
+    setFoto('');
+    setEnviando(true);
+    try {
+      const cuerpo = await api<{ respuesta: string }>('/api/agente/web', {
+        method: 'POST',
+        body: { texto: mensaje, historial, imagen: imagen || undefined, crearCaso: crearCaso || undefined },
+      });
+      agregar('agente', cuerpo.respuesta || 'No recibí respuesta. Intenta otra vez.');
+    } catch (error) {
+      agregar('agente', error instanceof ErrorHttp ? error.message : 'No pude responder ahora. Intenta de nuevo en un momento.');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function mostrarPantalla() {
+    setCapturando(true);
+    try {
+      setFoto(await capturarPantalla());
+    } catch (error) {
+      // Cancelar la ventana de permiso no es un error.
+      if (!(error instanceof DOMException && error.name === 'NotAllowedError')) {
+        agregar('agente', 'No pude tomar la foto de la pantalla. Descríbeme lo que ves.');
+      }
+    } finally {
+      setCapturando(false);
+    }
+  }
+
+  if (!visible) {
+    return null;
+  }
+
+  const burbujas: Burbuja[] = [{ id: 'saludo', lado: 'agente', texto: capacidades.ia ? SALUDO_EXPERTO : SALUDO }, ...hilo];
+
+  return (
+    <aside
+      className={`chat-flotante${capacidades.ia ? ' chat-experto' : ''}`}
+      style={capturando ? { visibility: 'hidden' } : undefined}
+      aria-label="Asistente"
+    >
+      <header>
+        <div>
+          <strong>ASIS</strong>
+          <span>{capacidades.ia ? 'Experto en TI: soporte, redes, cableado e ITIL' : 'Asistente de la mesa de ayuda'}</span>
+        </div>
+        <Button type="text" aria-label="Cerrar asistente" icon={<CloseOutlined />} onClick={onCerrar} />
+      </header>
+      <div className="chat-flotante-cuerpo chat-flotante-hilo">
+        {burbujas.map((burbuja) => (
+          <div key={burbuja.id} className={`fab-burbuja ${burbuja.lado}`}>
+            {burbuja.imagen && <img src={burbuja.imagen} alt="Pantalla que enviaste" />}
+            {burbuja.texto}
+          </div>
+        ))}
+        {enviando && <div className="fab-burbuja agente">Escribiendo…</div>}
+        <div ref={fin} />
+      </div>
+      <div className="chat-flotante-composer">
+        {foto && (
+          <div className="chat-foto">
+            <img src={foto} alt="Foto de tu pantalla, aún sin enviar" />
+            <p>Aún no se ha enviado. Revisa que no se vean datos de pacientes, contraseñas ni documentos.</p>
+            <Button size="small" onClick={() => setFoto('')}>
+              Quitar la foto
+            </Button>
+          </div>
+        )}
+        <Input.TextArea
+          rows={2}
+          value={texto}
+          onChange={(evento) => setTexto(evento.target.value)}
+          placeholder="Escribe tu consulta…"
+          onPressEnter={(evento) => {
+            if (!evento.shiftKey) {
+              evento.preventDefault();
+              void enviar();
+            }
+          }}
+        />
+        <Button type="primary" block loading={enviando} onClick={() => void enviar()}>
+          {foto ? 'Enviar con la foto' : 'Enviar'}
+        </Button>
+        {capacidades.ia && (
+          <div className="chat-acciones">
+            {capacidades.pantalla && puedeCapturarPantalla() && (
+              <Button icon={<DesktopOutlined />} disabled={enviando} onClick={() => void mostrarPantalla()}>
+                Mostrar mi pantalla
+              </Button>
+            )}
+            <Button
+              icon={<FileAddOutlined />}
+              disabled={enviando || (hilo.length === 0 && texto.trim().length < 2)}
+              onClick={() => void enviar(true)}
+            >
+              Abrir un caso
+            </Button>
+          </div>
+        )}
+        {esMesa && (
+          <Button block onClick={onSupervision}>
+            Ver supervisión
+          </Button>
+        )}
+      </div>
+    </aside>
+  );
+}

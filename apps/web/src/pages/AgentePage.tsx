@@ -33,6 +33,7 @@ const DECISION: Record<string, string> = {
   credencial: 'Detener · credencial',
   consultar_estado: 'Consultar el estado',
   tomada: 'Tomada por un analista',
+  experto: 'Respondió el experto en TI',
 };
 
 export function AgentePage() {
@@ -135,7 +136,7 @@ export function AgentePage() {
             <>
               <div className="telefono" aria-label="Chat del solicitante">
                 <div className="telefono-cabeza">
-                  <img className="telefono-marca" src="/sis-logo.png" alt="" aria-hidden="true" />
+                  <img className="telefono-marca" src="/logos-empresas/sis-icono.png" alt="" aria-hidden="true" />
                   <div>
                     <strong>Mesa de Ayuda TI</strong>
                     <small>Asistente virtual · cuenta empresarial</small>

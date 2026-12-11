@@ -214,7 +214,7 @@ export function InicioPage() {
               className="dona-svg"
               style={{
                 borderRadius: '50%',
-                background: `conic-gradient(${conic || '#1e3040 0 100%'})`,
+                background: `conic-gradient(${conic || 'var(--border) 0 100%'})`,
                 mask: 'radial-gradient(circle at center, transparent 48%, #000 49%)',
                 WebkitMask: 'radial-gradient(circle at center, transparent 48%, #000 49%)',
               }}

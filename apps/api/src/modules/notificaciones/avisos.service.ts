@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ColaService } from '../cola/cola.service';
-import { MATRIZ_DEFECTO, canalesPara, matrizValida, type FilaMatriz } from './matriz';
+import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida, type FilaMatriz } from './matriz';
 import { TiempoRealGateway } from './tiempo-real.gateway';
 
 const CLAVE_MATRIZ = 'matriz_notificaciones';
@@ -22,10 +22,19 @@ export class AvisosService {
     }
     try {
       const valor = JSON.parse(fila.valor) as unknown;
-      return matrizValida(valor) ? valor : MATRIZ_DEFECTO;
+      return matrizValida(valor) ? completarMatriz(valor) : MATRIZ_DEFECTO;
     } catch {
       return MATRIZ_DEFECTO;
     }
+  }
+
+  /** Ids de los administradores activos (para avisarles los movimientos importantes). */
+  async idsAdministradores(excluir: string[] = []): Promise<string[]> {
+    const filas = await this.prisma.usuario.findMany({
+      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null, id: { notIn: excluir } },
+      select: { id: true },
+    });
+    return filas.map((fila) => fila.id);
   }
 
   async guardarMatriz(filas: FilaMatriz[], usuarioId: string): Promise<FilaMatriz[]> {

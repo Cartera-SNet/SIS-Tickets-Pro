@@ -17,7 +17,7 @@ import { Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { FirmaController, PublicoController } from './firma.controller';
 import { FirmaService } from './firma.service';
-import { armarBloques } from './bloques';
+import { armarBloques, armarChequeo } from './bloques';
 import { horasRestantes } from './firma-reglas';
 
 class GenerarActaDto {
@@ -133,7 +133,7 @@ export class ActasService {
       include: {
         solicitante: { select: { id: true, nombre: true } },
         responsable: { select: { id: true, nombre: true } },
-        sede: { select: { nombre: true } },
+        sede: { select: { nombre: true, empresa: { select: { nombre: true } } } },
         ubicacion: { select: { nombre: true } },
         equipo: { select: { placa: true, serial: true, tipo: true } },
         adjuntos: { select: { nombre: true }, orderBy: { createdAt: 'asc' } },
@@ -167,6 +167,7 @@ export class ActasService {
       ticketId: ticket.id,
       solicitante: ticket.solicitante.nombre,
       tecnico: ticket.responsable?.nombre ?? 'Sin asignar',
+      empresa: ticket.sede?.empresa?.nombre ?? ticket.sede?.nombre,
       sede: ticket.sede?.nombre ?? 'Sin sede',
       ubicacion: ticket.ubicacion?.nombre ?? 'Sin ubicación',
       placa: ticket.equipoNombre ?? ticket.equipo?.placa ?? ticket.equipo?.tipo ?? null,
@@ -264,7 +265,8 @@ export class ActasService {
     const orden = await this.prisma.ordenPreventiva.findUnique({
       where: { id: ordenId },
       include: {
-        equipo: { include: { sede: true, ubicacion: true, responsable: true } },
+        equipo: { include: { sede: true, ubicacion: true, responsable: true, empresa: true } },
+        plan: { select: { checklist: true } },
         actas: { orderBy: { version: 'desc' }, take: 1 },
       },
     });
@@ -280,18 +282,20 @@ export class ActasService {
     }
     const version = previa ? previa.version + 1 : 1;
     const numero = previa?.numero ?? (await this.siguiente('AC-P'));
-    const checklist = Array.isArray(orden.resultados) ? orden.resultados : [];
+    const checklist = armarChequeo(orden.plan.checklist, orden.resultados);
     const contenido = armarBloques({
       numero,
       version,
       referencia: orden.numero,
       solicitante: orden.equipo.responsable?.nombre ?? 'Jefe del área',
+      empresa: orden.equipo.empresa?.nombre ?? orden.equipo.sede?.nombre,
       sede: orden.equipo.sede?.nombre ?? 'Sin sede',
       ubicacion: orden.equipo.ubicacion?.nombre ?? 'Sin ubicación',
       placa: orden.equipo.placa,
       serial: orden.equipo.serial,
       apertura: orden.createdAt,
-      solucion: null,
+      // El acta se genera al terminar la revisión: esa es la fecha de solución.
+      solucion: orden.estado === 'PENDIENTE_DE_FIRMA' ? orden.updatedAt : null,
       diagnostico: entrada.diagnostico,
       actividades: entrada.actividades,
       repuestos: entrada.repuestos ?? '',
