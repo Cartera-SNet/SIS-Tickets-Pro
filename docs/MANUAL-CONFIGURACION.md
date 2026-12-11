@@ -175,4 +175,38 @@ No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local prev
 - [ ] Adjuntar evidencia y verla al reabrir el ticket  
 - [ ] Escalar con asignación  
 - [ ] Marcar solucionado → confirmar / rechazar  
-- [ ] (N2/N3) Generar acta desde seguimiento  
+- [ ] (N2/N3) Generar acta desde seguimiento
+
+## 11. Pantalla de inicio por rol y escala de la web
+
+- **Inicio por rol:** cada rol ve su propio panel. Lo alimenta `GET /api/panel/mio` (cualquier usuario con sesión; devuelve solo lo que le corresponde a su rol). El técnico ve únicamente sus casos y los de sus niveles en su sede; el administrador ve toda la mesa. `GET /api/panel` (reportes) sigue pidiendo `reportes.ver`.
+- **Base de conocimiento:** solo la ve el administrador (`kb.aprobar`).
+- **Manual por rol:** textos en `apps/web/src/pages/manual-datos.ts`. Después de cambiarlos, ejecutar `npm run manual` para regenerar `MANUAL_DE_USUARIO.md`.
+- **Escala:** el tamaño base de la web crece con el ancho de pantalla (entre 14 y 18 px) y todo se mide en `rem`, así se ve igual de proporcionado en cualquier resolución de PC. Los colores y medidas de antd se escalan desde `apps/web/src/ui/escala.ts`.
+
+## 12. Informe en Excel (Reportes)
+
+- **Ruta:** `GET /api/reportes/informe-excel?desde=AAAA-MM-DD&hasta=AAAA-MM-DD` (sin fechas = todo el historial). Pide el permiso `reportes.ver`, que hoy solo tiene el administrador; cuando exista el rol administrativo basta con darle ese permiso en `PERMISOS_POR_ROL` (`packages/shared`).
+- **Código:** cuentas en `apps/api/src/modules/reportes/informe-datos.ts`, dibujo del libro en `informe-excel.ts`, fechas en `informe-fechas.ts` (días completos en hora de Colombia). Usa la librería `exceljs` y el logo de `apps/web/public/logos-empresas/sis.png`.
+- **Hojas:** Resumen, Solicitudes (detalle, con filtros), Categorías, Áreas y sedes, Equipos, Técnicos, Distribución, Por mes y día, Preventivos y Cómo leerlo.
+- **Límites:** el detalle trae hasta 20 000 solicitudes (las más recientes). Cada descarga queda en el log como `informe_excel_generado` (cantidad de filas y tamaño), sin datos personales.
+- **Colores:** verde azulado y lima del logo para la estructura; verde, ámbar y rojo solo como semáforo; grises de apoyo.
+
+## 13. Ingreso: servidor y administradores
+
+- **Personas normales:** la pantalla pide usuario, contraseña y servidor, y el botón dice «Conectar». Solo se prueba en el servidor elegido.
+- **Administradores:** al escribir usuario y contraseña, la pantalla consulta `POST /api/auth/esculapio/tipo` (solo responde `{ administrador: true|false }`, limitado por IP). Si el usuario ya está registrado y aprobado como administrador, el campo «Servidor» desaparece y el botón pasa a «Ingresar». Se prueba en todos los servidores donde esa persona ya existe y entra directo, sin elegir empresa (`POST /api/auth/esculapio/login` sin `empresa`): la sesión conserva la sede que ya tenía guardada y ve todas las sedes por su rol. Si por algún motivo no se reconoce como administrador, la pantalla muestra el paso normal de elegir empresa.
+- `POST /api/auth/esculapio/conectar` acepta `servidor` como dato opcional; sin él, el sistema usa los servidores donde la persona ya está registrada (y, si es nueva, todos).
+- Un fallo de contraseña cuenta como un solo intento aunque se hayan probado varios servidores. Si un servidor está caído se registra `esculapio_servidor_sin_respuesta` y se sigue con los demás.
+- La empresa elegida define el servidor del usuario; dos servidores con el mismo código de empresa no se confunden.
+- El rol de administrador se asigna en la pantalla de usuarios de la aplicación. La primera vez que alguien entra no es administrador y debe elegir servidor.
+
+### Usuarios únicos
+
+- Un usuario de Esculapio existe **una sola vez**, sin importar mayúsculas, espacios ni servidor: `Victor.Yepes`, `victor.yepes` y ` VICTOR.YEPES ` son la misma persona.
+- Lo garantiza la base de datos con el índice `usuarios_usuario_esculapio_unico` (migración `20261211210000_usuario_unico`). Si el usuario ya existe, el ingreso **carga el registro que ya estaba** (con su rol, sus tickets y su historial) y no crea otro. Al entrar se actualiza el servidor y la sede con los que ingresó.
+- Si dos ingresos del mismo usuario nuevo coinciden, la base rechaza el segundo y el sistema usa el que quedó creado.
+- Un usuario desactivado no vuelve a crearse: al intentar entrar ve «Este usuario está desactivado. Comunícate con el administrador.»
+- La migración se detiene con un mensaje claro si en la tabla ya hubiera usuarios repetidos; en ese caso hay que unirlos antes de volver a desplegar. Al momento de escribir esto la base no tenía ninguno.
+- Dos personas distintas con el mismo nombre de usuario en servidores distintos de Esculapio contarían como la misma. Por eso conviene que los nombres de usuario sean únicos entre servidores.
+

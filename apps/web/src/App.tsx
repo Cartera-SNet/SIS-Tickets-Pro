@@ -1,38 +1,42 @@
 import { ConfigProvider, theme } from 'antd';
 import esES from 'antd/locale/es_ES';
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { RequireSession } from './auth/RequireSession';
 import { AppLayout } from './layout/AppLayout';
 import { ToastProvider } from './ui/Toasts';
 import { AvisoModalProvider } from './ui/AvisoModal';
 import { AccesoPage } from './pages/AccesoPage';
-import { ConfiguracionPage } from './pages/ConfiguracionPage';
 import { InicioPage } from './pages/InicioPage';
 import { LoginPage } from './pages/LoginPage';
-import { ManualPage } from './pages/ManualPage';
 import { NuevoTicketPage } from './pages/NuevoTicketPage';
-import { CatalogosPage } from './pages/CatalogosPage';
-import { AsignacionPage } from './pages/AsignacionPage';
-import { ActasPage } from './pages/ActasPage';
-import { ActaDetallePage } from './pages/ActaDetallePage';
-import { FirmarPage } from './pages/FirmarPage';
-import { VerificarPage } from './pages/VerificarPage';
-import { AgenteConfigPage } from './pages/AgenteConfigPage';
-import { MatrizPage } from './pages/MatrizPage';
-import { NotificacionesPage } from './pages/NotificacionesPage';
-import { ReportesPage } from './pages/ReportesPage';
-import { ConocimientoPage } from './pages/ConocimientoPage';
-import { DescartesPage } from './pages/DescartesPage';
-import { EquipoHistorialPage } from './pages/EquipoHistorialPage';
-import { InventarioPage } from './pages/InventarioPage';
-import { OrdenPreventivaPage } from './pages/OrdenPreventivaPage';
-import { PlantillasPage } from './pages/PlantillasPage';
-import { PreventivoPage } from './pages/PreventivoPage';
-import { TicketDetallePage } from './pages/TicketDetallePage';
 import { TicketsPage } from './pages/TicketsPage';
-import { UsuariosPage } from './pages/UsuariosPage';
-import { GoogleRetornoPage } from './pages/GoogleRetornoPage';
+import { px, useEscala } from './ui/escala';
 import { useTemaColor } from './ui/tema-color';
+
+/** Las pantallas que no son de entrada se descargan cuando se abren: la primera carga es mucho más liviana. */
+const ConfiguracionPage = lazy(() => import('./pages/ConfiguracionPage').then((modulo) => ({ default: modulo.ConfiguracionPage })));
+const ManualPage = lazy(() => import('./pages/ManualPage').then((modulo) => ({ default: modulo.ManualPage })));
+const CatalogosPage = lazy(() => import('./pages/CatalogosPage').then((modulo) => ({ default: modulo.CatalogosPage })));
+const AsignacionPage = lazy(() => import('./pages/AsignacionPage').then((modulo) => ({ default: modulo.AsignacionPage })));
+const ActasPage = lazy(() => import('./pages/ActasPage').then((modulo) => ({ default: modulo.ActasPage })));
+const ActaDetallePage = lazy(() => import('./pages/ActaDetallePage').then((modulo) => ({ default: modulo.ActaDetallePage })));
+const FirmarPage = lazy(() => import('./pages/FirmarPage').then((modulo) => ({ default: modulo.FirmarPage })));
+const VerificarPage = lazy(() => import('./pages/VerificarPage').then((modulo) => ({ default: modulo.VerificarPage })));
+const AgenteConfigPage = lazy(() => import('./pages/AgenteConfigPage').then((modulo) => ({ default: modulo.AgenteConfigPage })));
+const MatrizPage = lazy(() => import('./pages/MatrizPage').then((modulo) => ({ default: modulo.MatrizPage })));
+const NotificacionesPage = lazy(() => import('./pages/NotificacionesPage').then((modulo) => ({ default: modulo.NotificacionesPage })));
+const ReportesPage = lazy(() => import('./pages/ReportesPage').then((modulo) => ({ default: modulo.ReportesPage })));
+const ConocimientoPage = lazy(() => import('./pages/ConocimientoPage').then((modulo) => ({ default: modulo.ConocimientoPage })));
+const DescartesPage = lazy(() => import('./pages/DescartesPage').then((modulo) => ({ default: modulo.DescartesPage })));
+const EquipoHistorialPage = lazy(() => import('./pages/EquipoHistorialPage').then((modulo) => ({ default: modulo.EquipoHistorialPage })));
+const InventarioPage = lazy(() => import('./pages/InventarioPage').then((modulo) => ({ default: modulo.InventarioPage })));
+const OrdenPreventivaPage = lazy(() => import('./pages/OrdenPreventivaPage').then((modulo) => ({ default: modulo.OrdenPreventivaPage })));
+const PlantillasPage = lazy(() => import('./pages/PlantillasPage').then((modulo) => ({ default: modulo.PlantillasPage })));
+const PreventivoPage = lazy(() => import('./pages/PreventivoPage').then((modulo) => ({ default: modulo.PreventivoPage })));
+const TicketDetallePage = lazy(() => import('./pages/TicketDetallePage').then((modulo) => ({ default: modulo.TicketDetallePage })));
+const UsuariosPage = lazy(() => import('./pages/UsuariosPage').then((modulo) => ({ default: modulo.UsuariosPage })));
+const GoogleRetornoPage = lazy(() => import('./pages/GoogleRetornoPage').then((modulo) => ({ default: modulo.GoogleRetornoPage })));
 
 const COLORES_OSCUROS = {
   colorPrimary: '#14a3a3',
@@ -61,6 +65,8 @@ const COLORES_CLAROS = {
 
 export function App() {
   const claro = useTemaColor() === 'claro';
+  const escala = useEscala();
+  const e = (valor: number) => px(valor, escala);
   return (
     <ConfigProvider
       locale={esES}
@@ -69,38 +75,39 @@ export function App() {
         token: {
           ...(claro ? COLORES_CLAROS : COLORES_OSCUROS),
           fontFamily: '"Plus Jakarta Sans", "Segoe UI", sans-serif',
-          borderRadius: 12,
-          fontSize: 15,
-          controlHeight: 42,
-          controlHeightLG: 46,
-          paddingContentHorizontal: 16,
-          paddingContentVertical: 12,
-          marginXS: 8,
-          marginSM: 12,
-          marginMD: 18,
-          lineHeight: 1.55,
+          borderRadius: e(10),
+          fontSize: e(14),
+          controlHeight: e(36),
+          controlHeightLG: e(40),
+          controlHeightSM: e(30),
+          paddingContentHorizontal: e(14),
+          paddingContentVertical: e(10),
+          marginXS: e(6),
+          marginSM: e(10),
+          marginMD: e(14),
+          lineHeight: 1.5,
         },
         components: {
           Button: {
-            paddingInline: 18,
-            controlHeight: 42,
+            paddingInline: e(16),
+            controlHeight: e(36),
             fontWeight: 600,
           },
           Table: {
             ...(claro ? { headerBg: '#11597f', headerColor: '#ffffff' } : {}),
-            cellPaddingBlock: 14,
-            cellPaddingInline: 14,
+            cellPaddingBlock: e(9),
+            cellPaddingInline: e(12),
           },
           Form: {
-            itemMarginBottom: 18,
-            verticalLabelPadding: '0 0 8px',
+            itemMarginBottom: e(14),
+            verticalLabelPadding: `0 0 ${e(5)}px`,
           },
           Input: {
-            paddingBlock: 10,
-            paddingInline: 14,
+            paddingBlock: e(7),
+            paddingInline: e(12),
           },
           Card: {
-            paddingLG: 20,
+            paddingLG: e(16),
           },
         },
       }}
@@ -108,6 +115,7 @@ export function App() {
       <BrowserRouter>
         <ToastProvider>
         <AvisoModalProvider>
+        <Suspense fallback={<div className="cargando-pantalla" role="status" aria-label="Cargando" />}>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/acceso" element={<AccesoPage />} />
@@ -143,6 +151,7 @@ export function App() {
             </Route>
           </Route>
         </Routes>
+        </Suspense>
         </AvisoModalProvider>
         </ToastProvider>
       </BrowserRouter>

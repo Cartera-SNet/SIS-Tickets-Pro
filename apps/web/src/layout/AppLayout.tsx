@@ -4,6 +4,7 @@ import {
   CalendarOutlined,
   CloseOutlined,
   AudioMutedOutlined,
+  MenuOutlined,
   MoonOutlined,
   SoundOutlined,
   SunOutlined,
@@ -26,6 +27,7 @@ import { MarcaSis } from '../components/MarcaSis';
 import { ChatAsistente } from '../components/ChatAsistente';
 import { IconoAsistente } from '../components/IconoAsistente';
 import { SaludoAsistente } from '../components/SaludoAsistente';
+import { px, useEscala } from '../ui/escala';
 import { cambiarTema, useTemaColor } from '../ui/tema-color';
 import { useLogoEmpresa } from '../lib/logo-empresa';
 import { menuVisible, rutaPermitida } from '../navigation';
@@ -64,6 +66,9 @@ export function AppLayout() {
   const [enVivo, setEnVivo] = useState(false);
   const [busqueda, setBusqueda] = useState('');
   const [chatAbierto, setChatAbierto] = useState(false);
+  // En pantallas pequeñas el menú es un panel que se abre con el botón de las tres rayas.
+  const [colapsado, setColapsado] = useState(false);
+  const [esMovil, setEsMovil] = useState(false);
   const [noLeidas, setNoLeidas] = useState(0);
   const chatAbiertoRef = useRef(false);
   const chatEnFocoRef = useRef<string | null>(null);
@@ -76,7 +81,17 @@ export function AppLayout() {
   rutaRef.current = location.pathname;
 
   const logoEmpresa = useLogoEmpresa(sesion?.sedeNombre);
+  useEffect(() => {
+    if (esMovil) setColapsado(true);
+  }, [location.pathname, esMovil]);
+
+  useEffect(() => {
+    const abrir = () => setChatAbierto(true);
+    window.addEventListener('sis:abrir-asis', abrir);
+    return () => window.removeEventListener('sis:abrir-asis', abrir);
+  }, []);
   const tema = useTemaColor();
+  const escala = useEscala();
   const iniciales = (sesion?.nombre ?? 'IN')
     .split(' ')
     .slice(0, 2)
@@ -162,6 +177,13 @@ export function AppLayout() {
     };
   }, [sesion?.id, notificar, on]);
 
+  const permisosSesion = sesion?.permisos ?? [];
+  const textoBuscar = permisosSesion.includes('kb.aprobar')
+    ? 'Buscar tickets, actas o conocimiento…'
+    : permisosSesion.includes('tickets.ver_sede')
+      ? 'Buscar tickets o actas…'
+      : 'Buscar en mis tickets…';
+
   function buscar() {
     const texto = busqueda.trim();
     if (!texto) {
@@ -176,9 +198,39 @@ export function AppLayout() {
       <a className="saltar" href="#contenido">
         Saltar al contenido
       </a>
-      <Sider className="sider-app" breakpoint="lg" collapsedWidth={0} width={248}>
+      <Sider
+        className="sider-app"
+        breakpoint="lg"
+        collapsedWidth={0}
+        collapsed={colapsado}
+        trigger={null}
+        onBreakpoint={(pequena) => {
+          setEsMovil(pequena);
+          setColapsado(pequena);
+        }}
+        width={px(232, escala)}
+      >
         <div className="sider-cuerpo">
           <MarcaSis lema="Soporte de hardware, redes y apps básicas" />
+          {esMovil && (
+            <form
+              className="sider-buscar"
+              onSubmit={(evento) => {
+                evento.preventDefault();
+                setColapsado(true);
+                buscar();
+              }}
+            >
+              <Input
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder={textoBuscar}
+                value={busqueda}
+                onChange={(evento) => setBusqueda(evento.target.value)}
+                aria-label="Buscar"
+              />
+            </form>
+          )}
           <Menu
             mode="inline"
             theme="dark"
@@ -199,8 +251,16 @@ export function AppLayout() {
           </div>
         </div>
       </Sider>
+      {esMovil && !colapsado && <div className="sider-fondo" onClick={() => setColapsado(true)} aria-hidden="true" />}
       <Layout className="shell-principal">
         <Header className="cabecera-app">
+          <Button
+            type="text"
+            className="cabecera-icono cabecera-menu"
+            aria-label={colapsado ? 'Abrir el menú' : 'Cerrar el menú'}
+            icon={<MenuOutlined style={{ fontSize: 18 }} />}
+            onClick={() => setColapsado((valor) => !valor)}
+          />
           <form
             className="cabecera-buscar"
             onSubmit={(evento) => {
@@ -211,7 +271,7 @@ export function AppLayout() {
             <Input
               allowClear
               prefix={<SearchOutlined />}
-              placeholder="Buscar tickets, actas o conocimiento…"
+              placeholder={textoBuscar}
               value={busqueda}
               onChange={(evento) => setBusqueda(evento.target.value)}
               aria-label="Buscar"

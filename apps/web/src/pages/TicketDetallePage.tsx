@@ -9,6 +9,7 @@ import { claseAns, claseEstado, claseNivel, restanteAns } from '../ui/etiquetas'
 import { detalleEventoTrazabilidad, etiquetaEventoTrazabilidad } from '../ui/trazabilidad';
 import { useAvisarEnVista } from '../ui/avisar';
 import { useToasts } from '../ui/Toasts';
+import { ZonaArchivos } from '../ui/ZonaArchivos';
 
 type Adjunto = {
   id: string;
@@ -440,6 +441,8 @@ export function TicketDetallePage() {
       setPreviewAdjunto(URL.createObjectURL(archivo));
     }
   }
+
+  const [subiendoEvidencias, setSubiendoEvidencias] = useState(false);
 
   async function subirEvidenciaSolicitante(archivo: File) {
     try {
@@ -1138,20 +1141,17 @@ export function TicketDetallePage() {
           <div className="evidencias-subir">
             {esMio ? (
               <>
-                <label className="boton-archivo">
-                  Adjuntar evidencia
-                  <input
-                    type="file"
-                    aria-label="Evidencia"
-                    accept=".png,.jpg,.jpeg,.pdf,.txt,.webp"
-                    onChange={(evento) => {
-                      const archivo = evento.target.files?.[0];
-                      if (archivo) void subirEvidenciaSolicitante(archivo);
-                      evento.target.value = '';
-                    }}
-                  />
-                </label>
-                <p>Fotos, capturas o PDF del caso. Ábrelas en el visor o elimínalas si te equivocaste.</p>
+                <ZonaArchivos
+                  compacta
+                  ocupado={subiendoEvidencias}
+                  alElegir={(archivos) => {
+                    setSubiendoEvidencias(true);
+                    void (async () => {
+                      for (const archivo of archivos) await subirEvidenciaSolicitante(archivo);
+                      setSubiendoEvidencias(false);
+                    })();
+                  }}
+                />
               </>
             ) : (
               <p>

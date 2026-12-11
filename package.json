@@ -17,6 +17,7 @@
     "seed": "npm run build -w @sis/shared && npm run seed -w @sis/api",
     "dev:api": "npm run start:dev -w @sis/api",
     "dev:web": "npm run dev -w @sis/web",
-    "start": "node scripts/start.mjs"
+    "start": "node scripts/start.mjs",
+    "manual": "tsx scripts/generar-manual.ts"
   }
 }

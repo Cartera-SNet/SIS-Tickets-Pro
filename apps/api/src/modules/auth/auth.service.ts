@@ -1,6 +1,7 @@
 import {
   HttpException,
   HttpStatus,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -28,6 +29,9 @@ import {
   mensajeCredenciales,
   POLITICA_REINTENTO,
   registrarFallo,
+  servidoresAProbar,
+  unirEmpresas,
+  type EmpresaConServidor,
   type EstadoIntentos,
 } from './reglas-acceso';
 
@@ -83,7 +87,30 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async conectarEsculapio(entrada: { servidor: string; usuario: string; password: string; ip: string }) {
+  /** ¿Esta persona ya está registrada como administradora? Sirve para no pedirle el servidor. Limitado por IP. */
+  async esAdministradorEsculapio(usuario: string, ip: string): Promise<{ administrador: boolean }> {
+    return this.enBase(async () => {
+      const estado = await this.leerIntentos(ip);
+      if (!evaluarIntento(estado, Date.now()).permitido) {
+        throw new HttpException(
+          { code: 'rate_limited', message: 'Demasiados intentos. Espera un momento.' },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const fila = await this.prisma.usuario.findFirst({
+        where: {
+          usuarioEsculapio: { equals: usuario.trim(), mode: 'insensitive' },
+          rol: 'ADMINISTRADOR',
+          estadoAprobacion: 'APROBADO',
+          deletedAt: null,
+        },
+        select: { id: true },
+      });
+      return { administrador: Boolean(fila) };
+    });
+  }
+
+  async conectarEsculapio(entrada: { servidor?: string; usuario: string; password: string; ip: string }) {
     return this.enBase(async () => {
       const ahora = Date.now();
       const estado = await this.leerIntentos(entrada.ip);
@@ -94,17 +121,50 @@ export class AuthService implements OnApplicationBootstrap {
         );
       }
       const servidores = await this.esculapio.obtenerServidores();
-      const servidor = servidores.find((item) => item.Descripcion?.trim() === entrada.servidor);
-      if (!servidor) {
-        throw new NotFoundException({ code: 'not_found', message: 'No se encontró el servidor.' });
+      let aProbar = servidores;
+      if (entrada.servidor) {
+        aProbar = servidores.filter((item) => item.Descripcion?.trim() === entrada.servidor);
+        if (aProbar.length === 0) {
+          throw new NotFoundException({ code: 'not_found', message: 'No se encontró el servidor.' });
+        }
+      } else {
+        const conocidos = await this.prisma.usuario.findMany({
+          where: { usuarioEsculapio: { equals: entrada.usuario, mode: 'insensitive' }, servidorEsculapio: { not: null }, deletedAt: null },
+          select: { servidorEsculapio: true },
+          distinct: ['servidorEsculapio'],
+        });
+        const nombres = servidoresAProbar(
+          servidores.map((item) => item.Descripcion?.trim() ?? '').filter(Boolean),
+          conocidos.map((fila) => fila.servidorEsculapio ?? ''),
+        );
+        aProbar = servidores.filter((item) => nombres.includes(item.Descripcion?.trim() ?? ''));
       }
-      const empresas = await this.esculapio.obtenerEmpresas({
-        ipConexion: servidor.Ip_Conexion,
-        usuario: entrada.usuario,
-        password: entrada.password,
-        puerto: Number(servidor.Puerto ?? 3306),
-      });
-      if (empresas.length === 0) {
+      const resultados: { servidor: string; empresas: EmpresaEsculapio[] }[] = [];
+      let falloDeConexion: unknown = null;
+      let respondieron = 0;
+      for (const servidor of aProbar) {
+        const nombre = servidor.Descripcion.trim();
+        try {
+          const empresas = await this.esculapio.obtenerEmpresas({
+            ipConexion: servidor.Ip_Conexion,
+            usuario: entrada.usuario,
+            password: entrada.password,
+            puerto: Number(servidor.Puerto ?? 3306),
+          });
+          respondieron += 1;
+          if (empresas.length > 0) resultados.push({ servidor: nombre, empresas });
+        } catch (error) {
+          falloDeConexion = error;
+          registrar('warn', 'Un servidor de Esculapio no respondió al intentar el ingreso.', {
+            evento: 'esculapio_servidor_sin_respuesta',
+            servidor: nombre,
+            causa: describirError(error).mensaje,
+          });
+        }
+      }
+      if (resultados.length === 0) {
+        // Si ninguno respondió, el problema no es la clave: se deja que el filtro de errores diga la causa real.
+        if (respondieron === 0 && falloDeConexion) throw falloDeConexion;
         const paso = registrarFallo(estado, ahora);
         await this.guardarIntentos(entrada.ip, paso.siguiente);
         throw new UnauthorizedException({
@@ -113,10 +173,11 @@ export class AuthService implements OnApplicationBootstrap {
         });
       }
       await this.prisma.intentoAcceso.deleteMany({ where: { ip: entrada.ip } });
+      const empresas = unirEmpresas(resultados);
       const token = tokenOpaco();
       const datos = datosPreauthEsculapio({
         usuario: entrada.usuario,
-        servidor: entrada.servidor,
+        servidor: resultados[0]!.servidor,
         empresas,
       });
       await this.prisma.preautenticacion.create({
@@ -134,17 +195,20 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async entrarEsculapio(entrada: { token: string; empresa: string; ip: string; userAgent: string }) {
+  async entrarEsculapio(entrada: { token: string; empresa?: string; servidor?: string; ip: string; userAgent: string }) {
     return this.enBase(async () => {
+      if (!entrada.empresa) {
+        return this.entrarAdministradorSinEmpresa(entrada.token, entrada.ip, entrada.userAgent);
+      }
       const previa = await this.tomarPreauth(entrada.token, 'ESCULAPIO');
-      const empresas = (previa.empresas ?? []) as EmpresaEsculapio[];
-      if (!empresaPermitida(empresas, entrada.empresa)) {
+      const empresas = (previa.empresas ?? []) as EmpresaConServidor[];
+      if (!empresaPermitida(empresas, entrada.empresa, entrada.servidor)) {
         throw new UnauthorizedException({
           code: 'unauthenticated',
           message: 'La empresa no corresponde a la validación.',
         });
       }
-      const elegida = empresas.find((empresa) => empresa.cod === entrada.empresa);
+      const elegida = empresas.find((empresa) => empresa.cod === entrada.empresa && (!entrada.servidor || empresa.servidor === entrada.servidor));
       const nombreSede = elegida?.nombre?.trim() || elegida?.sede?.trim() || entrada.empresa;
       let sede = await this.prisma.sede.findFirst({
         where: {
@@ -178,7 +242,7 @@ export class AuthService implements OnApplicationBootstrap {
       }
       const usuario = await this.buscarOCrearEsculapio({
         usuario: previa.usuarioEsculapio ?? '',
-        servidor: previa.servidorEsculapio ?? '',
+        servidor: elegida?.servidor ?? previa.servidorEsculapio ?? '',
         nombre: previa.nombre ?? previa.usuarioEsculapio ?? 'Colaborador',
         sedeId: sede.id,
       });
@@ -187,6 +251,32 @@ export class AuthService implements OnApplicationBootstrap {
       }
       return this.abrirSesion(usuario.id, 'ESCULAPIO', entrada.empresa, sede.id, entrada.ip, entrada.userAgent);
     });
+  }
+
+  /** Un administrador aprobado entra sin elegir empresa: ve todas las sedes y conserva la suya. */
+  private async entrarAdministradorSinEmpresa(token: string, ip: string, userAgent: string) {
+    // Se mira sin gastar la validación: si no es administrador, la persona aún puede elegir su empresa.
+    const previa = await this.prisma.preautenticacion.findUnique({ where: { tokenHash: hashToken(token) } });
+    if (!previa || previa.usado || previa.metodo !== 'ESCULAPIO' || previa.expira < new Date()) {
+      throw new UnauthorizedException({ code: 'unauthenticated', message: 'La validación venció. Vuelve a ingresar.' });
+    }
+    const usuarioEsculapio = previa.usuarioEsculapio ?? '';
+    const admin = usuarioEsculapio
+      ? await this.prisma.usuario.findFirst({
+          where: {
+            usuarioEsculapio: { equals: usuarioEsculapio, mode: 'insensitive' },
+            rol: 'ADMINISTRADOR',
+            estadoAprobacion: 'APROBADO',
+            deletedAt: null,
+          },
+          orderBy: { createdAt: 'asc' },
+        })
+      : null;
+    if (!admin) {
+      throw new UnauthorizedException({ code: 'unauthenticated', message: 'Elige la empresa para continuar.' });
+    }
+    await this.tomarPreauth(token, 'ESCULAPIO');
+    return this.abrirSesion(admin.id, 'ESCULAPIO', null, admin.sedeId, ip, userAgent);
   }
 
   /** El ingreso con Google está apagado por defecto (GOOGLE_AUTH_ACTIVO). */
@@ -573,26 +663,55 @@ export class AuthService implements OnApplicationBootstrap {
     if (porCorreo) {
       return porCorreo;
     }
-    const existente = await this.prisma.usuario.findFirst({
-      where: { usuarioEsculapio: entrada.usuario, servidorEsculapio: entrada.servidor, deletedAt: null },
-    });
+    const alias = entrada.usuario.trim();
+    // Un usuario existe una sola vez (sin importar mayúsculas ni servidor): si ya está, se carga ese mismo registro.
+    const existente = await this.buscarPorUsuarioEsculapio(alias);
     if (existente) {
-      if (entrada.sedeId && existente.sedeId !== entrada.sedeId) {
-        return this.prisma.usuario.update({ where: { id: existente.id }, data: { sedeId: entrada.sedeId } });
-      }
-      return existente;
+      return this.cargarExistente(existente, entrada);
     }
-    return this.prisma.usuario.create({
-      data: {
-        nombre: normalizarNombre(entrada.nombre),
-        usuarioEsculapio: entrada.usuario,
-        servidorEsculapio: entrada.servidor,
-        rol: 'SOLICITANTE',
-        estadoAprobacion: 'APROBADO',
-        tipoPersonalId: await this.tipoPorDefecto(),
-        sedeId: entrada.sedeId,
-      },
+    try {
+      return await this.prisma.usuario.create({
+        data: {
+          nombre: normalizarNombre(entrada.nombre),
+          usuarioEsculapio: alias,
+          servidorEsculapio: entrada.servidor,
+          rol: 'SOLICITANTE',
+          estadoAprobacion: 'APROBADO',
+          tipoPersonalId: await this.tipoPorDefecto(),
+          sedeId: entrada.sedeId,
+        },
+      });
+    } catch (fallo) {
+      // Dos ingresos al mismo tiempo: la base de datos rechaza el segundo y se usa el que ya quedó creado.
+      if ((fallo as { code?: string }).code === 'P2002') {
+        const creado = await this.buscarPorUsuarioEsculapio(alias);
+        if (creado) return this.cargarExistente(creado, entrada);
+      }
+      throw fallo;
+    }
+  }
+
+  private buscarPorUsuarioEsculapio(usuario: string) {
+    return this.prisma.usuario.findFirst({
+      where: { usuarioEsculapio: { equals: usuario.trim(), mode: 'insensitive' } },
+      orderBy: { createdAt: 'asc' },
     });
+  }
+
+  private async cargarExistente(
+    existente: NonNullable<Awaited<ReturnType<AuthService['buscarPorUsuarioEsculapio']>>>,
+    entrada: { servidor: string; sedeId: string | null },
+  ) {
+    if (existente.deletedAt) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: 'Este usuario está desactivado. Comunícate con el administrador.',
+      });
+    }
+    const cambios: { servidorEsculapio?: string; sedeId?: string } = {};
+    if (entrada.servidor && existente.servidorEsculapio !== entrada.servidor) cambios.servidorEsculapio = entrada.servidor;
+    if (entrada.sedeId && existente.sedeId !== entrada.sedeId) cambios.sedeId = entrada.sedeId;
+    return Object.keys(cambios).length ? this.prisma.usuario.update({ where: { id: existente.id }, data: cambios }) : existente;
   }
 
   private async tipoPorDefecto(): Promise<string> {

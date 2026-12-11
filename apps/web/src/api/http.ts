@@ -38,6 +38,31 @@ export async function api<T>(ruta: string, opciones: { method?: string; body?: u
   return cuerpo as T;
 }
 
+/** Descarga un archivo que arma el servidor (por ejemplo el Excel) y lo entrega al navegador. */
+export async function descargarArchivo(ruta: string, nombreRespaldo: string): Promise<string> {
+  const respuesta = await fetch(ruta, { credentials: 'include' });
+  if (!respuesta.ok) {
+    let mensaje = `La solicitud respondió ${respuesta.status}`;
+    try {
+      const cuerpo = (await respuesta.json()) as { error?: { message?: string } };
+      mensaje = cuerpo?.error?.message ?? mensaje;
+    } catch {
+      // la respuesta no era JSON: se queda el mensaje general
+    }
+    throw new ErrorHttp(respuesta.status, mensaje);
+  }
+  const nombre = /filename="?([^";]+)"?/i.exec(respuesta.headers.get('Content-Disposition') ?? '')?.[1] ?? nombreRespaldo;
+  const direccion = URL.createObjectURL(await respuesta.blob());
+  const enlace = document.createElement('a');
+  enlace.href = direccion;
+  enlace.download = nombre;
+  document.body.appendChild(enlace);
+  enlace.click();
+  enlace.remove();
+  window.setTimeout(() => URL.revokeObjectURL(direccion), 10_000);
+  return nombre;
+}
+
 export function obtenerJson<T>(ruta: string): Promise<T> {
   return api<T>(ruta);
 }

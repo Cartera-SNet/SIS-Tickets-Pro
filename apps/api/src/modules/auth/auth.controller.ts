@@ -5,7 +5,7 @@ import { leerEntorno } from '../../config/entorno';
 import { leerCookie } from './cripto';
 import {
   CompletarGoogleDto,
-  ConectarEsculapioDto,
+  ConectarEsculapioDto, TipoUsuarioDto,
   ConfirmarCelularDto,
   DevLoginDto,
   GoogleCallbackDto,
@@ -43,6 +43,12 @@ export class AuthController {
   @Get('catalogo')
   catalogo() {
     return this.auth.catalogo();
+  }
+
+  /** Dice si el usuario ya es administrador; solo sirve para ocultar el campo «Servidor». No entrega ningún otro dato. */
+  @Post('esculapio/tipo')
+  tipo(@Body() cuerpo: TipoUsuarioDto, @Req() peticion: Request) {
+    return this.auth.esAdministradorEsculapio(cuerpo.usuario, ipDe(peticion));
   }
 
   @Post('esculapio/conectar')

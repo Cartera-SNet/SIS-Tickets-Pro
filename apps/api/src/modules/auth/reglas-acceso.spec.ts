@@ -3,6 +3,8 @@ import {
   datosPreauthEsculapio,
   dondeTickets,
   empresaPermitida,
+  servidoresAProbar,
+  unirEmpresas,
   evaluarIntento,
   ipCliente,
   mensajeCredenciales,
@@ -72,3 +74,29 @@ describe('reglas de acceso', () => {
     expect(POLITICA_REINTENTO).toEqual({ retryLimit: 5, retryDelay: 30, retryBackoff: true });
   });
 });
+
+describe('ingreso sin elegir servidor', () => {
+  it('a un usuario conocido solo se le prueba en sus servidores; a uno nuevo, en todos', () => {
+    expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], ['Campbell'])).toEqual(['Campbell']);
+    expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], ['Servidor de prueba', 'Campbell'])).toEqual(['Campbell', 'Servidor de prueba']);
+    expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], [])).toEqual(['Campbell', 'Servidor de prueba']);
+    // un servidor que ya no existe en la lista no deja a la persona sin probar nada
+    expect(servidoresAProbar(['Campbell'], ['Viejo'])).toEqual(['Campbell']);
+  });
+
+  it('junta las empresas de cada servidor y marca de cuál viene cada una', () => {
+    const unidas = unirEmpresas([
+      { servidor: 'Campbell', empresas: [{ cod: '01', nombre: 'A', sede: 'Norte' }] },
+      { servidor: 'Servidor de prueba', empresas: [{ cod: '01', nombre: 'B', sede: 'Sur' }] },
+    ]);
+    expect(unidas.map((e) => `${e.servidor}:${e.cod}`)).toEqual(['Campbell:01', 'Servidor de prueba:01']);
+  });
+
+  it('con dos servidores que tienen el mismo código, la empresa se distingue por servidor', () => {
+    const empresas = [{ cod: '01', servidor: 'Campbell' }, { cod: '01', servidor: 'Servidor de prueba' }];
+    expect(empresaPermitida(empresas, '01', 'Campbell')).toBe(true);
+    expect(empresaPermitida(empresas, '01', 'Otro')).toBe(false);
+    expect(empresaPermitida(empresas, '01')).toBe(true);
+  });
+});
+

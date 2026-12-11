@@ -1,0 +1,319 @@
+// Texto del manual de usuario: una sola fuente para la página «Manual» de la app y para MANUAL_DE_USUARIO.md.
+// Para actualizar el archivo Markdown después de editar aquí: npm run manual
+export type Figura = { src: string; alt: string; pie: string };
+export type Seccion = { titulo: string; pasos: string[]; figuras?: Figura[] };
+export type RolManual = 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR';
+
+export const NOMBRE_ROL: Record<RolManual, string> = {
+  SOLICITANTE: 'Solicitante',
+  TECNICO: 'Técnico',
+  ADMINISTRADOR: 'Administrador',
+};
+
+export const INTRO: Record<RolManual, string> = {
+  SOLICITANTE: 'Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.',
+  TECNICO: 'Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar el mantenimiento preventivo.',
+  ADMINISTRADOR: 'Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos y configuración.',
+};
+
+const INGRESAR: Seccion = {
+  titulo: 'Ingresar',
+  pasos: [
+    'Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.',
+    'Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.',
+    'La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.',
+  ],
+};
+
+const AVISOS: Seccion = {
+  titulo: 'Avisos con ventana y sonido',
+  pasos: [
+    'Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.',
+    'Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.',
+    'El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.',
+    'Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.',
+    'La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.',
+  ],
+};
+
+const ASIS: Seccion = {
+  titulo: 'ASIS, su asistente de TI',
+  pasos: [
+    'Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.',
+    'Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.',
+    'Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.',
+    '«Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.',
+    'Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.',
+  ],
+};
+
+const TEMA: Seccion = {
+  titulo: 'Modo claro y modo oscuro',
+  pasos: [
+    'La página abre en modo claro. Si la pantalla le cansa la vista, toque la luna, arriba junto a la campana, para pasar a modo oscuro.',
+    'Para volver al modo claro toque el sol. La página recuerda su elección en este equipo.',
+  ],
+};
+
+const CICLO: Figura = {
+  src: '/manual/ciclo-ticket.svg',
+  alt: 'Diagrama del ciclo de vida del ticket',
+  pie: 'Nuevo → atención → escalamiento opcional → solucionado → cerrado',
+};
+
+export const MANUALES: Record<RolManual, Seccion[]> = {
+  SOLICITANTE: [
+    INGRESAR,
+    {
+      titulo: 'Inicio',
+      pasos: [
+        'Es su resumen: cuántos tickets tiene abiertos, cuántos esperan su confirmación y sus últimos tickets con el estado de cada uno.',
+        'Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo o preguntarle a ASIS.',
+      ],
+    },
+    {
+      titulo: 'Crear un ticket',
+      pasos: [
+        'Entre a «Nuevo ticket» y cuente qué está pasando: qué falló y en qué equipo o lugar.',
+        'Elija su área. Si quiere, adjunte fotos, capturas o un PDF (hasta 5 archivos).',
+        'Toque «Enviar caso». Le damos un número de ticket y el caso aparece en su lista al instante.',
+        'El nombre y el serial del equipo se llenan solos cuando el computador tiene instalado el script de SIS; si no, puede continuar igual.',
+      ],
+      figuras: [CICLO],
+    },
+    {
+      titulo: 'Seguir sus tickets',
+      pasos: [
+        'En «Tickets» ve todos sus casos. La lista se actualiza sola cuando algo cambia.',
+        'Abra un ticket para conversar con el técnico. Sus mensajes salen a la derecha y los del técnico a la izquierda. Puede escribir, subir evidencias o las dos cosas.',
+        'La barra de buscar, arriba, encuentra sus tickets por número o por asunto.',
+      ],
+      figuras: [
+        {
+          src: '/manual/chat-whatsapp.svg',
+          alt: 'Chat del ticket con burbujas',
+          pie: 'La conversación con el técnico, en vivo',
+        },
+      ],
+    },
+    {
+      titulo: 'Confirmar la solución',
+      pasos: [
+        'Cuando el técnico termina, el ticket pasa a «Validación» y le avisamos: ábralo y confirme si quedó resuelto.',
+        'Si confirma, el caso se cierra. Si todavía tiene el problema, diga que aún no está solucionado y escriba qué pasa: el caso se reabre.',
+        'Si no responde en 24 horas, el caso se cierra solo.',
+      ],
+      figuras: [
+        {
+          src: '/manual/confirmacion.svg',
+          alt: 'Confirmación o rechazo de la solución',
+          pie: 'Confirmar cierra; rechazar reabre; 24 h sin respuesta cierra solo',
+        },
+      ],
+    },
+    {
+      titulo: 'Firmar el acta',
+      pasos: [
+        'En algunos casos el técnico deja un acta de cierre. Primero firma el técnico y luego usted.',
+        'Usted firma dibujando en el recuadro: ahí mismo, en el equipo del técnico con el código que le llega, o desde un enlace que recibe en su propio equipo.',
+        'Si no está de acuerdo, puede rechazar la firma y escribir el motivo; el técnico y el administrador reciben el aviso.',
+      ],
+    },
+    AVISOS,
+    ASIS,
+    TEMA,
+  ],
+
+  TECNICO: [
+    INGRESAR,
+    {
+      titulo: 'Inicio',
+      pasos: [
+        'Es su resumen: casos asignados a usted, vencidos, los que vencen en las próximas 24 horas y las actas por firmar. Toque una cifra para ir a esa lista.',
+        '«Qué atender primero» ordena sus casos del más urgente al menos urgente. Debajo ve su mantenimiento preventivo de los próximos 7 días.',
+      ],
+    },
+    {
+      titulo: 'Bandeja de tickets',
+      pasos: [
+        'En «Tickets» ve los casos de su sede: los suyos y los que corresponden a sus niveles de atención. La lista se actualiza sola.',
+        'Use la barra de arriba para buscar por número de ticket, acta, asunto, categoría o responsable, y los filtros de estado, nivel y canal.',
+        'En la columna ANS ve cuánto tiempo le queda a cada caso; en rojo, los vencidos.',
+      ],
+      figuras: [CICLO],
+    },
+    {
+      titulo: 'Atender un ticket',
+      pasos: [
+        'Abra el ticket y converse con el solicitante en el chat: puede enviar texto, fotos o archivos.',
+        'En «Gestión de la solución» deje el caso «En atención» mientras trabaja. Cuando termine, elija «Validación (avisar al solicitante)», escriba qué hizo y toque «Registrar gestión».',
+        'El solicitante confirma o dice que aún no está solucionado. Si no responde en 24 horas, el caso se cierra solo.',
+      ],
+      figuras: [
+        {
+          src: '/manual/chat-whatsapp.svg',
+          alt: 'Chat del ticket con burbujas',
+          pie: 'Conversación en vivo, evidencias y avisos con sonido',
+        },
+        {
+          src: '/manual/confirmacion.svg',
+          alt: 'Confirmación o rechazo de la solución',
+          pie: 'Confirmar cierra; rechazar reabre; 24 h sin respuesta cierra solo',
+        },
+      ],
+    },
+    {
+      titulo: 'Escalar un caso',
+      pasos: [
+        'Si el caso necesita a alguien con más experiencia, use «Escalar»: solo se sube de nivel (N1 a N2, N2 a N3).',
+        'Al escalar debe elegir a quién se lo pasa. Verá solo a las personas del nivel que corresponde, con cuántos casos abiertos tiene cada una. La observación es opcional.',
+      ],
+      figuras: [
+        {
+          src: '/manual/escalamiento.svg',
+          alt: 'Escalamiento N1 a N2 a N3',
+          pie: 'Solo hacia arriba y con responsable obligatorio',
+        },
+      ],
+    },
+    {
+      titulo: 'Actas de cierre y firmas',
+      pasos: [
+        'Los casos de nivel 2 y 3 se cierran con acta. Genérela desde la pestaña «Seguimiento» del ticket: lleva el número, el equipo, las fechas, la solución y las evidencias.',
+        'La hoja lleva el logo de la empresa con la que ingresó. Si esa empresa todavía no tiene logo propio, sale el de SIS.',
+        'Firma primero usted, dentro del recuadro. Después firma el solicitante (o el jefe de área, en un preventivo): ahí mismo con el código que le llega, o desde un enlace en su equipo.',
+        'Las dos firmas se ven en la pantalla del acta, sin fondo blanco, y salen igual en el PDF. El PDF se descarga cuando las dos personas firmaron.',
+        'Si el solicitante rechaza la firma, le llega un aviso con el motivo. En «Actas de cierre» ve todas las actas y su estado.',
+        'Cualquier persona puede comprobar que un acta es auténtica en la página «Verificar» con su código.',
+      ],
+    },
+    {
+      titulo: 'Inventario',
+      pasos: [
+        'Es la lista de equipos de cada empresa: placa, serial, tipo, área y los demás datos. Toque una fila para ver todos los campos.',
+        'El inventario es la base del mantenimiento preventivo: si un equipo no está aquí, no se puede programar.',
+      ],
+    },
+    {
+      titulo: 'Mantenimiento preventivo',
+      pasos: [
+        'En «Mant. preventivo» ve el calendario de órdenes y el historial de cada equipo.',
+        'Abra una orden para llenar la lista de revisión (checklist). Los ítems obligatorios deben quedar completos para poder generar el acta.',
+        'Al cerrar la orden se genera el acta, que firman usted y el jefe del área del equipo.',
+      ],
+    },
+    AVISOS,
+    ASIS,
+    TEMA,
+  ],
+
+  ADMINISTRADOR: [
+    INGRESAR,
+    {
+      titulo: 'Inicio',
+      pasos: [
+        'Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.',
+        '«Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.',
+        '«Requiere atención» avisa de firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo.',
+        'Más abajo, los tickets por categoría de los últimos 30 días y la distribución por nivel.',
+      ],
+    },
+    {
+      titulo: 'Asignar tickets y niveles',
+      pasos: [
+        'En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). Cada ticket muestra solo a los técnicos de su mismo nivel y a los administradores, con sus casos abiertos.',
+        'Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.',
+        'El solicitante y el técnico reciben el aviso en cuanto asigna.',
+      ],
+    },
+    {
+      titulo: 'Tickets, escalamiento y ciclo del caso',
+      pasos: [
+        'Usted ve todos los tickets de la mesa. Puede atenderlos, escalarlos (solo hacia arriba y con responsable) y reasignarlos.',
+        'El técnico pasa el caso a validación, el solicitante confirma o rechaza, y sin respuesta en 24 horas el caso se cierra solo.',
+        'Cuando llega un caso de un software que la mesa no atiende, el sistema lo descarta y lo envía a «Descartes».',
+      ],
+      figuras: [
+        CICLO,
+        {
+          src: '/manual/escalamiento.svg',
+          alt: 'Escalamiento N1 a N2 a N3',
+          pie: 'Solo hacia arriba y con responsable obligatorio',
+        },
+      ],
+    },
+    {
+      titulo: 'Descartes',
+      pasos: [
+        'En «Tickets» toque «Descartes»: son los casos que el sistema descartó por ser de software ajeno a la mesa, con el motivo.',
+        'Revíselos: si el descarte es correcto, déjelo; si no, atienda el caso.',
+      ],
+    },
+    {
+      titulo: 'Actas de cierre',
+      pasos: [
+        'En «Actas de cierre» ve todas las actas, su estado (pendiente de firma, cerrada, firma rechazada) y puede abrirlas y descargar el PDF.',
+        'Cada acta lleva el logo de la empresa con la que ingresó la persona. Mientras una empresa no tenga logo propio, sale el de SIS; la guía para agregarlos está en la carpeta de logos (LEEME.md).',
+        'Cuando un solicitante rechaza una firma, usted y el técnico reciben el aviso con el motivo.',
+      ],
+    },
+    {
+      titulo: 'Inventario por empresa',
+      pasos: [
+        'En «Inventario» cree la empresa cliente; el esquema base ya viene pensado para mesa de ayuda TI.',
+        'Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación».',
+        'El alta manual usa el mismo esquema: activo fijo, serial, IP, licencias, área, etc.',
+        'Marque los campos de sistema (identificador, tipo, área o sede) para que el preventivo funcione.',
+        'Para que el nombre y el serial del equipo se llenen solos al crear un ticket, instale el script de Windows en los computadores (guía: docs/equipo-script-windows.md).',
+      ],
+    },
+    {
+      titulo: 'Mantenimiento preventivo',
+      pasos: [
+        'Primero el inventario: sin equipos no hay mantenimiento. Luego, en «Mant. preventivo», cree los planes: tipo de equipo, frecuencia, lista de revisión (checklist) y alcance.',
+        'El sistema genera las órdenes con anticipación y las muestra en el calendario. El técnico las ejecuta y cada orden cerrada genera su acta, que firman el técnico y el jefe del área.',
+        'El cumplimiento del mes (órdenes con acta firmada sobre las programadas) se ve en el inicio.',
+      ],
+    },
+    {
+      titulo: 'Base de conocimiento',
+      pasos: [
+        'Solo usted la ve. Son los artículos con soluciones a los casos más frecuentes: el asistente los usa para responder.',
+        'Revise y apruebe los artículos nuevos; solo los publicados se usan.',
+      ],
+    },
+    {
+      titulo: 'Reportes',
+      pasos: [
+        'Cifras de atención: tickets por estado, atenciones por técnico, tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.',
+        'Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.',
+        'La hoja «Cómo leerlo» del Excel explica cada hoja, los colores y cómo se calcula cada cifra. Es una foto del momento: si algo cambia, descargue uno nuevo.',
+      ],
+    },
+    {
+      titulo: 'Configuración',
+      pasos: [
+        'Catálogos: sedes, áreas, categorías, prioridades y demás listas.',
+        'Usuarios, áreas y roles: apruebe personas, cambie su rol, asigne niveles de atención y marque jefes de área.',
+        'Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.',
+        'Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.',
+        'El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',
+      ],
+      figuras: [
+        {
+          src: '/manual/roles.svg',
+          alt: 'Roles Solicitante, Técnico y Administrador',
+          pie: 'Qué puede hacer cada rol',
+        },
+        {
+          src: '/manual/arquitectura.svg',
+          alt: 'Arquitectura Railway, API, web y Neon',
+          pie: 'Un servicio en Railway y Neon Postgres para los datos y las evidencias',
+        },
+      ],
+    },
+    AVISOS,
+    ASIS,
+    TEMA,
+  ],
+};

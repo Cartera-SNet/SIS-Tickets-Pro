@@ -1,10 +1,16 @@
-import { Controller, Get, Injectable, Module, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, Injectable, Module, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { HttpException, HttpStatus } from '@nestjs/common';
-import { ESTADO_TICKET } from '@sis/shared';
+import { ESTADO_ORDEN, ESTADO_TICKET } from '@sis/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import { registrar } from '../../common/log/registro';
+import { leerLogoEmpresa } from '../actas/logo-empresa';
+import { construirInformeExcel } from './informe-excel';
+import { type OrdenEntrada, enriquecer } from './informe-datos';
+import { rangoDeFechas } from './informe-fechas';
 
 const ETIQUETA_EVENTO: Record<string, string> = {
   creacion: 'Creación del ticket',
@@ -242,6 +248,128 @@ export class ReportesService {
     };
   }
 
+
+  /** Libro de Excel con todas las solicitudes y mantenimientos del periodo, listo para que la parte administrativa lo analice. */
+  async informeExcel(desdeTexto: string | undefined, hastaTexto: string | undefined, generadoPor: string) {
+    const { desde, hasta } = rangoDeFechas(desdeTexto, hastaTexto);
+    const rangoCreacion = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) };
+    const filtroFecha = desde || hasta ? rangoCreacion : undefined;
+    const tickets = await this.prisma.ticket.findMany({
+      where: { deletedAt: null, ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
+      orderBy: { fechaCreacion: 'desc' },
+      take: 20001,
+      select: {
+        numero: true,
+        tipo: true,
+        canalOrigen: true,
+        titulo: true,
+        descripcion: true,
+        nivel: true,
+        estado: true,
+        equipoId: true,
+        equipoNombre: true,
+        equipoSerial: true,
+        fechaCreacion: true,
+        fechaObjetivoSolucion: true,
+        fechaResolucion: true,
+        fechaCierre: true,
+        calificacion: true,
+        solucionAplicada: true,
+        categoria: { select: { nombre: true } },
+        subcategoria: { select: { nombre: true } },
+        prioridad: { select: { nombre: true } },
+        solicitante: { select: { nombre: true, area: { select: { nombre: true } } } },
+        responsable: { select: { nombre: true } },
+        sede: { select: { nombre: true } },
+        ubicacion: { select: { nombre: true } },
+        equipo: { select: { placa: true, serial: true, tipo: true, marca: true, modelo: true } },
+        _count: { select: { escalamientos: true } },
+      },
+    });
+    const ordenesBd = await this.prisma.ordenPreventiva.findMany({
+      where: filtroFecha ? { fechaProgramada: filtroFecha } : {},
+      orderBy: { fechaProgramada: 'desc' },
+      take: 20000,
+      select: {
+        numero: true,
+        estado: true,
+        fechaProgramada: true,
+        plan: { select: { nombre: true, tipoEquipo: true, frecuencia: true } },
+        equipo: { select: { placa: true, serial: true, tipo: true, marca: true, modelo: true, sede: { select: { nombre: true } } } },
+        tecnico: { select: { nombre: true } },
+      },
+    });
+    const ahora = new Date();
+    const solicitudes = tickets.map((ticket) => {
+      const equipoFicha = ticket.equipo
+        ? [ticket.equipo.placa, [ticket.equipo.tipo, ticket.equipo.marca, ticket.equipo.modelo].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+        : null;
+      return enriquecer(
+        {
+          numero: ticket.numero,
+          tipo: ticket.tipo,
+          canal: ticket.canalOrigen,
+          titulo: ticket.titulo,
+          descripcion: ticket.descripcion,
+          categoria: ticket.categoria?.nombre ?? null,
+          subcategoria: ticket.subcategoria?.nombre ?? null,
+          prioridad: ticket.prioridad?.nombre ?? null,
+          nivel: ticket.nivel,
+          estado: ticket.estado,
+          solicitante: ticket.solicitante.nombre,
+          area: ticket.solicitante.area?.nombre ?? null,
+          sede: ticket.sede?.nombre ?? null,
+          ubicacion: ticket.ubicacion?.nombre ?? null,
+          equipoId: ticket.equipoId,
+          equipo: equipoFicha || ticket.equipoNombre,
+          serial: ticket.equipo?.serial ?? ticket.equipoSerial,
+          responsable: ticket.responsable?.nombre ?? null,
+          fechaCreacion: ticket.fechaCreacion,
+          fechaObjetivoSolucion: ticket.fechaObjetivoSolucion,
+          fechaResolucion: ticket.fechaResolucion,
+          fechaCierre: ticket.fechaCierre,
+          calificacion: ticket.calificacion,
+          solucion: ticket.solucionAplicada,
+          escalamientos: ticket._count.escalamientos,
+        },
+        ahora,
+      );
+    });
+    const ordenes: OrdenEntrada[] = ordenesBd.map((orden) => ({
+      numero: orden.numero,
+      plan: orden.plan.nombre,
+      tipoEquipo: orden.plan.tipoEquipo,
+      frecuencia: orden.plan.frecuencia,
+      equipo: [orden.equipo.placa ?? orden.equipo.serial, [orden.equipo.tipo, orden.equipo.marca, orden.equipo.modelo].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'Sin identificar',
+      sede: orden.equipo.sede?.nombre ?? null,
+      tecnico: orden.tecnico?.nombre ?? null,
+      fechaProgramada: orden.fechaProgramada,
+      estado: orden.estado,
+    }));
+    const archivo = await construirInformeExcel({
+      empresa: 'Servicios Integrales en Sistemas · SIS',
+      generadoPor,
+      generadoEn: ahora,
+      desde,
+      hasta,
+      solicitudes,
+      ordenes,
+      logo: leerLogoEmpresa('SIS'),
+      nombreEstado: (codigo) => (ESTADO_TICKET as Record<string, string>)[codigo] ?? codigo,
+      nombreEstadoOrden: (codigo) => (ESTADO_ORDEN as Record<string, string>)[codigo] ?? codigo,
+      nombreFrecuencia: (codigo) => ({ TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual' })[codigo as 'ANUAL'] ?? codigo,
+    });
+    registrar('info', 'Informe de Excel generado', {
+      evento: 'informe_excel_generado',
+      solicitudes: solicitudes.length,
+      ordenes: ordenes.length,
+      bytes: archivo.length,
+      desde: desdeTexto || null,
+      hasta: hastaTexto || null,
+    });
+    return archivo;
+  }
+
   async atencionesPorTecnico(tecnicoId?: string) {
     const tecnicos = await this.prisma.usuario.findMany({
       where: {
@@ -368,6 +496,25 @@ export class ReportesController {
   @CualquierPermiso('reportes.ver')
   trazabilidad(@Query('numero') numero?: string) {
     return this.reportes.trazabilidadPorNumero(numero ?? '');
+  }
+
+
+  @Get('informe-excel')
+  @CualquierPermiso('reportes.ver')
+  async informeExcel(
+    @Req() peticion: Request,
+    @Res({ passthrough: true }) respuesta: Response,
+    @Query('desde') desde?: string,
+    @Query('hasta') hasta?: string,
+  ) {
+    const archivo = await this.reportes.informeExcel(desde, hasta, peticion.usuario?.nombre ?? 'Administrador');
+    const hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+    respuesta.set({
+      'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'Content-Disposition': `attachment; filename="Informe-Mesa-de-Ayuda-SIS-${hoy}.xlsx"`,
+      'Cache-Control': 'no-store',
+    });
+    return new StreamableFile(archivo);
   }
 
   @Get('tecnicos')

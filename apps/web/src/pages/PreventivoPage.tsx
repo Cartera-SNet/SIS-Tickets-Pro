@@ -251,7 +251,7 @@ export function PreventivoPage() {
         </Button>
       </div>
 
-      <ol className="flujo-pasos" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10, marginBottom: 16, padding: 0, listStyle: 'none' }}>
+      <ol className="flujo-pasos">
         <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoInventario ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)' }}>
           <strong>1. Inventario</strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
@@ -277,7 +277,7 @@ export function PreventivoPage() {
         </li>
       </ol>
 
-      <div className="kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <div className="kpis kpis-cuatro">
         <article className="kpi azul">
           <span>Programados</span>
           <strong>{medida?.programadas ?? dias.length}</strong>

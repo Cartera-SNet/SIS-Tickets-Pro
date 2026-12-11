@@ -14,7 +14,6 @@
 
 ### E2 · Identidad, acceso y sesión
 
-
 | ID | Historia de usuario | Criterio de aceptación (resumido) | Pts | Sprint |
 |---|---|---|---|---|
 | US-07 | Como colaborador, quiero ingresar con mi correo corporativo | OAuth 2.0 con flujo de código de autorización y PKCE; la app nunca ve la contraseña; sesión en servidor | 8 | S2 |

@@ -15,7 +15,6 @@ function carpetaCon(...nombres) {
   return carpeta;
 }
 
-
 function pgFalso({ aplicadas = [], hayUsuarios = false, falla = null }) {
   const cerrado = { valor: false };
   class Client {

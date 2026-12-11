@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { menuVisible, NAV } from './navigation';
+import { menuVisible, NAV, rutaPermitida } from './navigation';
 
 describe('navegación y tema', () => {
   it('expone el menú de la mesa en español', () => {
@@ -28,6 +28,19 @@ describe('navegación y tema', () => {
       'Notificaciones',
       'Manual',
     ]);
+  });
+
+  it('cada pantalla pide el permiso de su rol, también cuando se escribe la dirección a mano', () => {
+    const solicitante = ['tickets.crear', 'tickets.ver_propios', 'tickets.calificar', 'actas.firmar'];
+    const tecnico = ['tickets.ver_sede', 'tickets.escalar', 'tickets.resolver', 'actas.firmar', 'preventivo.ejecutar'];
+    const admin = [...solicitante, ...tecnico, 'tickets.asignar', 'descartes.revisar', 'kb.aprobar', 'reportes.ver', 'catalogos.editar', 'usuarios.administrar', 'configuracion.editar'];
+    for (const ruta of ['/conocimiento', '/tickets/asignacion', '/tickets/descartes', '/configuracion/usuarios', '/reportes']) {
+      expect(rutaPermitida(ruta, tecnico)).toBe(false);
+      expect(rutaPermitida(ruta, solicitante)).toBe(false);
+      expect(rutaPermitida(ruta, admin)).toBe(true);
+    }
+    expect(rutaPermitida('/tickets/abc', tecnico)).toBe(true);
+    expect(rutaPermitida('/manual', solicitante)).toBe(true);
   });
 
   it('usa la paleta del tema oscuro', () => {

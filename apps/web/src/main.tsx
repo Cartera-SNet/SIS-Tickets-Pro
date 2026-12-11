@@ -21,3 +21,6 @@ createRoot(raiz).render(
     <App />
   </StrictMode>,
 );
+
+// Si se publicó una versión nueva mientras la página estaba abierta, las pantallas viejas ya no existen: se recarga sola.
+window.addEventListener('vite:preloadError', () => window.location.reload());

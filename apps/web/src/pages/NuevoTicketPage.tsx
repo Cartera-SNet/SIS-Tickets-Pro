@@ -1,3 +1,4 @@
+import { PaperClipOutlined } from '@ant-design/icons';
 import { Button, Form, Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router-dom';
@@ -6,6 +7,7 @@ import { ErrorHttp, type Sesion, api } from '../api/http';
 import { capturarEquipoLocal } from '../lib/capturar-equipo';
 import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
+import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 
 type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 
@@ -104,44 +106,26 @@ export function NuevoTicketPage() {
             placeholder={
               areas.length > 0
                 ? 'Elige tu área'
-                : 'Aún no hay áreas parametrizadas en Configuración (puedes enviar igual)'
+                : 'Área (opcional)'
             }
           />
         </Form.Item>
 
         <div className="evidencias-alta">
-          <label className="boton-archivo">
-            Adjuntar evidencia
-            <input
-              type="file"
-              accept="image/png,image/jpeg,image/webp,application/pdf,text/plain"
-              multiple
-              onChange={(evento) => {
-                const seleccionados = Array.from(evento.target.files ?? []);
-                setEvidencias((actual) => [...actual, ...seleccionados].slice(0, 5));
-                evento.target.value = '';
-              }}
-            />
-          </label>
-          <p className="ayuda-campo">
-            Fotos, capturas o PDF (hasta 5 archivos, 5 MB c/u). También podrás agregarlas después en el caso.
-          </p>
-          {evidencias.length > 0 && (
-            <ul className="lista-archivos">
-              {evidencias.map((archivo, indice) => (
-                <li key={`${archivo.name}-${indice}`}>
-                  <span>{archivo.name}</span>
-                  <button
-                    type="button"
-                    className="quitar-archivo"
-                    onClick={() => setEvidencias((actual) => actual.filter((_, i) => i !== indice))}
-                  >
-                    Quitar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="campo-titulo">
+            <PaperClipOutlined />
+            <strong>Adjuntar evidencias</strong>
+            <span className="etiqueta-opcional">Opcional</span>
+          </div>
+          <ZonaArchivos
+            ocupado={enviando}
+            cupo={MAX_ARCHIVOS - evidencias.length}
+            alElegir={(nuevos) => setEvidencias((actual) => [...actual, ...nuevos].slice(0, MAX_ARCHIVOS))}
+          />
+          <ListaArchivosElegidos
+            archivos={evidencias}
+            alQuitar={(indice) => setEvidencias((actual) => actual.filter((_, i) => i !== indice))}
+          />
         </div>
 
         <Button type="primary" htmlType="submit" loading={enviando} block>

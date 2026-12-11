@@ -1,4 +1,4 @@
-import { CloseOutlined, DesktopOutlined, FileAddOutlined } from '@ant-design/icons';
+import { ArrowUpOutlined, CloseOutlined, DesktopOutlined, FileAddOutlined } from '@ant-design/icons';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
@@ -97,7 +97,6 @@ export function ChatAsistente({
       <header>
         <div>
           <strong>ASIS</strong>
-          <span>{capacidades.ia ? 'Experto en TI: soporte, redes, cableado e ITIL' : 'Asistente de la mesa de ayuda'}</span>
         </div>
         <Button type="text" aria-label="Cerrar asistente" icon={<CloseOutlined />} onClick={onCerrar} />
       </header>
@@ -121,39 +120,50 @@ export function ChatAsistente({
             </Button>
           </div>
         )}
-        <Input.TextArea
-          rows={2}
-          value={texto}
-          onChange={(evento) => setTexto(evento.target.value)}
-          placeholder="Escribe tu consulta…"
-          onPressEnter={(evento) => {
-            if (!evento.shiftKey) {
-              evento.preventDefault();
-              void enviar();
-            }
-          }}
-        />
-        <Button type="primary" block loading={enviando} onClick={() => void enviar()}>
-          {foto ? 'Enviar con la foto' : 'Enviar'}
-        </Button>
-        {capacidades.ia && (
-          <div className="chat-acciones">
-            {capacidades.pantalla && puedeCapturarPantalla() && (
-              <Button icon={<DesktopOutlined />} disabled={enviando} onClick={() => void mostrarPantalla()}>
-                Mostrar mi pantalla
+        <div className="chat-caja">
+          <Input.TextArea
+            variant="borderless"
+            autoSize={{ minRows: 1, maxRows: 4 }}
+            value={texto}
+            onChange={(evento) => setTexto(evento.target.value)}
+            placeholder="Escribe tu consulta"
+            onPressEnter={(evento) => {
+              if (!evento.shiftKey) {
+                evento.preventDefault();
+                void enviar();
+              }
+            }}
+          />
+          <div className="chat-caja-barra">
+            {capacidades.ia && capacidades.pantalla && puedeCapturarPantalla() && (
+              <Button size="small" shape="round" icon={<DesktopOutlined />} disabled={enviando} onClick={() => void mostrarPantalla()}>
+                Mi pantalla
               </Button>
             )}
+            {capacidades.ia && (
+              <Button
+                size="small"
+                shape="round"
+                icon={<FileAddOutlined />}
+                disabled={enviando || (hilo.length === 0 && texto.trim().length < 2)}
+                onClick={() => void enviar(true)}
+              >
+                Abrir caso
+              </Button>
+            )}
+            <span className="chat-caja-espacio" />
             <Button
-              icon={<FileAddOutlined />}
-              disabled={enviando || (hilo.length === 0 && texto.trim().length < 2)}
-              onClick={() => void enviar(true)}
-            >
-              Abrir un caso
-            </Button>
+              type="primary"
+              shape="circle"
+              aria-label={foto ? 'Enviar con la foto' : 'Enviar'}
+              icon={<ArrowUpOutlined />}
+              loading={enviando}
+              onClick={() => void enviar()}
+            />
           </div>
-        )}
+        </div>
         {esMesa && (
-          <Button block onClick={onSupervision}>
+          <Button type="link" size="small" onClick={onSupervision}>
             Ver supervisión
           </Button>
         )}

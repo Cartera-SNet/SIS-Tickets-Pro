@@ -47,7 +47,10 @@ export function claseEstado(estado: string): string {
 }
 
 export function etiquetaEstado(codigo: string, nombre?: string): string {
-  return nombre || ETIQUETA_ESTADO[codigo] || codigo;
+  if (nombre) return nombre;
+  if (ETIQUETA_ESTADO[codigo]) return ETIQUETA_ESTADO[codigo];
+  const legible = codigo.replace(/_/g, ' ').toLowerCase();
+  return legible.charAt(0).toUpperCase() + legible.slice(1);
 }
 
 export function restanteAns(fecha: string | null | undefined): string {

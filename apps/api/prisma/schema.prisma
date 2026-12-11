@@ -336,7 +336,8 @@ model Usuario {
   ordenesAsignadas           OrdenPreventiva[]    @relation("TecnicoOrden")
   codigosCelular             CodigoCelular[]
 
-  @@unique([usuarioEsculapio, servidorEsculapio])
+  // Unicidad del usuario de Esculapio (sin importar mayúsculas): índice «usuarios_usuario_esculapio_unico»,
+  // creado en la migración 20261211210000_usuario_unico (Prisma no puede expresarlo en el esquema).
   @@index([celular])
   @@index([sedeId])
   @@index([rol])

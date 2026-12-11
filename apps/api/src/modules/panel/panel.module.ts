@@ -1,8 +1,11 @@
-import { Controller, Get, Injectable, Module, UseGuards } from '@nestjs/common';
+import { Controller, Get, Injectable, Module, Req, UseGuards } from '@nestjs/common';
+import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import type { Principal, RolAcceso } from '../auth/reglas-acceso';
+import { CERRADOS_PANEL, ordenarPorUrgencia, resumenDeAtencion, etiquetaEquipo } from './panel-personal';
 
 const CERRADOS = ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] as const;
 
@@ -77,6 +80,140 @@ export class PanelService {
       proximos,
     };
   }
+  /** Panel de inicio de cada persona según su rol: solo lo suyo (administrador: lo de toda la mesa). */
+  async mio(principal: Principal) {
+    const ahora = new Date();
+    if (principal.rol === 'SOLICITANTE') return this.paraSolicitante(principal, ahora);
+    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora);
+    return this.paraAdministrador(ahora);
+  }
+
+  private async paraSolicitante(principal: Principal, ahora: Date) {
+    const base = { deletedAt: null, solicitanteId: principal.id };
+    const [abiertos, esperanConfirmacion, recientes] = await Promise.all([
+      this.prisma.ticket.count({ where: { ...base, estado: { notIn: [...CERRADOS_PANEL] } } }),
+      this.prisma.ticket.count({ where: { ...base, estado: { in: ['VALIDACION', 'RESUELTO'] } } }),
+      this.prisma.ticket.findMany({
+        where: base,
+        orderBy: { fechaCreacion: 'desc' },
+        take: 6,
+        select: {
+          id: true,
+          numero: true,
+          titulo: true,
+          estado: true,
+          nivel: true,
+          fechaCreacion: true,
+          responsable: { select: { nombre: true } },
+        },
+      }),
+    ]);
+    return {
+      rol: 'SOLICITANTE' as const,
+      abiertos,
+      esperanConfirmacion,
+      recientes: recientes.map((fila) => ({
+        id: fila.id,
+        numero: fila.numero,
+        titulo: fila.titulo,
+        estado: fila.estado,
+        nivel: fila.nivel,
+        fechaCreacion: fila.fechaCreacion,
+        responsableNombre: fila.responsable?.nombre ?? null,
+      })),
+      generado: ahora.toISOString(),
+    };
+  }
+
+  private async paraTecnico(principal: Principal, ahora: Date) {
+    const hasta = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const [mios, actasPorFirmar, preventivos] = await Promise.all([
+      this.prisma.ticket.findMany({
+        where: { deletedAt: null, responsableId: principal.id, estado: { notIn: [...CERRADOS_PANEL] } },
+        select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
+      }),
+      this.prisma.acta.count({
+        where: {
+          estado: 'PENDIENTE_DE_FIRMA',
+          OR: [{ ticket: { responsableId: principal.id } }, { orden: { tecnicoId: principal.id } }],
+          firmas: { none: { rol: 'TECNICO', resultado: 'FIRMO' } },
+        },
+      }),
+      this.prisma.ordenPreventiva.findMany({
+        where: {
+          tecnicoId: principal.id,
+          estado: { in: ['PROGRAMADA', 'ASIGNADA', 'EN_EJECUCION', 'REPROGRAMADA', 'VENCIDA'] },
+          fechaProgramada: { lte: hasta },
+        },
+        orderBy: { fechaProgramada: 'asc' },
+        take: 6,
+        select: {
+          id: true,
+          numero: true,
+          fechaProgramada: true,
+          estado: true,
+          equipo: { select: { placa: true, serial: true, tipo: true } },
+        },
+      }),
+    ]);
+    const resumen = resumenDeAtencion(mios, ahora);
+    return {
+      rol: 'TECNICO' as const,
+      asignados: resumen.total,
+      vencidos: resumen.vencidos,
+      porVencer: resumen.porVencer,
+      actasPorFirmar,
+      paraAtender: ordenarPorUrgencia(mios).slice(0, 6),
+      preventivos: preventivos.map((orden) => ({
+        id: orden.id,
+        numero: orden.numero,
+        fechaProgramada: orden.fechaProgramada,
+        estado: orden.estado,
+        equipo: etiquetaEquipo(orden.equipo),
+      })),
+      generado: ahora.toISOString(),
+    };
+  }
+
+  private async paraAdministrador(ahora: Date) {
+    const abiertos = { deletedAt: null, estado: { notIn: [...CERRADOS_PANEL] } };
+    const [sinAsignar, sinAsignarLista, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] = await Promise.all([
+      this.prisma.ticket.count({ where: { ...abiertos, responsableId: null } }),
+      this.prisma.ticket.findMany({
+        where: { ...abiertos, responsableId: null },
+        orderBy: [{ nivel: 'desc' }, { fechaCreacion: 'asc' }],
+        take: 6,
+        select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
+      }),
+      this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
+      this.prisma.ticket.count({ where: { deletedAt: null, estado: 'FIRMA_RECHAZADA' } }),
+      this.prisma.usuario.findMany({
+        where: { rol: 'TECNICO', activo: true },
+        select: { id: true, nombre: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      this.prisma.usuario.count({ where: { rol: 'TECNICO', activo: true, niveles: { none: {} } } }),
+    ]);
+    const cargas = await this.prisma.ticket.groupBy({
+      by: ['responsableId'],
+      where: { ...abiertos, responsableId: { in: tecnicos.map((tecnico) => tecnico.id) } },
+      _count: { _all: true },
+    });
+    const abiertosPor = new Map(cargas.map((fila) => [fila.responsableId, fila._count._all]));
+    return {
+      rol: 'ADMINISTRADOR' as const,
+      sinAsignar,
+      vencidos,
+      firmasRechazadas,
+      tecnicosSinNivel,
+      sinAsignarLista,
+      carga: tecnicos
+        .map((tecnico) => ({ nombre: tecnico.nombre, abiertos: abiertosPor.get(tecnico.id) ?? 0 }))
+        .sort((a, b) => b.abiertos - a.abiertos)
+        .slice(0, 8),
+      generado: ahora.toISOString(),
+    };
+  }
 }
 
 @Controller('api/panel')
@@ -88,6 +225,18 @@ export class PanelController {
   @CualquierPermiso('reportes.ver')
   resumen() {
     return this.panel.resumen();
+  }
+
+  /** Panel de inicio propio: lo puede pedir cualquier persona con sesión, cada una ve lo de su rol. */
+  @Get('mio')
+  mio(@Req() peticion: Request) {
+    const usuario = peticion.usuario!;
+    return this.panel.mio({
+      id: usuario.id,
+      rol: usuario.rol as RolAcceso,
+      sedeId: usuario.sedeId,
+      niveles: usuario.niveles,
+    });
   }
 }
 

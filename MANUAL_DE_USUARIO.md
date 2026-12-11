@@ -1,72 +1,279 @@
-# Manual de usuario – SIS Mesa de Ayuda
+# Manual de usuario · SIS Mesa de Ayuda
 
-Este manual también está dentro de la app, en el menú **Manual**. Si cambias una pantalla, actualiza ambos.
+> Este archivo se genera desde `apps/web/src/pages/manual-datos.ts`, el mismo texto que muestra el menú **Manual** de la app.
+> No lo edite a mano: cambie ese archivo y ejecute `npm run manual`.
 
-Guías completas con diagramas:
+Hay un manual para cada rol. En la app cada persona ve solo el suyo; el administrador puede leer los tres.
 
-- [`docs/MANUAL-USUARIO.md`](docs/MANUAL-USUARIO.md) — uso diario de tickets, chat, escalamiento y cierre  
-- [`docs/MANUAL-CONFIGURACION.md`](docs/MANUAL-CONFIGURACION.md) — arquitectura, variables, Railway y reglas de negocio  
-- Imágenes: [`docs/manual/`](docs/manual/) (también en `/manual/*.svg` dentro de la app)
+- [Manual del solicitante](#manual-del-solicitante)
+- [Manual del técnico](#manual-del-técnico)
+- [Manual del administrador](#manual-del-administrador)
 
-## Resumen rápido
+Guías para quien administra el sistema: [`docs/MANUAL-CONFIGURACION.md`](docs/MANUAL-CONFIGURACION.md) (variables y arquitectura) y [`docs/railway.md`](docs/railway.md) (despliegue y lectura del log).
 
-- **Inicio**: resumen del día y accesos rápidos.
-- **Nuevo ticket** (solicitante): describe el problema, adjunta evidencias (imagen, PDF o texto) y envía. Opcional: script Windows para nombre/serial del equipo.
-- **Tickets**: bandeja en vivo; detalle con conversación estilo WhatsApp, evidencias e historial. El solicitante confirma o rechaza la solución (24 h → cierre automático).
-- **Escalamiento**: motivo + acciones + asignación; N2 solo a N3.
-- **Asignación / Descartes** (técnico, administrador): repartir casos y revisar descartados.
-- **Asistente (botón del robot)**: para todos los roles; ver «Asistente ASIS». Los técnicos ven además la supervisión de WhatsApp.
-- **Mant. preventivo**: órdenes programadas, checklists e historial por equipo.
-- **Actas de cierre**: generar desde Seguimiento (N2/N3) y verificar con código.
-- **Notificaciones**, **Base de conocimiento**, **Reportes**, **Configuración**.
+---
 
-## Ingresar a la mesa de ayuda
+## Manual del solicitante
 
-- **Con usuario de Esculapio:** escriba usuario y contraseña, elija el servidor y toque **Conectar**. Después elija la empresa y toque **Ingresar**. Con **Cambiar** vuelve al primer paso.
-- **Ingreso con Google:** por ahora está apagado, así que el botón no aparece. Entre siempre con su usuario de Esculapio.
+Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
-## Su nombre (primer ingreso)
+### Ingresar
 
-La primera vez que entra, aparece una ventana en el centro: **Asignar nombre**. Escriba sus **Nombres** y sus **Apellidos**; las dos casillas son obligatorias y puede poner uno o varios. No importa si escribe en mayúsculas o minúsculas: el sistema siempre lo guarda con la primera letra de cada nombre y apellido en mayúscula (por ejemplo, «ANIBAL CASTRO» queda «Anibal Castro»). Ese es el nombre que verá en sus tickets y en las actas. Toque **Guardar y continuar**.
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
-## Avisos con ventana y sonido
+### Inicio
 
-Cada vez que llega una notificación nueva (le asignaron un ticket, le respondieron, un caso se solucionó, hay un acta por firmar…) aparece **al instante una ventana en el centro** y suena un timbre. Toque **Abrir** (o **Responder**, si es un mensaje) para ir al ticket, o **Cerrar** para seguir con lo que hacía. Si llegan varias a la vez, se muestran una tras otra, y con **Cerrar todas** las despeja. Si ya está mirando el chat de ese ticket, no lo interrumpe.
+- Es su resumen: cuántos tickets tiene abiertos, cuántos esperan su confirmación y sus últimos tickets con el estado de cada uno.
+- Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo o preguntarle a ASIS.
 
-- El botón del **altavoz** (arriba, junto a la luna) silencia o activa el sonido. La ventana sigue saliendo aunque silencie el sonido.
+### Crear un ticket
+
+- Entre a «Nuevo ticket» y cuente qué está pasando: qué falló y en qué equipo o lugar.
+- Elija su área. Si quiere, adjunte fotos, capturas o un PDF (hasta 5 archivos).
+- Toque «Enviar caso». Le damos un número de ticket y el caso aparece en su lista al instante.
+- El nombre y el serial del equipo se llenan solos cuando el computador tiene instalado el script de SIS; si no, puede continuar igual.
+
+![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
+*Nuevo → atención → escalamiento opcional → solucionado → cerrado*
+
+### Seguir sus tickets
+
+- En «Tickets» ve todos sus casos. La lista se actualiza sola cuando algo cambia.
+- Abra un ticket para conversar con el técnico. Sus mensajes salen a la derecha y los del técnico a la izquierda. Puede escribir, subir evidencias o las dos cosas.
+- La barra de buscar, arriba, encuentra sus tickets por número o por asunto.
+
+![Chat del ticket con burbujas](docs/manual/chat-whatsapp.svg) 
+*La conversación con el técnico, en vivo*
+
+### Confirmar la solución
+
+- Cuando el técnico termina, el ticket pasa a «Validación» y le avisamos: ábralo y confirme si quedó resuelto.
+- Si confirma, el caso se cierra. Si todavía tiene el problema, diga que aún no está solucionado y escriba qué pasa: el caso se reabre.
+- Si no responde en 24 horas, el caso se cierra solo.
+
+![Confirmación o rechazo de la solución](docs/manual/confirmacion.svg) 
+*Confirmar cierra; rechazar reabre; 24 h sin respuesta cierra solo*
+
+### Firmar el acta
+
+- En algunos casos el técnico deja un acta de cierre. Primero firma el técnico y luego usted.
+- Usted firma dibujando en el recuadro: ahí mismo, en el equipo del técnico con el código que le llega, o desde un enlace que recibe en su propio equipo.
+- Si no está de acuerdo, puede rechazar la firma y escribir el motivo; el técnico y el administrador reciben el aviso.
+
+### Avisos con ventana y sonido
+
+- Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
+- Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
-- **Administradores:** además de los tickets nuevos, reciben aviso cuando un caso se escala de nivel, pasa a validación, un acta queda firmada o el solicitante **rechaza una firma**.
-- **Técnicos:** si el solicitante rechaza una firma, reciben el aviso con el motivo y el caso vuelve a «En sitio».
+- La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.
 
-## Asignar por nivel (administrador)
+### ASIS, su asistente de TI
 
-Al asignar un ticket, la lista solo muestra a los técnicos del **mismo nivel** del ticket (un ticket N2 va a un técnico N2) y a los administradores, que atienden todos los niveles. Junto a cada nombre verá sus niveles, su sede y cuántos tickets abiertos tiene.
+- Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
+- Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
+- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
+- «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
+- Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.
 
-Para que un técnico reciba tickets, primero asígnele sus niveles en **Configuración → Usuarios, áreas y roles → Niveles de atención** (N1 remoto, N2 en sitio, N3 especialista). Un técnico sin nivel no aparece en la lista de asignar.
+### Modo claro y modo oscuro
 
-## Modo claro y modo oscuro
+- La página abre en modo claro. Si la pantalla le cansa la vista, toque la luna, arriba junto a la campana, para pasar a modo oscuro.
+- Para volver al modo claro toque el sol. La página recuerda su elección en este equipo.
 
-La página abre en **modo claro**. Con el botón de la **luna** (arriba, junto a la campana) pasa a **modo oscuro**, y con el del **sol** vuelve al claro. La elección se recuerda en ese equipo y navegador.
+---
 
-## Acta de cierre
+## Manual del técnico
 
-- **Logo:** la hoja y la barra de arriba muestran el logo de la empresa que elegiste al entrar. Mientras una empresa no tenga logo propio, sale el de SIS.
-- **Cómo se firma:** primero el técnico, dentro del recuadro. Después el solicitante (o el jefe de área en un mantenimiento preventivo): en el mismo equipo, escribiendo el código que le llega, o desde un enlace en su celular o computador.
-- **Firmas visibles:** el técnico y el solicitante ven las dos firmas en la pantalla del acta, sin fondo blanco, y también salen así en el PDF.
-- **PDF:** aparece el botón «Descargar PDF» cuando las dos personas ya firmaron.
-- **Agregar el logo de una empresa:** ver `apps/web/public/logos-empresas/LEEME.md`.
+Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar el mantenimiento preventivo.
 
-## Asistente ASIS
+### Ingresar
 
-Al entrar, junto al botón del asistente (abajo a la derecha) aparece un saludo: «Hola, soy ASIS, tu asistente de TI. ¿En qué te puedo ayudar?». Sale una vez por sesión, se esconde solo a los pocos segundos y, si lo toca, abre el chat.
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
-Se abre con el botón del robot, abajo a la derecha. Sin inteligencia artificial conectada funciona como siempre («ASIS», nivel 1): reconoce palabras, guía con artículos y abre casos.
+### Inicio
 
-El asistente se llama **ASIS**. Con la inteligencia artificial conectada responde como experto en TI:
+- Es su resumen: casos asignados a usted, vencidos, los que vencen en las próximas 24 horas y las actas por firmar. Toque una cifra para ir a esa lista.
+- «Qué atender primero» ordena sus casos del más urgente al menos urgente. Debajo ve su mantenimiento preventivo de los próximos 7 días.
 
-- **Pregunta lo que necesites** sobre equipos, redes, cableado, enlaces, HTTP y HTTPS o ITIL.
-- **Abrir un caso:** crea el ticket con lo que le contaste.
-- **Mostrar mi pantalla:** solo aparece si se activó, y en computador. El navegador pregunta qué quieres mostrar, se toma **una sola foto**, la ves antes de enviarla y puedes quitarla. No queda grabando ni maneja el equipo.
-- **Cuidado:** no muestres ni escribas datos de pacientes, contraseñas ni documentos. El asistente puede equivocarse; para cambios delicados pide un técnico.
+### Bandeja de tickets
 
-Cómo conectarlo: ver `docs/railway.md`, sección «Asistente con inteligencia artificial».
+- En «Tickets» ve los casos de su sede: los suyos y los que corresponden a sus niveles de atención. La lista se actualiza sola.
+- Use la barra de arriba para buscar por número de ticket, acta, asunto, categoría o responsable, y los filtros de estado, nivel y canal.
+- En la columna ANS ve cuánto tiempo le queda a cada caso; en rojo, los vencidos.
+
+![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
+*Nuevo → atención → escalamiento opcional → solucionado → cerrado*
+
+### Atender un ticket
+
+- Abra el ticket y converse con el solicitante en el chat: puede enviar texto, fotos o archivos.
+- En «Gestión de la solución» deje el caso «En atención» mientras trabaja. Cuando termine, elija «Validación (avisar al solicitante)», escriba qué hizo y toque «Registrar gestión».
+- El solicitante confirma o dice que aún no está solucionado. Si no responde en 24 horas, el caso se cierra solo.
+
+![Chat del ticket con burbujas](docs/manual/chat-whatsapp.svg) 
+*Conversación en vivo, evidencias y avisos con sonido*
+
+![Confirmación o rechazo de la solución](docs/manual/confirmacion.svg) 
+*Confirmar cierra; rechazar reabre; 24 h sin respuesta cierra solo*
+
+### Escalar un caso
+
+- Si el caso necesita a alguien con más experiencia, use «Escalar»: solo se sube de nivel (N1 a N2, N2 a N3).
+- Al escalar debe elegir a quién se lo pasa. Verá solo a las personas del nivel que corresponde, con cuántos casos abiertos tiene cada una. La observación es opcional.
+
+![Escalamiento N1 a N2 a N3](docs/manual/escalamiento.svg) 
+*Solo hacia arriba y con responsable obligatorio*
+
+### Actas de cierre y firmas
+
+- Los casos de nivel 2 y 3 se cierran con acta. Genérela desde la pestaña «Seguimiento» del ticket: lleva el número, el equipo, las fechas, la solución y las evidencias.
+- La hoja lleva el logo de la empresa con la que ingresó. Si esa empresa todavía no tiene logo propio, sale el de SIS.
+- Firma primero usted, dentro del recuadro. Después firma el solicitante (o el jefe de área, en un preventivo): ahí mismo con el código que le llega, o desde un enlace en su equipo.
+- Las dos firmas se ven en la pantalla del acta, sin fondo blanco, y salen igual en el PDF. El PDF se descarga cuando las dos personas firmaron.
+- Si el solicitante rechaza la firma, le llega un aviso con el motivo. En «Actas de cierre» ve todas las actas y su estado.
+- Cualquier persona puede comprobar que un acta es auténtica en la página «Verificar» con su código.
+
+### Inventario
+
+- Es la lista de equipos de cada empresa: placa, serial, tipo, área y los demás datos. Toque una fila para ver todos los campos.
+- El inventario es la base del mantenimiento preventivo: si un equipo no está aquí, no se puede programar.
+
+### Mantenimiento preventivo
+
+- En «Mant. preventivo» ve el calendario de órdenes y el historial de cada equipo.
+- Abra una orden para llenar la lista de revisión (checklist). Los ítems obligatorios deben quedar completos para poder generar el acta.
+- Al cerrar la orden se genera el acta, que firman usted y el jefe del área del equipo.
+
+### Avisos con ventana y sonido
+
+- Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
+- Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
+- Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
+- La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.
+
+### ASIS, su asistente de TI
+
+- Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
+- Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
+- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
+- «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
+- Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.
+
+### Modo claro y modo oscuro
+
+- La página abre en modo claro. Si la pantalla le cansa la vista, toque la luna, arriba junto a la campana, para pasar a modo oscuro.
+- Para volver al modo claro toque el sol. La página recuerda su elección en este equipo.
+
+---
+
+## Manual del administrador
+
+Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos y configuración.
+
+### Ingresar
+
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
+
+### Inicio
+
+- Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.
+- «Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.
+- «Requiere atención» avisa de firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo.
+- Más abajo, los tickets por categoría de los últimos 30 días y la distribución por nivel.
+
+### Asignar tickets y niveles
+
+- En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). Cada ticket muestra solo a los técnicos de su mismo nivel y a los administradores, con sus casos abiertos.
+- Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.
+- El solicitante y el técnico reciben el aviso en cuanto asigna.
+
+### Tickets, escalamiento y ciclo del caso
+
+- Usted ve todos los tickets de la mesa. Puede atenderlos, escalarlos (solo hacia arriba y con responsable) y reasignarlos.
+- El técnico pasa el caso a validación, el solicitante confirma o rechaza, y sin respuesta en 24 horas el caso se cierra solo.
+- Cuando llega un caso de un software que la mesa no atiende, el sistema lo descarta y lo envía a «Descartes».
+
+![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
+*Nuevo → atención → escalamiento opcional → solucionado → cerrado*
+
+![Escalamiento N1 a N2 a N3](docs/manual/escalamiento.svg) 
+*Solo hacia arriba y con responsable obligatorio*
+
+### Descartes
+
+- En «Tickets» toque «Descartes»: son los casos que el sistema descartó por ser de software ajeno a la mesa, con el motivo.
+- Revíselos: si el descarte es correcto, déjelo; si no, atienda el caso.
+
+### Actas de cierre
+
+- En «Actas de cierre» ve todas las actas, su estado (pendiente de firma, cerrada, firma rechazada) y puede abrirlas y descargar el PDF.
+- Cada acta lleva el logo de la empresa con la que ingresó la persona. Mientras una empresa no tenga logo propio, sale el de SIS; la guía para agregarlos está en la carpeta de logos (LEEME.md).
+- Cuando un solicitante rechaza una firma, usted y el técnico reciben el aviso con el motivo.
+
+### Inventario por empresa
+
+- En «Inventario» cree la empresa cliente; el esquema base ya viene pensado para mesa de ayuda TI.
+- Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación».
+- El alta manual usa el mismo esquema: activo fijo, serial, IP, licencias, área, etc.
+- Marque los campos de sistema (identificador, tipo, área o sede) para que el preventivo funcione.
+- Para que el nombre y el serial del equipo se llenen solos al crear un ticket, instale el script de Windows en los computadores (guía: docs/equipo-script-windows.md).
+
+### Mantenimiento preventivo
+
+- Primero el inventario: sin equipos no hay mantenimiento. Luego, en «Mant. preventivo», cree los planes: tipo de equipo, frecuencia, lista de revisión (checklist) y alcance.
+- El sistema genera las órdenes con anticipación y las muestra en el calendario. El técnico las ejecuta y cada orden cerrada genera su acta, que firman el técnico y el jefe del área.
+- El cumplimiento del mes (órdenes con acta firmada sobre las programadas) se ve en el inicio.
+
+### Base de conocimiento
+
+- Solo usted la ve. Son los artículos con soluciones a los casos más frecuentes: el asistente los usa para responder.
+- Revise y apruebe los artículos nuevos; solo los publicados se usan.
+
+### Reportes
+
+- Cifras de atención: tickets por estado, atenciones por técnico, tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.
+- Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.
+- La hoja «Cómo leerlo» del Excel explica cada hoja, los colores y cómo se calcula cada cifra. Es una foto del momento: si algo cambia, descargue uno nuevo.
+
+### Configuración
+
+- Catálogos: sedes, áreas, categorías, prioridades y demás listas.
+- Usuarios, áreas y roles: apruebe personas, cambie su rol, asigne niveles de atención y marque jefes de área.
+- Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.
+- Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.
+- El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.
+
+![Roles Solicitante, Técnico y Administrador](docs/manual/roles.svg) 
+*Qué puede hacer cada rol*
+
+![Arquitectura Railway, API, web y Neon](docs/manual/arquitectura.svg) 
+*Un servicio en Railway y Neon Postgres para los datos y las evidencias*
+
+### Avisos con ventana y sonido
+
+- Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
+- Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
+- Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
+- La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.
+
+### ASIS, su asistente de TI
+
+- Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
+- Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
+- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
+- «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
+- Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.
+
+### Modo claro y modo oscuro
+
+- La página abre en modo claro. Si la pantalla le cansa la vista, toque la luna, arriba junto a la campana, para pasar a modo oscuro.
+- Para volver al modo claro toque el sol. La página recuerda su elección en este equipo.

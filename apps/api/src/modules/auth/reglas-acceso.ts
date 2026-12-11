@@ -40,8 +40,26 @@ export function mensajeCredenciales(restantes: number): string {
   return `Credenciales inválidas. ${restantes} intento(s) restantes.`;
 }
 
-export function empresaPermitida(empresas: { cod: string }[], cod: string): boolean {
-  return empresas.some((empresa) => empresa.cod === cod);
+export function empresaPermitida(empresas: { cod: string; servidor?: string }[], cod: string, servidor?: string): boolean {
+  return empresas.some((empresa) => empresa.cod === cod && (!servidor || empresa.servidor === servidor));
+}
+
+/**
+ * A qué servidores de Esculapio se prueba el usuario cuando la persona no elige servidor.
+ * Si ya lo conocemos, solo a los suyos (su clave no viaja a servidores donde nunca ha entrado);
+ * si es la primera vez que entra, a todos. Los administradores conocidos en varios servidores
+ * se prueban en todos los suyos, así ven las empresas de cada uno.
+ */
+export function servidoresAProbar(todos: string[], conocidos: string[]): string[] {
+  const propios = todos.filter((servidor) => conocidos.includes(servidor));
+  return propios.length > 0 ? propios : todos;
+}
+
+export type EmpresaConServidor = { cod: string; nombre: string; sede: string; servidor: string };
+
+/** Junta las empresas de cada servidor que aceptó la clave, marcando de cuál viene cada una. */
+export function unirEmpresas(resultados: { servidor: string; empresas: { cod: string; nombre: string; sede: string }[] }[]): EmpresaConServidor[] {
+  return resultados.flatMap(({ servidor, empresas }) => empresas.map((empresa) => ({ ...empresa, servidor })));
 }
 
 export type RolAcceso = 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR';
@@ -100,11 +118,11 @@ export const POLITICA_REINTENTO = {
   retryBackoff: true,
 } as const;
 
-export function datosPreauthEsculapio(entrada: {
+export function datosPreauthEsculapio<E extends { cod: string; nombre: string; sede: string }>(entrada: {
   usuario: string;
   servidor: string;
-  empresas: { cod: string; nombre: string; sede: string }[];
-}): { usuarioEsculapio: string; servidorEsculapio: string; empresas: { cod: string; nombre: string; sede: string }[] } {
+  empresas: E[];
+}): { usuarioEsculapio: string; servidorEsculapio: string; empresas: E[] } {
   return {
     usuarioEsculapio: entrada.usuario,
     servidorEsculapio: entrada.servidor,

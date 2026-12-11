@@ -102,6 +102,11 @@ async function bootstrap(): Promise<void> {
   }
 
   await app.listen(entorno.port);
+  registrar('info', `La API quedó escuchando en el puerto ${entorno.port}. En Railway, el puerto del dominio debe ser el mismo.`, {
+    evento: 'api_escuchando',
+    puerto: entorno.port,
+    portDefinidoALaMano: process.env.PORT !== undefined,
+  });
 }
 
 bootstrap().catch((error: unknown) => morir('No se pudo iniciar la API', error));

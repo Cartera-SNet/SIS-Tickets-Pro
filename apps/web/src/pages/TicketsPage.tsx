@@ -127,6 +127,8 @@ export function TicketsPage() {
 
   const abiertos = tickets.filter((ticket) => !CERRADOS.has(ticket.estado)).length;
   const puedeCrear = sesion?.permisos.includes('tickets.crear');
+  const puedeAsignar = sesion?.permisos.includes('tickets.asignar');
+  const puedeDescartes = sesion?.permisos.includes('descartes.revisar');
 
   return (
     <section>
@@ -138,11 +140,15 @@ export function TicketsPage() {
             {sesion ? ` · ${sesion.nombre}` : ''}
           </p>
         </div>
-        {puedeCrear && (
-          <Button type="primary" onClick={() => navigate('/tickets/nuevo')}>
-            + Nuevo ticket
-          </Button>
-        )}
+        <div className="pagina-acciones">
+          {puedeAsignar && <Button onClick={() => navigate('/tickets/asignacion')}>Asignar tickets</Button>}
+          {puedeDescartes && <Button onClick={() => navigate('/tickets/descartes')}>Descartes</Button>}
+          {puedeCrear && (
+            <Button type="primary" onClick={() => navigate('/tickets/nuevo')}>
+              + Nuevo ticket
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="filtros-barra">
@@ -200,7 +206,7 @@ export function TicketsPage() {
         )}
         {visibles.length > 0 && (
           <div className="tabla-scroll">
-            <table className="tabla-sis">
+            <table className="tabla-sis tabla-tarjetas">
               <thead>
                 <tr>
                   <th>Ticket</th>

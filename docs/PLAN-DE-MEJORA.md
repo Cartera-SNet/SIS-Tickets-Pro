@@ -24,7 +24,7 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 | Pri. | Qué pasa | Qué hacer |
 |---|---|---|
 | B | Una pestaña abierta mantiene despierto el servicio: la web consulta `/health` cada 15 s y el socket envía latidos. | Decidir con el equipo: cerrar el socket tras N minutos con la pestaña oculta (se pierden avisos en segundo plano) o aceptar que «dormir» solo ocurre fuera de horario. |
-| B | La web sale en **un solo archivo JS de ~1 MB** (antd + todas las pantallas). Pesa en el primer ingreso tras despertar. | Carga por pantalla (`React.lazy` por ruta) y `manualChunks` para antd. |
+| B ✅ | ~~La web salía en un solo archivo JS de ~1 MB.~~ **Hecho:** las pantallas se descargan al abrirlas (`React.lazy` por ruta). Falta, si se quiere, separar antd con `manualChunks` (el archivo principal sigue siendo ~1 MB por antd). | — |
 | B | El primer ingreso tras dormir tarda segundos y a veces devuelve un 502 una vez. | Mostrar «despertando el sistema…» en la web y reintentar solo la primera consulta. |
 | C | Un monitor externo o un healthcheck configurado en Railway lo mantendría despierto. | Dejarlo documentado (ya está en `docs/railway.md`) y no añadir uno. |
 
@@ -35,7 +35,7 @@ Prioridad: **A** antes de usar datos reales · **B** próximo ciclo · **C** cua
 | B | Archivos muy largos: `TicketDetallePage.tsx` (1 223 líneas), `tickets.service.ts` (1 116), `firma.service.ts` (588), `auth.service.ts` (553), `AppLayout.tsx` (410). | Partir por responsabilidad: chat, evidencias, escalamiento y acciones en la página de detalle; consultas y reglas en el servicio de tickets. |
 | B | Varios `*.module.ts` traen controlador, servicio y DTO juntos (`actas` 310 líneas, `whatsapp` 211). El módulo de tickets ya los separa. | Seguir la misma convención en todos. |
 | B | Variables de entorno leídas en varios sitios fuera de `config/entorno.ts` (`WHATSAPP_*`, `UPLOAD_DIR`, `STORAGE_DIR`, `DATABASE_URL` en la cola, reposo). | Centralizarlas en `entorno.ts` y pasarlas por inyección. Un solo lugar para validar y documentar. |
-| B | El manual existe en tres sitios: `MANUAL_DE_USUARIO.md`, `docs/MANUAL-*.md` y el texto dentro de `ManualPage.tsx`. El propio manual dice «actualiza ambos». | Una sola fuente en Markdown y que la página lo muestre. |
+| B ✅ | ~~El manual existía en tres sitios.~~ **Hecho:** una sola fuente (`apps/web/src/pages/manual-datos.ts`), un manual por rol; `MANUAL_DE_USUARIO.md` se genera con `npm run manual` y una prueba falla si queda desactualizado. | — |
 | C | `conectarTiempoReal()` está marcada `@deprecated` y sigue en el código. | Migrar las pantallas pendientes a `useTiempoReal()` y borrarla. |
 | C | La raíz del repo tiene archivos de apoyo: `Login.zip`, el `.docx` de 5 MB, `Prompt_…md`, `Backlog_…md`, `Epicas.md`, `skills-lock.json`, `.agents`, `.cursor`. Por eso `.dockerignore` los excluye uno por uno. | Moverlos a `docs/archivo/` (o fuera del repo) y simplificar `.dockerignore`. |
 | C | `UPLOAD_DIR` y la ruta `neon` conviven: los adjuntos nuevos van a la base y los antiguos a disco. | Cuando no queden adjuntos en disco, quitar `UPLOAD_DIR` y el código de ruta de archivo. |

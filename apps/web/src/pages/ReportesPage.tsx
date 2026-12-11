@@ -1,8 +1,9 @@
-import { Button, Input, Select } from 'antd';
+import { DatePicker, Button, Input, Select } from 'antd';
+import { FileExcelOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { Link } from 'react-router-dom';
-import { ErrorHttp, api } from '../api/http';
+import { ErrorHttp, api, descargarArchivo } from '../api/http';
 import { claseNivel } from '../ui/etiquetas';
 
 type Resumen = {
@@ -69,6 +70,89 @@ type TecnicoAtencion = {
 };
 
 type Vista = 'resumen' | 'trazabilidad' | 'tecnicos';
+
+type Periodo = 'mes' | 'mes-pasado' | 'tres-meses' | 'anio' | 'todo' | 'elegir';
+
+const dos = (n: number) => String(n).padStart(2, '0');
+const comoTexto = (f: Date) => `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())}`;
+
+/** Fechas (año-mes-día) de cada opción del selector de periodo. «Todo el historial» no lleva fechas. */
+function fechasDelPeriodo(periodo: Exclude<Periodo, 'elegir'>, hoy = new Date()): { desde?: string; hasta?: string } {
+  const anio = hoy.getFullYear();
+  const mes = hoy.getMonth();
+  switch (periodo) {
+    case 'mes':
+      return { desde: comoTexto(new Date(anio, mes, 1)), hasta: comoTexto(hoy) };
+    case 'mes-pasado':
+      return { desde: comoTexto(new Date(anio, mes - 1, 1)), hasta: comoTexto(new Date(anio, mes, 0)) };
+    case 'tres-meses':
+      return { desde: comoTexto(new Date(anio, mes - 2, 1)), hasta: comoTexto(hoy) };
+    case 'anio':
+      return { desde: `${anio}-01-01`, hasta: comoTexto(hoy) };
+    default:
+      return {};
+  }
+}
+
+const OPCIONES_PERIODO: { value: Periodo; label: string }[] = [
+  { value: 'mes', label: 'Este mes' },
+  { value: 'mes-pasado', label: 'Mes pasado' },
+  { value: 'tres-meses', label: 'Últimos 3 meses' },
+  { value: 'anio', label: 'Este año' },
+  { value: 'todo', label: 'Todo el historial' },
+  { value: 'elegir', label: 'Elegir fechas…' },
+];
+
+function DescargaExcel() {
+  const alertar = useAlerta();
+  const [periodo, setPeriodo] = useState<Periodo>('mes');
+  const [rango, setRango] = useState<[string, string] | null>(null);
+  const [generando, setGenerando] = useState(false);
+
+  async function descargar() {
+    const fechas = periodo === 'elegir' ? { desde: rango?.[0], hasta: rango?.[1] } : fechasDelPeriodo(periodo);
+    if (periodo === 'elegir' && (!fechas.desde || !fechas.hasta)) {
+      alertar('Elige las fechas del informe.');
+      return;
+    }
+    const consulta = new URLSearchParams();
+    if (fechas.desde) consulta.set('desde', fechas.desde);
+    if (fechas.hasta) consulta.set('hasta', fechas.hasta);
+    setGenerando(true);
+    try {
+      await descargarArchivo(`/api/reportes/informe-excel?${consulta.toString()}`, 'Informe-Mesa-de-Ayuda-SIS.xlsx');
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo generar el informe. Intenta de nuevo.');
+    } finally {
+      setGenerando(false);
+    }
+  }
+
+  return (
+    <section className="panel-tarjeta descarga-excel">
+      <span className="descarga-icono" aria-hidden="true">
+        <FileExcelOutlined />
+      </span>
+      <div className="descarga-texto">
+        <strong>Informe en Excel</strong>
+        <span>Todas las solicitudes y mantenimientos del periodo, listos para analizar.</span>
+      </div>
+      <div className="descarga-controles">
+        <Select<Periodo> value={periodo} onChange={setPeriodo} options={OPCIONES_PERIODO} style={{ minWidth: 180 }} aria-label="Periodo del informe" />
+        {periodo === 'elegir' && (
+          <DatePicker.RangePicker
+            format="YYYY-MM-DD"
+            placeholder={['Desde', 'Hasta']}
+            onChange={(_fechas, textos) => setRango(textos[0] && textos[1] ? [textos[0], textos[1]] : null)}
+          />
+        )}
+        <Button type="primary" icon={<FileExcelOutlined />} loading={generando} onClick={() => void descargar()}>
+          Descargar Excel
+        </Button>
+      </div>
+    </section>
+  );
+}
 
 export function ReportesPage() {
   const [vista, setVista] = useState<Vista>('resumen');
@@ -143,6 +227,8 @@ export function ReportesPage() {
           <p>Indicadores, trazabilidad por número de ticket y casos solucionados por técnico con niveles de atención.</p>
         </div>
       </div>
+
+      <DescargaExcel />
 
       <div className="pestanas" style={{ marginBottom: 16 }}>
         <Button type={vista === 'resumen' ? 'primary' : 'default'} onClick={() => setVista('resumen')}>

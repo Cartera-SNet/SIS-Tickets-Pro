@@ -20,9 +20,9 @@
   font-family: InterIngreso, 'Segoe UI', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
   background:
-    url('/tema/ondas-arriba.svg') right top / min(78%, 1300px) auto no-repeat,
-    url('/tema/ondas-abajo.svg') right bottom / min(70%, 1100px) auto no-repeat,
-    radial-gradient(900px 500px at 8% 0%, rgb(188 214 250 / 65%), transparent 70%),
+    url('/tema/ondas-arriba.svg') right top / min(78%, 86.6667rem) auto no-repeat,
+    url('/tema/ondas-abajo.svg') right bottom / min(70%, 73.3333rem) auto no-repeat,
+    radial-gradient(60rem 33.3333rem at 8% 0%, rgb(188 214 250 / 65%), transparent 70%),
     linear-gradient(180deg, #e9f0fb 0%, #f3f7fd 45%, #edf3fb 100%);
 }
 .ing-pagina *,

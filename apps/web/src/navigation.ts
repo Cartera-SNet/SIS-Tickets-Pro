@@ -26,13 +26,21 @@ const PERMISOS_DE_RUTA: Record<string, readonly string[] | null> = {
   '/': null,
   '/tickets': ['tickets.ver_propios', 'tickets.ver_sede'],
   '/tickets/nuevo': ['tickets.crear'],
+  '/tickets/asignacion': ['tickets.asignar'],
+  '/tickets/descartes': ['descartes.revisar'],
   '/inventario': ['catalogos.editar', 'preventivo.ejecutar', 'reportes.ver'],
   '/preventivo': ['preventivo.ejecutar', 'reportes.ver'],
   '/actas': ['tickets.ver_sede', 'reportes.ver'],
   '/notificaciones': null,
-  '/conocimiento': ['kb.aprobar', 'tickets.ver_sede'],
+  /* Solo el administrador (quien aprueba los artículos) ve la base de conocimiento. */
+  '/conocimiento': ['kb.aprobar'],
   '/reportes': ['reportes.ver'],
   '/configuracion': ['configuracion.editar', 'catalogos.editar', 'usuarios.administrar'],
+  '/configuracion/catalogos': ['catalogos.editar'],
+  '/configuracion/usuarios': ['usuarios.administrar'],
+  '/configuracion/matriz': ['configuracion.editar'],
+  '/configuracion/agente': ['configuracion.editar'],
+  '/configuracion/plantillas': ['configuracion.editar'],
   '/manual': null,
 };
 

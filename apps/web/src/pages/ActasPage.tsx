@@ -94,7 +94,7 @@ export function ActasPage() {
         </div>
       </div>
 
-      <div className="kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <div className="kpis kpis-cuatro">
         <article className="kpi verde">
           <span>Firmadas</span>
           <strong>{firmadas}</strong>

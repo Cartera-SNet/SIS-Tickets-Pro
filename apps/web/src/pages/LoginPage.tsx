@@ -6,19 +6,24 @@ import { CLAVE_ESTADO_GOOGLE } from './GoogleRetornoPage';
 import './ingreso.css';
 
 type Servidor = { descripcion: string };
-type Empresa = { cod: string; nombre: string; sede: string };
+type Empresa = { cod: string; nombre: string; sede: string; servidor?: string };
+
+/** Dos servidores pueden tener empresas con el mismo código: la clave incluye el servidor. */
+const llave = (empresa: Empresa) => `${empresa.servidor ?? ''}|${empresa.cod}`;
 
 /** Pantalla de ingreso con el mismo diseño del tablero de radicación. */
 export function LoginPage() {
   const navigate = useNavigate();
-  const [servidores, setServidores] = useState<Servidor[]>([]);
   /** Google está apagado por defecto: el botón solo sale si el servidor lo activa. */
   const [googleActivo, setGoogleActivo] = useState(false);
+  const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
+  const [servidor, setServidor] = useState('');
+  /** Si la persona ya es administradora no se le pide servidor: ve todos los suyos. */
+  const [esAdmin, setEsAdmin] = useState(false);
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [verPassword, setVerPassword] = useState(false);
-  const [servidor, setServidor] = useState('');
   const [empresas, setEmpresas] = useState<Empresa[]>([]);
   const [empresaElegida, setEmpresaElegida] = useState('');
   const [menuAbierto, setMenuAbierto] = useState(false);
@@ -50,6 +55,26 @@ export function LoginPage() {
     void cargarServidores();
   }, [cargarServidores]);
 
+  // Cuando ya hay usuario y contraseña se mira si es administrador; si lo es, se quita el campo «Servidor».
+  const hayClave = password.length > 0;
+  useEffect(() => {
+    setEsAdmin(false);
+    if (!usuario.trim() || !hayClave) return;
+    let vigente = true;
+    const espera = setTimeout(() => {
+      api<{ administrador: boolean }>('/api/auth/esculapio/tipo', {
+        method: 'POST',
+        body: { usuario: usuario.trim() },
+      })
+        .then((respuesta) => vigente && setEsAdmin(respuesta.administrador))
+        .catch(() => undefined);
+    }, 450);
+    return () => {
+      vigente = false;
+      clearTimeout(espera);
+    };
+  }, [usuario, hayClave]);
+
   useEffect(() => {
     api<{ google: boolean }>('/api/auth/opciones')
       .then((opciones) => setGoogleActivo(opciones.google === true))
@@ -74,13 +99,17 @@ export function LoginPage() {
     if (ocupado) return;
     if (!usuario.trim()) return setError('Ingresa tu usuario');
     if (!password) return setError('Ingresa tu contraseña');
-    if (!servidor) return setError('Selecciona un servidor');
+    if (!esAdmin && !servidor) return setError('Selecciona un servidor');
     setError('');
     setOcupado(true);
     try {
       const cuerpo = await api<{ token: string; empresas: Empresa[] }>('/api/auth/esculapio/conectar', {
         method: 'POST',
-        body: { usuario: usuario.trim(), password, servidor },
+        body: {
+          usuario: usuario.trim(),
+          password,
+          ...(esAdmin ? {} : { servidor }),
+        },
       });
       if (!cuerpo.empresas.length || !cuerpo.token) {
         setError('El usuario no tiene empresas asociadas.');
@@ -90,7 +119,17 @@ export function LoginPage() {
       setVerPassword(false);
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
-      setEmpresaElegida(cuerpo.empresas.length === 1 ? cuerpo.empresas[0]!.cod : '');
+      setEmpresaElegida(cuerpo.empresas.length === 1 ? llave(cuerpo.empresas[0]!) : '');
+      // Los administradores entran directo, sin elegir empresa.
+      if (esAdmin) {
+        try {
+          await api('/api/auth/esculapio/login', { method: 'POST', body: { token: cuerpo.token } });
+          navigate('/');
+          return;
+        } catch {
+          // Si no se pudo entrar así, queda el paso normal de elegir empresa.
+        }
+      }
     } catch (fallo) {
       setError(texto(fallo));
     } finally {
@@ -105,7 +144,15 @@ export function LoginPage() {
     setError('');
     setOcupado(true);
     try {
-      await api('/api/auth/esculapio/login', { method: 'POST', body: { token, empresa: empresaElegida } });
+      const elegidaAhora = empresas.find((empresa) => llave(empresa) === empresaElegida);
+      await api('/api/auth/esculapio/login', {
+        method: 'POST',
+        body: {
+          token,
+          empresa: elegidaAhora?.cod ?? empresaElegida,
+          ...(elegidaAhora?.servidor ? { servidor: elegidaAhora.servidor } : {}),
+        },
+      });
       navigate('/');
     } catch (fallo) {
       setError(texto(fallo));
@@ -141,7 +188,9 @@ export function LoginPage() {
       try {
         sessionStorage.setItem(CLAVE_ESTADO_GOOGLE, inicio.state);
       } catch {
-        setError('Tu navegador no permite continuar con Google (está bloqueando el almacenamiento). Prueba en otra ventana normal.');
+        setError(
+          'Tu navegador no permite continuar con Google (está bloqueando el almacenamiento). Prueba en otra ventana normal.',
+        );
         return;
       }
       window.location.assign(inicio.url);
@@ -153,16 +202,17 @@ export function LoginPage() {
   }
 
   function elegir(empresa: Empresa) {
-    setEmpresaElegida(empresa.cod);
+    setEmpresaElegida(llave(empresa));
     setMenuAbierto(false);
     setError('');
   }
 
   const enEmpresas = empresas.length > 0;
-  const elegida = empresas.find((empresa) => empresa.cod === empresaElegida);
+  const elegida = empresas.find((empresa) => llave(empresa) === empresaElegida);
+  const variosServidores = new Set(empresas.map((empresa) => empresa.servidor ?? '')).size > 1;
   const buscado = filtro.trim().toLowerCase();
   const visibles = empresas.filter((empresa) =>
-    `${empresa.cod} ${empresa.nombre} ${empresa.sede ?? ''}`.toLowerCase().includes(buscado),
+    `${empresa.cod} ${empresa.nombre} ${empresa.sede ?? ''} ${empresa.servidor ?? ''}`.toLowerCase().includes(buscado),
   );
 
   return (
@@ -239,43 +289,47 @@ export function LoginPage() {
                   </button>
                 </div>
               </div>
-              <div className="ing-grupo">
-                <label className="ing-rotulo" htmlFor="ing-servidor">
-                  <IconoAcceso nombre="servidor" />
-                  Servidor
-                </label>
-                <div className="ing-caja">
-                  <IconoAcceso nombre="servidor" className="ing-dentro" />
-                  <select
-                    id="ing-servidor"
-                    className="ing-campo"
-                    value={servidor}
-                    disabled={ocupado || cargandoServidores}
-                    onChange={(evento) => {
-                      setServidor(evento.target.value);
-                      setError('');
-                    }}
-                  >
-                    <option value="">{cargandoServidores ? 'Cargando servidores…' : '— Selecciona servidor —'}</option>
-                    {servidores.map((item) => (
-                      <option key={item.descripcion} value={item.descripcion}>
-                        {item.descripcion}
+              {!esAdmin && (
+                <div className="ing-grupo">
+                  <label className="ing-rotulo" htmlFor="ing-servidor">
+                    <IconoAcceso nombre="servidor" />
+                    Servidor
+                  </label>
+                  <div className="ing-caja">
+                    <IconoAcceso nombre="servidor" className="ing-dentro" />
+                    <select
+                      id="ing-servidor"
+                      className="ing-campo"
+                      value={servidor}
+                      disabled={ocupado || cargandoServidores}
+                      onChange={(evento) => {
+                        setServidor(evento.target.value);
+                        setError('');
+                      }}
+                    >
+                      <option value="">
+                        {cargandoServidores ? 'Cargando servidores…' : '— Selecciona servidor —'}
                       </option>
-                    ))}
-                  </select>
+                      {servidores.map((item) => (
+                        <option key={item.descripcion} value={item.descripcion}>
+                          {item.descripcion}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-              </div>
-              <button type="submit" className="ing-boton" disabled={ocupado || cargandoServidores}>
+              )}
+              <button type="submit" className="ing-boton" disabled={ocupado || (!esAdmin && cargandoServidores)}>
                 {ocupado ? (
                   <span className="ing-giro" aria-label="Conectando" />
                 ) : (
                   <>
                     <IconoAcceso nombre="enchufe" />
-                    Conectar
+                    {esAdmin ? 'Ingresar' : 'Conectar'}
                   </>
                 )}
               </button>
-              {!cargandoServidores && servidores.length === 0 && (
+              {!esAdmin && !cargandoServidores && servidores.length === 0 && (
                 <button type="button" className="ing-otro" onClick={() => void cargarServidores()}>
                   Volver a cargar los servidores
                 </button>
@@ -300,7 +354,8 @@ export function LoginPage() {
               <div className="ing-insignia">
                 <IconoAcceso nombre="listo" />
                 <span>
-                  {usuario.trim()} @ {servidor}
+                  {usuario.trim()}
+                  {!esAdmin && servidor ? ` @ ${servidor}` : ''}
                 </span>
               </div>
               <button type="button" className="ing-enlace" onClick={volver} disabled={ocupado}>
@@ -331,7 +386,9 @@ export function LoginPage() {
                   }}
                 >
                   <span className={elegida ? 'elegida' : undefined}>
-                    {elegida ? `${elegida.cod} — ${elegida.nombre}` : '— Selecciona empresa —'}
+                    {elegida
+                      ? `${elegida.cod} — ${elegida.nombre}${variosServidores && elegida.servidor ? ` · ${elegida.servidor}` : ''}`
+                      : '— Selecciona empresa —'}
                   </span>
                   <IconoAcceso nombre="abajo" />
                 </button>
@@ -354,11 +411,12 @@ export function LoginPage() {
                     <div className="ing-lista">
                       {visibles.length === 0 && <p>Sin resultados</p>}
                       {visibles.map((empresa) => (
-                        <button type="button" key={empresa.cod} onClick={() => elegir(empresa)}>
+                        <button type="button" key={llave(empresa)} onClick={() => elegir(empresa)}>
                           <span className="ing-codigo">{empresa.cod}</span>
                           <span className="ing-nombre">
                             {empresa.nombre || empresa.cod}
                             {empresa.sede ? ` · ${empresa.sede}` : ''}
+                            {variosServidores && empresa.servidor ? ` · ${empresa.servidor}` : ''}
                           </span>
                         </button>
                       ))}

@@ -161,8 +161,10 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `arranque_seed_fallido` | Falló la carga de datos base. |
 | `arranque_api_fallida` / `error_fatal` | La API no pudo iniciar o cayó por un error sin capturar. Trae el tipo de error y las primeras líneas de la pila. |
 | `error_en_peticion` | Una petición respondió 500 o más. Trae `requestId`, `method`, `route`, `status`, `usuarioId` y la causa. El `requestId` también le llega a quien vio el error en pantalla. |
+| `api_escuchando` | Informativo: la API arrancó. `puerto` es el puerto en el que escucha. Si la web da «Application failed to respond» (502), en **Settings → Networking** el puerto del dominio debe ser ese; si el dominio apunta al 3000, define `PORT=3000` en Variables; si no definiste `PORT`, Railway asigna otro y el dominio no lo encuentra. |
 | `aviso_configuracion` | Aviso de configuración (por ejemplo `ESCULAPIO_MODE=mock`). No es un fallo. |
 | `esculapio_no_disponible` | Esculapio no respondió o rechazó la consulta. |
+| `esculapio_servidor_sin_respuesta` | (warn) Un servidor de Esculapio no respondió durante el ingreso; el campo `servidor` dice cuál y `causa` el motivo. Si otro servidor acepta la clave, la persona entra igual. |
 | `google_ingreso_fallido` | Aviso: Google no confirmó el ingreso. `causa` trae lo que respondió Google: `invalid_grant` (código vencido o repetido, normalmente un reintento), `invalid_client` (`GOOGLE_CLIENT_ID` o `GOOGLE_CLIENT_SECRET` mal puestos) o `redirect_uri_mismatch` (la URI de Railway no es idéntica a la de Google Cloud). La persona ve «No pudimos confirmar tu cuenta de Google». |
 | `agente_ia_sin_respuesta` | Aviso: el asistente no pudo consultar el modelo. `causa` trae lo que respondió el proveedor (clave mala, sin saldo, modelo que no existe o no acepta imágenes). Revisa `LLM_PROVIDER`, `LLM_API_KEY` y `LLM_MODEL` (y `LLM_BASE_URL` si no usas Anthropic). |
 | `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |
