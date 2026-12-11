@@ -158,7 +158,7 @@ const SECCIONES: Seccion[] = [
     quien: 'Técnico / Administrador',
     pasos: [
       'Genera el acta desde el seguimiento del ticket: incluye ID/consecutivo, equipo, fechas, solución, evidencias y confirmación.',
-      'La hoja lleva el logo de la empresa que se eligió al entrar. Si esa empresa aún no tiene logo, sale su nombre.',
+      'La hoja lleva el logo de la empresa que se eligió al entrar. Mientras esa empresa no tenga logo propio, sale el de SIS.',
       'Firma primero el técnico, dentro del recuadro. Luego el solicitante (o el jefe de área en un preventivo): ahí mismo, con el código que le llega, o desde un enlace en su propio equipo.',
       'Las dos firmas se ven en la pantalla del acta, tanto para el técnico como para el solicitante, sin fondo blanco, y salen igual en el PDF.',
       'El PDF se puede descargar cuando las dos personas han firmado.',

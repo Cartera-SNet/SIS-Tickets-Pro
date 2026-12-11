@@ -19,6 +19,13 @@ describe('logo del acta según la empresa', () => {
   it('lee el logo de SIS que viene en el proyecto', () => {
     expect(leerLogoEmpresa('SIS')?.subarray(1, 4).toString()).toBe('PNG');
   });
+
+  it('una empresa sin logo propio sale con el logo por defecto (SIS)', () => {
+    const sis = leerLogoEmpresa('SIS');
+    const otra = leerLogoEmpresa('Clínica Sin Logo S.A.S.');
+    expect(otra?.subarray(1, 4).toString()).toBe('PNG');
+    expect(otra?.equals(sis as Buffer)).toBe(true);
+  });
 });
 
 describe('lista de chequeo del preventivo en el acta', () => {

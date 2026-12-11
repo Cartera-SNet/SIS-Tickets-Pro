@@ -26,7 +26,10 @@ export function elegirLogo(nombre: string, empresas: EntradaLogo[]): string | nu
   return mejor?.logo ?? null;
 }
 
-/** Ruta del logo de la empresa, o null si no tiene (la pantalla muestra entonces el nombre). */
+/**
+ * Ruta del logo de la empresa. Si la empresa aún no tiene logo propio, usa el «porDefecto» de empresas.json
+ * (hoy el de SIS). Sin «porDefecto» devuelve null y la pantalla muestra el nombre.
+ */
 export function useLogoEmpresa(nombre: string | null | undefined): string | null {
   const [ruta, setRuta] = useState<string | null>(null);
 
@@ -37,9 +40,9 @@ export function useLogoEmpresa(nombre: string | null | undefined): string | null
       return;
     }
     fetch('/logos-empresas/empresas.json')
-      .then((respuesta) => respuesta.json() as Promise<{ empresas?: EntradaLogo[] }>)
+      .then((respuesta) => respuesta.json() as Promise<{ porDefecto?: string; empresas?: EntradaLogo[] }>)
       .then((cuerpo) => {
-        const archivo = elegirLogo(nombre, cuerpo.empresas ?? []);
+        const archivo = elegirLogo(nombre, cuerpo.empresas ?? []) ?? cuerpo.porDefecto ?? null;
         if (vigente && archivo) {
           setRuta(`/logos-empresas/${encodeURIComponent(archivo)}`);
         }

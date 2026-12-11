@@ -50,7 +50,7 @@ La página abre en **modo claro**. Con el botón de la **luna** (arriba, junto a
 
 ## Acta de cierre
 
-- **Logo:** la hoja y la barra de arriba muestran el logo de la empresa que elegiste al entrar. Si no tiene logo, sale su nombre.
+- **Logo:** la hoja y la barra de arriba muestran el logo de la empresa que elegiste al entrar. Mientras una empresa no tenga logo propio, sale el de SIS.
 - **Cómo se firma:** primero el técnico, dentro del recuadro. Después el solicitante (o el jefe de área en un mantenimiento preventivo): en el mismo equipo, escribiendo el código que le llega, o desde un enlace en su celular o computador.
 - **Firmas visibles:** el técnico y el solicitante ven las dos firmas en la pantalla del acta, sin fondo blanco, y también salen así en el PDF.
 - **PDF:** aparece el botón «Descargar PDF» cuando las dos personas ya firmaron.

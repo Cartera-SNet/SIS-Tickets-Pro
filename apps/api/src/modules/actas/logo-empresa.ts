@@ -35,13 +35,19 @@ function carpetas(): string[] {
   return [join(web, 'logos-empresas'), resolve(__dirname, '../../../../web/public/logos-empresas')];
 }
 
-/** Un logo que falte o esté mal escrito nunca impide sellar el acta: se avisa en el log y sale el nombre. */
+/**
+ * Un logo que falte o esté mal escrito nunca impide sellar el acta: se avisa en el log y sale el nombre.
+ * Si la empresa aún no tiene logo propio se usa el «porDefecto» de empresas.json (hoy el de SIS).
+ */
 export function leerLogoEmpresa(nombre: string): Buffer | null {
   let fallo: unknown = null;
   for (const carpeta of carpetas()) {
     try {
-      const lista = JSON.parse(readFileSync(join(carpeta, 'empresas.json'), 'utf8')) as { empresas?: EntradaLogo[] };
-      const archivo = elegirLogo(nombre, lista.empresas ?? []);
+      const lista = JSON.parse(readFileSync(join(carpeta, 'empresas.json'), 'utf8')) as {
+        porDefecto?: string;
+        empresas?: EntradaLogo[];
+      };
+      const archivo = elegirLogo(nombre, lista.empresas ?? []) ?? lista.porDefecto ?? null;
       return archivo ? readFileSync(join(carpeta, basename(archivo))) : null;
     } catch (error) {
       fallo = error;
