@@ -11,7 +11,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { EmpresaEsculapio, EsculapioClient, GoogleAuthProvider } from '../../adapters/contratos';
+import type { EmpresaEsculapio, EsculapioClient, GoogleAuthProvider, ServidorEsculapio } from '../../adapters/contratos';
 import { ESCULAPIO, GOOGLE_AUTH } from '../../adapters/adaptadores.module';
 import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
@@ -121,6 +121,12 @@ export class AuthService implements OnApplicationBootstrap {
         );
       }
       const servidores = await this.esculapio.obtenerServidores();
+      if (!entrada.servidor) {
+        const admin = await this.buscarAdministrador(entrada.usuario);
+        if (admin) {
+          return this.conectarAdministrador(entrada, servidores, admin.servidorEsculapio, estado, ahora);
+        }
+      }
       let aProbar = servidores;
       if (entrada.servidor) {
         aProbar = servidores.filter((item) => item.Descripcion?.trim() === entrada.servidor);
@@ -142,26 +148,45 @@ export class AuthService implements OnApplicationBootstrap {
       const resultados: { servidor: string; empresas: EmpresaEsculapio[] }[] = [];
       let falloDeConexion: unknown = null;
       let respondieron = 0;
-      for (const servidor of aProbar) {
-        const nombre = servidor.Descripcion.trim();
-        try {
-          const empresas = await this.esculapio.obtenerEmpresas({
-            ipConexion: servidor.Ip_Conexion,
-            usuario: entrada.usuario,
-            password: entrada.password,
-            puerto: Number(servidor.Puerto ?? 3306),
-          });
-          respondieron += 1;
-          if (empresas.length > 0) resultados.push({ servidor: nombre, empresas });
-        } catch (error) {
-          falloDeConexion = error;
+      const inicio = Date.now();
+      // Los servidores se consultan al mismo tiempo: tarda lo que tarde el más lento, no la suma de todos.
+      const respuestas = await Promise.all(
+        aProbar.map(async (servidor) => {
+          const nombre = servidor.Descripcion.trim();
+          const desde = Date.now();
+          try {
+            const empresas = await this.esculapio.obtenerEmpresas({
+              ipConexion: servidor.Ip_Conexion,
+              usuario: entrada.usuario,
+              password: entrada.password,
+              puerto: Number(servidor.Puerto ?? 3306),
+            });
+            return { nombre, empresas, ms: Date.now() - desde, error: null as unknown };
+          } catch (error) {
+            return { nombre, empresas: [] as EmpresaEsculapio[], ms: Date.now() - desde, error };
+          }
+        }),
+      );
+      for (const respuesta of respuestas) {
+        if (respuesta.error) {
+          falloDeConexion = respuesta.error;
           registrar('warn', 'Un servidor de Esculapio no respondió al intentar el ingreso.', {
             evento: 'esculapio_servidor_sin_respuesta',
-            servidor: nombre,
-            causa: describirError(error).mensaje,
+            servidor: respuesta.nombre,
+            causa: describirError(respuesta.error).mensaje,
+            ms: respuesta.ms,
           });
+          continue;
         }
+        respondieron += 1;
+        if (respuesta.empresas.length > 0) resultados.push({ servidor: respuesta.nombre, empresas: respuesta.empresas });
       }
+      registrar('info', 'Consulta de ingreso a Esculapio terminada.', {
+        evento: 'esculapio_ingreso',
+        ruta: 'normal',
+        servidores: respuestas.map((r) => ({ servidor: r.nombre, ms: r.ms, ok: !r.error })),
+        ms: Date.now() - inicio,
+      });
       if (resultados.length === 0) {
         // Si ninguno respondió, el problema no es la clave: se deja que el filtro de errores diga la causa real.
         if (respondieron === 0 && falloDeConexion) throw falloDeConexion;
@@ -193,6 +218,101 @@ export class AuthService implements OnApplicationBootstrap {
       });
       return { token, empresas };
     });
+  }
+
+  private buscarAdministrador(usuario: string) {
+    return this.prisma.usuario.findFirst({
+      where: {
+        usuarioEsculapio: { equals: usuario.trim(), mode: 'insensitive' },
+        rol: 'ADMINISTRADOR',
+        estadoAprobacion: 'APROBADO',
+        deletedAt: null,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  /**
+   * Ingreso rápido de un administrador: solo se comprueba usuario y clave (sin pedir las empresas, que no usa).
+   * Primero se prueba el servidor donde entró la última vez; si no sirve, los demás al mismo tiempo.
+   */
+  private async conectarAdministrador(
+    entrada: { usuario: string; password: string; ip: string },
+    servidores: ServidorEsculapio[],
+    servidorGuardado: string | null,
+    estado: Awaited<ReturnType<AuthService['leerIntentos']>>,
+    ahora: number,
+  ) {
+    const inicio = Date.now();
+    const medidas: { servidor: string; ms: number; ok: boolean }[] = [];
+    let fallo: unknown = null;
+    let respondieron = 0;
+    const primeroValido = (lista: ServidorEsculapio[]) =>
+      new Promise<string | null>((resolver) => {
+        let pendientes = lista.length;
+        if (pendientes === 0) return resolver(null);
+        for (const servidor of lista) {
+          const nombre = servidor.Descripcion.trim();
+          const desde = Date.now();
+          this.esculapio
+            .validarUsuario({
+              ipConexion: servidor.Ip_Conexion,
+              usuario: entrada.usuario,
+              password: entrada.password,
+              puerto: Number(servidor.Puerto ?? 3306),
+            })
+            .then((valido) => {
+              respondieron += 1;
+              medidas.push({ servidor: nombre, ms: Date.now() - desde, ok: true });
+              if (valido) resolver(nombre);
+            })
+            .catch((error: unknown) => {
+              fallo = error;
+              medidas.push({ servidor: nombre, ms: Date.now() - desde, ok: false });
+              registrar('warn', 'Un servidor de Esculapio no respondió al intentar el ingreso.', {
+                evento: 'esculapio_servidor_sin_respuesta',
+                servidor: nombre,
+                causa: describirError(error).mensaje,
+                ms: Date.now() - desde,
+              });
+            })
+            .finally(() => {
+              pendientes -= 1;
+              if (pendientes === 0) resolver(null);
+            });
+        }
+      });
+    const guardados = servidores.filter((servidor) => servidor.Descripcion?.trim() === servidorGuardado);
+    const otros = servidores.filter((servidor) => servidor.Descripcion?.trim() !== servidorGuardado);
+    let servidor = await primeroValido(guardados);
+    if (!servidor) servidor = await primeroValido(otros);
+    registrar('info', 'Consulta de ingreso a Esculapio terminada.', {
+      evento: 'esculapio_ingreso',
+      ruta: 'administrador',
+      servidores: medidas,
+      ms: Date.now() - inicio,
+    });
+    if (!servidor) {
+      if (respondieron === 0 && fallo) throw fallo;
+      const paso = registrarFallo(estado, ahora);
+      await this.guardarIntentos(entrada.ip, paso.siguiente);
+      throw new UnauthorizedException({ code: 'unauthenticated', message: mensajeCredenciales(paso.restantes) });
+    }
+    await this.prisma.intentoAcceso.deleteMany({ where: { ip: entrada.ip } });
+    const token = tokenOpaco();
+    const datos = datosPreauthEsculapio({ usuario: entrada.usuario, servidor, empresas: [] as EmpresaConServidor[] });
+    await this.prisma.preautenticacion.create({
+      data: {
+        tokenHash: hashToken(token),
+        metodo: 'ESCULAPIO',
+        usuarioEsculapio: datos.usuarioEsculapio,
+        servidorEsculapio: datos.servidorEsculapio,
+        nombre: entrada.usuario,
+        empresas: datos.empresas,
+        expira: new Date(ahora + PREAUTH_MS),
+      },
+    });
+    return { token, empresas: [] as EmpresaConServidor[], administrador: true };
   }
 
   async entrarEsculapio(entrada: { token: string; empresa?: string; servidor?: string; ip: string; userAgent: string }) {
@@ -261,21 +381,15 @@ export class AuthService implements OnApplicationBootstrap {
       throw new UnauthorizedException({ code: 'unauthenticated', message: 'La validación venció. Vuelve a ingresar.' });
     }
     const usuarioEsculapio = previa.usuarioEsculapio ?? '';
-    const admin = usuarioEsculapio
-      ? await this.prisma.usuario.findFirst({
-          where: {
-            usuarioEsculapio: { equals: usuarioEsculapio, mode: 'insensitive' },
-            rol: 'ADMINISTRADOR',
-            estadoAprobacion: 'APROBADO',
-            deletedAt: null,
-          },
-          orderBy: { createdAt: 'asc' },
-        })
-      : null;
+    const admin = usuarioEsculapio ? await this.buscarAdministrador(usuarioEsculapio) : null;
     if (!admin) {
       throw new UnauthorizedException({ code: 'unauthenticated', message: 'Elige la empresa para continuar.' });
     }
     await this.tomarPreauth(token, 'ESCULAPIO');
+    if (previa.servidorEsculapio && admin.servidorEsculapio !== previa.servidorEsculapio) {
+      // Queda guardado el servidor donde sí sirvió la clave, para que la próxima vez sea más rápido.
+      await this.prisma.usuario.update({ where: { id: admin.id }, data: { servidorEsculapio: previa.servidorEsculapio } });
+    }
     return this.abrirSesion(admin.id, 'ESCULAPIO', null, admin.sedeId, ip, userAgent);
   }
 

@@ -23,6 +23,8 @@ export interface EsculapioClient {
   readonly modo: 'mock' | 'real';
   obtenerServidores(): Promise<ServidorEsculapio[]>;
   obtenerEmpresas(credenciales: CredencialesEsculapio): Promise<EmpresaEsculapio[]>;
+  /** Solo comprueba usuario y clave (una sola consulta, sin traer las empresas). */
+  validarUsuario(credenciales: CredencialesEsculapio): Promise<boolean>;
 }
 
 export interface WhatsAppProvider {

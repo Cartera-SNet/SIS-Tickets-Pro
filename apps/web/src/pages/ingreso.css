@@ -1,4 +1,4 @@
-/* Ingreso: mismo diseño del tablero de radicación. Se ve igual en modo claro y oscuro. */
+/* Ingreso: mismo diseño del tablero de radicación. Sigue el tema elegido (claro u oscuro, al final de este archivo). */
 @font-face { font-family: 'InterIngreso'; font-weight: 400; font-style: normal; font-display: swap; src: url('/tema/fuentes/inter-latin-400-normal.woff2') format('woff2'); }
 @font-face { font-family: 'InterIngreso'; font-weight: 400; font-style: italic; font-display: swap; src: url('/tema/fuentes/inter-latin-400-italic.woff2') format('woff2'); }
 @font-face { font-family: 'InterIngreso'; font-weight: 500; font-style: normal; font-display: swap; src: url('/tema/fuentes/inter-latin-500-normal.woff2') format('woff2'); }
@@ -208,3 +208,66 @@ form > .ing-otro,
 .ing-giro-verde { display: inline-block; border-color: #cfe3d3; border-top-color: #1e8e3e; margin-top: 0.4rem; }
 .ing-pie { margin: 0; font-size: 0.78rem; color: #8696ad; text-align: center; }
 .ing-pagina :is(button):focus-visible { outline: 2px solid #1e8e3e; outline-offset: 2px; }
+
+/* ---------- Tema oscuro: mismos colores del resto de la aplicación ---------- */
+:root[data-tema='oscuro'] .ing-pagina {
+  color-scheme: dark;
+  color: #eef4f8;
+  background:
+    url('/tema/ondas-arriba.svg') right top / min(78%, 86.6667rem) auto no-repeat,
+    url('/tema/ondas-abajo.svg') right bottom / min(70%, 73.3333rem) auto no-repeat,
+    radial-gradient(60rem 33.3333rem at 8% 0%, rgb(20 163 163 / 16%), transparent 70%),
+    linear-gradient(180deg, #0b141c 0%, #0e1821 55%, #0b141c 100%);
+}
+:root[data-tema='oscuro'] .ing-tarjeta {
+  background: rgb(24 38 51 / 94%);
+  border-color: #1e3040;
+  box-shadow: 0 1.2rem 3rem rgb(0 0 0 / 45%);
+}
+:root[data-tema='oscuro'] .ing-logo { padding: 0.35rem 0.8rem; border-radius: 0.9rem; background: #fff; }
+:root[data-tema='oscuro'] .ing-cab h1 { color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-cab h1 span {
+  background: linear-gradient(180deg, #5fd36a, #2fb556);
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+:root[data-tema='oscuro'] .ing-cab p,
+:root[data-tema='oscuro'] .ing-retorno p { color: #9eb2c3; }
+:root[data-tema='oscuro'] .ing-rotulo { color: #dbe6ee; }
+:root[data-tema='oscuro'] .ing-rotulo .ing-icono { color: #7fb2ff; }
+:root[data-tema='oscuro'] .ing-dentro { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-campo { border-color: #27404f; background-color: #121e29; color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-campo::placeholder { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-campo:focus { border-color: #3ccf8e; background-color: #0e1821; box-shadow: 0 0 0 3px rgb(60 207 142 / 18%); }
+:root[data-tema='oscuro'] .ing-campo:disabled { background-color: #0e1821; color: #6b8194; }
+:root[data-tema='oscuro'] select.ing-campo {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239eb2c3' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+:root[data-tema='oscuro'] select.ing-campo option { background: #182633; color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-ver { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-ver:hover { color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-separador { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-separador::before,
+:root[data-tema='oscuro'] .ing-separador::after { background: #27404f; }
+:root[data-tema='oscuro'] .ing-otro { border-color: #27404f; background: #121e29; color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-otro:hover:not(:disabled) { background: #182633; border-color: #3a5a70; }
+:root[data-tema='oscuro'] .ing-error { background: #3a1a1a; border-color: #6b2a2a; color: #ffb4ae; }
+:root[data-tema='oscuro'] .ing-insignia { color: #8be3b2; background: #123626; border-color: #1f5c40; }
+:root[data-tema='oscuro'] .ing-enlace { color: #7fb2ff; }
+:root[data-tema='oscuro'] .ing-elegir span { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-elegir span.elegida { color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-elegir .ing-icono { color: #9eb2c3; }
+:root[data-tema='oscuro'] .ing-menu { background: #182633; border-color: #27404f; box-shadow: 0 0.9rem 2rem rgb(0 0 0 / 55%); }
+:root[data-tema='oscuro'] .ing-buscar { border-bottom-color: #27404f; }
+:root[data-tema='oscuro'] .ing-buscar input { border-color: #27404f; background: #121e29; color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-buscar input:focus { border-color: #3ccf8e; background: #0e1821; }
+:root[data-tema='oscuro'] .ing-lista p { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-lista button { border-bottom-color: #27404f; color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-lista button:hover,
+:root[data-tema='oscuro'] .ing-lista button:focus-visible { background: #1f3445; }
+:root[data-tema='oscuro'] .ing-codigo { background: #16304f; color: #9cc4ff; }
+:root[data-tema='oscuro'] .ing-nombre { color: #eef4f8; }
+:root[data-tema='oscuro'] .ing-giro-verde { border-color: #27404f; border-top-color: #3ccf8e; }
+:root[data-tema='oscuro'] .ing-pie { color: #7d93a6; }
+:root[data-tema='oscuro'] .ing-pagina :is(button):focus-visible { outline-color: #3ccf8e; }
+

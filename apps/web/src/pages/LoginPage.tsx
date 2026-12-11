@@ -103,14 +103,23 @@ export function LoginPage() {
     setError('');
     setOcupado(true);
     try {
-      const cuerpo = await api<{ token: string; empresas: Empresa[] }>('/api/auth/esculapio/conectar', {
-        method: 'POST',
-        body: {
-          usuario: usuario.trim(),
-          password,
-          ...(esAdmin ? {} : { servidor }),
+      const cuerpo = await api<{ token: string; empresas: Empresa[]; administrador?: boolean }>(
+        '/api/auth/esculapio/conectar',
+        {
+          method: 'POST',
+          body: {
+            usuario: usuario.trim(),
+            password,
+            ...(esAdmin ? {} : { servidor }),
+          },
         },
-      });
+      );
+      // Administrador: ya está validado, entra directo sin elegir empresa.
+      if (cuerpo.administrador && cuerpo.token) {
+        await api('/api/auth/esculapio/login', { method: 'POST', body: { token: cuerpo.token } });
+        navigate('/');
+        return;
+      }
       if (!cuerpo.empresas.length || !cuerpo.token) {
         setError('El usuario no tiene empresas asociadas.');
         return;

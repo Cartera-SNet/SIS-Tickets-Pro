@@ -201,6 +201,12 @@ No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local prev
 - La empresa elegida define el servidor del usuario; dos servidores con el mismo código de empresa no se confunden.
 - El rol de administrador se asigna en la pantalla de usuarios de la aplicación. La primera vez que alguien entra no es administrador y debe elegir servidor.
 
+### Ingreso rápido del administrador
+
+- Al administrador solo se le comprueba usuario y contraseña (una consulta a Esculapio) y no se le piden las empresas, que no usa. Se prueba primero el servidor guardado; si la clave no sirve allí, se prueban los demás al mismo tiempo, y queda guardado el que sirvió.
+- Para el resto de personas, cuando hay que consultar varios servidores se hace al mismo tiempo: tarda lo que tarde el más lento.
+- Cada consulta deja en el log un evento `esculapio_ingreso` con los milisegundos totales y por servidor (ver `docs/railway.md`). Si ingresar sigue tardando, esa línea dice si la demora es de Esculapio.
+
 ### Usuarios únicos
 
 - Un usuario de Esculapio existe **una sola vez**, sin importar mayúsculas, espacios ni servidor: `Victor.Yepes`, `victor.yepes` y ` VICTOR.YEPES ` son la misma persona.
