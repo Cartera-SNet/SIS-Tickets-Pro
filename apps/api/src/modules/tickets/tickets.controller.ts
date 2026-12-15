@@ -1,0 +1,385 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpException,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Query,
+  Req,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import type { Request } from 'express';
+import { memoryStorage } from 'multer';
+import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
+import { SesionGuard } from '../auth/sesion.guard';
+import type { RolAcceso } from '../auth/reglas-acceso';
+import type { EstadoTicket } from './maquina-estados';
+import { AsisTicketService } from './asis-ticket.service';
+import { TicketsService } from './tickets.service';
+
+class CrearTicketDto {
+  @IsOptional()
+  @IsUUID()
+  categoriaId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  subcategoriaId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  subcategoriaIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  observacionCategoria?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(4)
+  @MaxLength(120)
+  titulo?: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(4000)
+  descripcion!: string;
+
+  @IsOptional()
+  @IsUUID()
+  ubicacionId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  areaId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  equipoId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  equipoNombre?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  equipoSerial?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  puedeTrabajar?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  personas?: number;
+
+  @IsOptional()
+  @IsBoolean()
+  areaCompleta?: boolean;
+}
+
+class ConfirmarDto {
+  @IsBoolean()
+  confirmar!: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  calificacion?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  comentario?: string;
+}
+
+class TituloDto {
+  @IsString()
+  @MinLength(4)
+  @MaxLength(80)
+  titulo!: string;
+}
+
+class MensajeDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(4000)
+  contenido!: string;
+}
+
+class EstadoDto {
+  @IsString()
+  estado!: EstadoTicket;
+
+  @IsOptional()
+  @IsString()
+  solucionAplicada?: string;
+
+  @IsOptional()
+  @IsString()
+  motivo?: string;
+
+  @IsOptional()
+  @IsString()
+  causa?: string;
+}
+
+@Controller('api/tickets')
+@UseGuards(SesionGuard, PermisoGuard)
+export class TicketsController {
+  constructor(
+    private readonly tickets: TicketsService,
+    private readonly asis: AsisTicketService,
+  ) {}
+
+  @Get()
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  listar(@Req() peticion: Request, @Query('limit') limite?: string, @Query('cursor') cursor?: string) {
+    const pedido = Number(limite ?? 20);
+    return this.tickets.listar(principalDe(peticion), Number.isInteger(pedido) ? pedido : 20, cursor, {
+      categoriaId: peticion.query.categoriaId as string | undefined,
+      nivel: peticion.query.nivel as string | undefined,
+      estado: peticion.query.estado as string | undefined,
+      sedeId: peticion.query.sedeId as string | undefined,
+      canal: peticion.query.canal as string | undefined,
+      q: typeof peticion.query.q === 'string' ? peticion.query.q : undefined,
+    });
+  }
+
+  @Post('plazos')
+  @CualquierPermiso('configuracion.editar')
+  plazos() {
+    return this.tickets.revisarPlazos();
+  }
+
+  /** Tickets propios abiertos que todavía no tienen un título escrito por la persona. */
+  @Get('sin-titulo')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  sinTitulo(@Req() peticion: Request) {
+    return this.tickets.sinTitulo(principalDe(peticion));
+  }
+
+  @Get('asignacion/carga')
+  @CualquierPermiso('tickets.asignar', 'tickets.escalar')
+  carga(@Req() peticion: Request) {
+    return this.tickets.carga(principalDe(peticion));
+  }
+
+  @Get(':id')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  detalle(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tickets.detalle(principalDe(peticion), id);
+  }
+
+  @Post(':id/titulo')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  ponerTitulo(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: TituloDto) {
+    return this.tickets.ponerTitulo(principalDe(peticion), id, cuerpo.titulo);
+  }
+
+  /** ASIS lee el caso que acaba de abrir el solicitante (una sola vez). */
+  @Post(':id/asis/iniciar')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisIniciar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.iniciar(peticion.usuario!.id, id);
+  }
+
+  @Post(':id/asis/pedir-tecnico')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisPedirTecnico(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.pedirTecnico(peticion.usuario!.id, id);
+  }
+
+  @Post(':id/asis/resuelto')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisResuelto(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.resuelto(peticion.usuario!.id, id);
+  }
+
+  @Post(':id/mensajes')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  comentar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: MensajeDto) {
+    return this.tickets.comentar(principalDe(peticion), id, cuerpo.contenido);
+  }
+
+  @Get(':id/adjuntos')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  listarAdjuntos(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tickets.listarAdjuntos(principalDe(peticion), id);
+  }
+
+  @Post(':id/adjuntos')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  adjuntarJson(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    cuerpo: {
+      mensaje?: string;
+      nombre?: string;
+      mime?: string;
+      base64?: string;
+    },
+  ) {
+    // Canal principal: JSON + base64 (Railway decodifica y guarda BYTEA en Neon).
+    if (typeof cuerpo?.base64 === 'string' && cuerpo.base64.trim()) {
+      return this.tickets.adjuntarBase64(
+        principalDe(peticion),
+        id,
+        {
+          nombre: typeof cuerpo.nombre === 'string' ? cuerpo.nombre : 'evidencia.bin',
+          mime: typeof cuerpo.mime === 'string' ? cuerpo.mime : 'application/octet-stream',
+          base64: cuerpo.base64,
+        },
+        { mensajeRespuesta: typeof cuerpo.mensaje === 'string' ? cuerpo.mensaje : undefined },
+      );
+    }
+    throw new HttpException(
+      { code: 'validation_error', message: 'Envía la evidencia en JSON con nombre, mime y base64.' },
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+
+  @Post(':id/adjuntos/multipart')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  @UseInterceptors(
+    FileInterceptor('archivo', {
+      storage: memoryStorage(),
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  adjuntarMultipart(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() archivo: { originalname: string; buffer: Buffer; mimetype: string; size: number },
+    @Body() cuerpo: { mensaje?: string },
+  ) {
+    if (!archivo) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Debes seleccionar un archivo.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return this.tickets.adjuntar(principalDe(peticion), id, archivo, {
+      mensajeRespuesta: typeof cuerpo?.mensaje === 'string' ? cuerpo.mensaje : undefined,
+    });
+  }
+
+  @Get(':id/adjuntos/:adjuntoId')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  descargar(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('adjuntoId', ParseUUIDPipe) adjuntoId: string,
+    @Query('ver') ver?: string,
+    @Query('formato') formato?: string,
+  ) {
+    if (formato === 'base64') {
+      return this.tickets.descargarBase64(principalDe(peticion), id, adjuntoId);
+    }
+    return this.tickets.descargar(principalDe(peticion), id, adjuntoId, ver === '1' || ver === 'true');
+  }
+
+  @Delete(':id/adjuntos/:adjuntoId')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  quitarAdjunto(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('adjuntoId', ParseUUIDPipe) adjuntoId: string,
+  ) {
+    return this.tickets.quitarAdjunto(principalDe(peticion), id, adjuntoId);
+  }
+
+  @Post(':id/escalar')
+  @CualquierPermiso('tickets.escalar')
+  escalar(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body()
+    cuerpo: {
+      nivelDestino: 'N1' | 'N2' | 'N3';
+      responsableId: string;
+      observacion?: string;
+      motivo?: string;
+      acciones?: string;
+    },
+  ) {
+    return this.tickets.escalar(principalDe(peticion), id, cuerpo);
+  }
+
+  @Get(':id/ruta')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  ruta(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tickets.ruta(principalDe(peticion), id);
+  }
+
+  @Post(':id/asignar')
+  @CualquierPermiso('tickets.asignar')
+  asignar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: { responsableId: string }) {
+    return this.tickets.asignar(principalDe(peticion), id, cuerpo.responsableId);
+  }
+
+  @Post(':id/reabrir-descarte')
+  @CualquierPermiso('descartes.revisar')
+  reabrir(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.tickets.reabrirDescarte(principalDe(peticion), id);
+  }
+
+  @Post(':id/confirmacion')
+  @CualquierPermiso('tickets.calificar')
+  confirmar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: ConfirmarDto) {
+    return this.tickets.confirmar(principalDe(peticion), id, cuerpo);
+  }
+
+  @Post()
+  @CualquierPermiso('tickets.crear')
+  crear(@Req() peticion: Request, @Body() cuerpo: CrearTicketDto) {
+    return this.tickets.crear(peticion.usuario!.id, {
+      ...cuerpo,
+      tituloPropio: Boolean(cuerpo.titulo?.trim()),
+      // ASIS atiende primero los casos que abren los solicitantes.
+      asisAtiende: peticion.usuario!.rol === 'SOLICITANTE',
+    });
+  }
+
+  @Post(':id/estado')
+  @CualquierPermiso('tickets.resolver')
+  estado(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EstadoDto) {
+    return this.tickets.cambiarEstado(principalDe(peticion), id, cuerpo.estado, cuerpo);
+  }
+}
+
+function principalDe(peticion: Request) {
+  const usuario = peticion.usuario!;
+  return {
+    id: usuario.id,
+    rol: usuario.rol as RolAcceso,
+    sedeId: usuario.sedeId,
+    niveles: usuario.niveles,
+  };
+}
