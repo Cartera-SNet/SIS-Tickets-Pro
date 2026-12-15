@@ -1,6 +1,7 @@
 import { DownOutlined, EditOutlined, FilterOutlined, TeamOutlined } from '@ant-design/icons';
 import { Button, Input, Modal, Pagination, Popover, Radio, Select, Switch } from 'antd';
 import { useEffect, useRef, useState } from 'react';
+import { etiquetaEmpresa } from '../ui/empresa';
 import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
@@ -174,8 +175,11 @@ export function UsuariosPage() {
     const servidores = (usuario.servidoresAsignados ?? []).map((fila) => fila.servidor);
     const variosServidores = servidores.length > 1;
     const disponibles = catalogo.empresas.filter((empresa) => servidores.includes(empresa.servidor));
-    const etiqueta = (empresa: { servidor: string; nombre: string }) =>
-      variosServidores ? `${empresa.nombre} · ${empresa.servidor}` : empresa.nombre;
+    // En la lista sale completo («C30 - Fundacion Campbell»); ya elegida, la etiqueta corta es el código.
+    const etiqueta = (empresa: { servidor: string; nombre: string; cod: string }) => {
+      const completo = etiquetaEmpresa({ sedeNombre: empresa.nombre, sedeCodigo: empresa.cod });
+      return variosServidores ? `${completo} · ${empresa.servidor}` : completo;
+    };
     return (
       <Select
         mode="multiple"
@@ -184,14 +188,18 @@ export function UsuariosPage() {
         className="usuarios-select-acceso"
         placeholder="Todas"
         maxTagCount={1}
-        maxTagTextLength={9}
         maxTagPlaceholder={(omitidos) => `+${omitidos.length}`}
+        popupMatchSelectWidth={false}
+        styles={{ popup: { root: { minWidth: '22rem' } } }}
+        optionLabelProp="corto"
         disabled={!usuario.activo || servidores.length === 0}
         title={servidores.length === 0 ? 'Primero elige el servidor' : undefined}
         value={(usuario.empresasAsignadas ?? []).map((fila) => `${fila.servidor}|${fila.empresaCod}`)}
         options={disponibles.map((empresa) => ({
           value: `${empresa.servidor}|${empresa.cod}`,
           label: etiqueta(empresa),
+          corto: empresa.cod,
+          title: etiqueta(empresa),
         }))}
         notFoundContent="Sin empresas todavía"
         onChange={(valores) =>

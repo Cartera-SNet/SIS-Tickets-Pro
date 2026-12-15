@@ -48,22 +48,29 @@ describe('administración de dominios', () => {
     expect(filas).toHaveLength(0);
   });
 
-  it('un dominio repetido avisa; una empresa que no existe se rechaza', async () => {
+  it('un dominio repetido avisa; una empresa que no existe (o no es externa) se rechaza', async () => {
     const { servicio } = armar();
-    await servicio.crear({ dominio: 'empresa.com' }, 'admin');
-    await expect(servicio.crear({ dominio: 'EMPRESA.com' }, 'admin')).rejects.toMatchObject({ status: 409 });
+    await servicio.crear({ dominio: 'empresa.com', sedeId: 'sede-ok' }, 'admin');
+    await expect(servicio.crear({ dominio: 'EMPRESA.com', sedeId: 'sede-ok' }, 'admin')).rejects.toMatchObject({
+      status: 409,
+    });
     await expect(servicio.crear({ dominio: 'otra.com', sedeId: 'no-existe' }, 'admin')).rejects.toMatchObject({
       status: 400,
     });
   });
 
+  it('Google es solo para empresas externas: sin empresa no se guarda', async () => {
+    const { servicio, filas } = armar();
+    await expect(servicio.crear({ dominio: 'empresa.com' }, 'admin')).rejects.toMatchObject({ status: 400 });
+    expect(filas).toHaveLength(0);
+  });
+
   it('se puede apagar, cambiar de empresa y quitar', async () => {
     const { servicio, filas } = armar();
-    const { id } = await servicio.crear({ dominio: 'empresa.com' }, 'admin');
-    await servicio.editar(id, { activo: false, sedeId: 'sede-ok' }, 'admin');
+    const { id } = await servicio.crear({ dominio: 'empresa.com', sedeId: 'sede-ok' }, 'admin');
+    await servicio.editar(id, { activo: false }, 'admin');
     expect(filas[0]).toMatchObject({ activo: false, sedeId: 'sede-ok' });
-    await servicio.editar(id, { sedeId: null }, 'admin');
-    expect(filas[0]!.sedeId).toBeNull();
+    await expect(servicio.editar(id, { sedeId: null }, 'admin')).rejects.toMatchObject({ status: 400 });
     await servicio.eliminar(id, 'admin');
     expect(filas).toHaveLength(0);
     await expect(servicio.eliminar(id, 'admin')).rejects.toMatchObject({ status: 404 });

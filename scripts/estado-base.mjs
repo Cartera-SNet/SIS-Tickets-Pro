@@ -39,3 +39,28 @@ export async function estadoDeLaBase(url, carpetaMigraciones, cargarPg = () => i
     }
   }
 }
+
+/**
+ * Migraciones que Prisma dejó marcadas como fallidas (empezaron y no terminaron, ni se revirtieron).
+ * Mientras exista una, Prisma se niega a aplicar cualquier otra (error P3009) y la app no arranca (502).
+ * Devuelve la lista de nombres, o [] si no hay o no se pudo consultar.
+ */
+export async function migracionesFallidas(url, cargarPg = () => import('pg')) {
+  let cliente = null;
+  try {
+    const modulo = await cargarPg();
+    const pg = modulo.default ?? modulo;
+    cliente = new pg.Client({ connectionString: url, connectionTimeoutMillis: 15_000 });
+    await cliente.connect();
+    const resultado = await cliente.query(
+      'SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NULL AND rolled_back_at IS NULL ORDER BY started_at',
+    );
+    return resultado.rows.map((fila) => fila.migration_name);
+  } catch {
+    return [];
+  } finally {
+    if (cliente) {
+      await cliente.end().catch(() => undefined);
+    }
+  }
+}

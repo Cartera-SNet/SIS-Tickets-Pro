@@ -57,7 +57,7 @@ const COLOR_NIVEL: Record<string, string> = {
 };
 
 function plural(cantidad: number, uno: string, varios: string): string {
-  return `${cantidad} ${cantidad === 1 ? uno : varios}`;
+  return cantidad === 1 ? uno : varios;
 }
 
 export function InicioAdmin({ sede = '' }: { sede?: string }) {
@@ -131,10 +131,11 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
     },
   ];
 
-  const avisos: { clave: string; texto: string; ruta: string; accion: string }[] = [];
+  const avisos: { clave: string; cifra: number; texto: string; ruta: string; accion: string }[] = [];
   if (mio.pidenTecnico > 0) {
     avisos.push({
       clave: 'piden-tecnico',
+      cifra: mio.pidenTecnico,
       texto: `${plural(mio.pidenTecnico, 'caso espera', 'casos esperan')} un técnico`,
       ruta: '/tickets/asignacion',
       accion: 'Asignar',
@@ -143,6 +144,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
   if (mio.vencidos > 0) {
     avisos.push({
       clave: 'vencidos',
+      cifra: mio.vencidos,
       texto: plural(mio.vencidos, 'ticket vencido', 'tickets vencidos'),
       ruta: '/tickets',
       accion: 'Ver tickets',
@@ -151,6 +153,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
   if (mio.sinAsignar > 0) {
     avisos.push({
       clave: 'sin-asignar',
+      cifra: mio.sinAsignar,
       texto: plural(mio.sinAsignar, 'ticket sin asignar', 'tickets sin asignar'),
       ruta: '/tickets/asignacion',
       accion: 'Asignar',
@@ -159,7 +162,8 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
   if (mio.firmasRechazadas > 0) {
     avisos.push({
       clave: 'firmas',
-      texto: `${plural(mio.firmasRechazadas, 'firma rechazada', 'firmas rechazadas')}`,
+      cifra: mio.firmasRechazadas,
+      texto: plural(mio.firmasRechazadas, 'firma rechazada', 'firmas rechazadas'),
       ruta: '/actas',
       accion: 'Ver actas',
     });
@@ -167,7 +171,8 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
   if (mio.tecnicosSinNivel > 0) {
     avisos.push({
       clave: 'niveles',
-      texto: `${plural(mio.tecnicosSinNivel, 'técnico sin niveles', 'técnicos sin niveles')}`,
+      cifra: mio.tecnicosSinNivel,
+      texto: plural(mio.tecnicosSinNivel, 'técnico sin niveles', 'técnicos sin niveles'),
       ruta: '/configuracion/usuarios',
       accion: 'Asignar niveles',
     });
@@ -175,6 +180,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
   if (mesa.descartados > 0) {
     avisos.push({
       clave: 'descartes',
+      cifra: mesa.descartados,
       texto: `${plural(mesa.descartados, 'caso descartado', 'casos descartados')} por revisar`,
       ruta: '/tickets/descartes',
       accion: 'Revisar',
@@ -185,19 +191,29 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
     <>
       <FilaKpis kpis={kpis} />
 
-      {avisos.length > 0 && (
-        <ul className="avisos-franja">
-          {avisos.map((aviso) => (
-            <li key={aviso.clave}>
-              <WarningOutlined aria-hidden="true" />
-              <span>{aviso.texto}</span>
-              <Button size="small" onClick={() => navigate(aviso.ruta)}>
-                {aviso.accion}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <article className="panel-tarjeta panel-atencion">
+        <div className="panel-titulo">
+          <h2>Requiere atención</h2>
+          <span className={avisos.length > 0 ? 'chip chip-peligro' : 'chip chip-ok'}>
+            {avisos.length > 0 ? `${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'}` : 'Todo en orden'}
+          </span>
+        </div>
+        {avisos.length === 0 ? (
+          <p className="vacio-suave">No hay nada pendiente por ahora.</p>
+        ) : (
+          <ul className="atencion-lista">
+            {avisos.map((aviso) => (
+              <li key={aviso.clave}>
+                <strong className="atencion-cifra">{aviso.cifra}</strong>
+                <span className="atencion-texto">{aviso.texto}</span>
+                <Button size="small" className="atencion-boton" onClick={() => navigate(aviso.ruta)}>
+                  {aviso.accion}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
 
       <div className="panel-rejilla">
         <article className="panel-tarjeta">

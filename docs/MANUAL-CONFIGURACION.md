@@ -232,12 +232,13 @@ Las empresas que no están en la API de Esculapio se crean en **Configuración �
 
 El ingreso con Google solo funciona para correos de los **dominios permitidos**. La lista está en la base de datos (tabla `dominios_permitidos`) y la administra quien tenga el permiso de administrar usuarios, en **Configuración → Dominios permitidos**.
 
-- **Dominios iniciales:** `@clinicacampbell.com` y `@clinicacampbell.com.co` (la persona elige su empresa del grupo) y `@salud-net.com` (empresa externa SALUD NET DE COLOMBIA SAS).
-- **Empresa por dominio:** si un dominio tiene empresa, quien se registra con ese correo queda en ella. Si no la tiene, la persona elige entre las empresas del grupo. Una empresa externa no se puede elegir.
+- **Solo empresas externas:** las empresas del grupo ya **no** ingresan con Google (usan su usuario de Esculapio). El botón «Continuar con correo» solo sale en la pestaña «Empresa externa», y la API rechaza con 403 («Las empresas del grupo ingresan con su usuario de Esculapio.») cualquier correo cuyo dominio no sea de una empresa externa; `POST /api/auth/google/completar` (elegir empresa y área) ya siempre responde 403.
+- **Dominios:** cada dominio va ligado a una empresa externa (obligatorio, p. ej. `@salud-net.com` → SALUD NET DE COLOMBIA SAS). La pantalla «Dominios permitidos» solo lista y crea dominios de empresas externas; las filas antiguas de dominios del grupo (`@clinicacampbell.com`, `@clinicacampbell.com.co`) quedan en la base pero no se muestran ni dan acceso.
+- **Empresa por dominio:** quien se registra con un correo de ese dominio queda en esa empresa externa.
 - **Rol:** quien se registra por primera vez es siempre solicitante. Si `gmail_requiere_aprobacion` no es `false` (por defecto, sí lo requiere), queda pendiente hasta que un administrador lo apruebe.
 - **Correos no permitidos** (por ejemplo @gmail.com): no pueden ingresar ni registrarse, aunque ya estuvieran registrados con ese correo. La pantalla muestra «Este correo no tiene acceso».
 - **Correos públicos** (Gmail, Outlook, Hotmail, Yahoo, iCloud…) no se pueden agregar a la lista.
-- **Una cuenta por correo:** quien ya tiene cuenta de empresa externa con clave entra con Google a la misma cuenta; la clave sigue sirviendo. Un correo de una persona del grupo no puede usarse en una empresa externa (y al revés).
+- **Una cuenta por correo:** quien ya tiene cuenta de empresa externa con clave entra con Google a la misma cuenta; la clave sigue sirviendo. Un correo de una persona del grupo no puede usarse en una empresa externa.
 - **Seguridad:** el dominio se revisa dos veces (al iniciar y al volver de Google, con el correo que Google confirma); solo se aceptan correos verificados por Google; las personas desactivadas no entran; tras 5 correos rechazados desde la misma IP se bloquea 15 minutos; quien ya tiene empresa no puede cambiarla desde este ingreso.
 - **Variables en Railway:** `GOOGLE_AUTH_ACTIVO=si`, `GOOGLE_AUTH_MODE=real`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` (idéntica a la registrada en Google Cloud). `GOOGLE_ALLOWED_DOMAINS` ya no se usa.
 
@@ -270,5 +271,19 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 
 - **Inicio:** solo la pantalla de inicio se compactó (cifras en 3 columnas, avisos en franja, barra «Casos por nivel»); las demás pantallas no cambian. «Casos por nivel» cuenta solo casos abiertos.
 - **Empresa:** el administrador ve «Todas las empresas» en el encabezado y puede filtrar el inicio con un selector. `GET /api/panel?sede=<id>` y `GET /api/panel/mio?sede=<id>` aceptan el filtro; solo se aplica a administradores y solo si el valor tiene formato de identificador (si no, se ignora).
-- **Google:** la dirección de autorización lleva `prompt=select_account`, así Google siempre muestra la lista de cuentas. El texto «Antes de usar…» de esa pantalla usa el nombre de la app configurado en Google Cloud → Branding.
+- **Google:** solo empresas externas (ver §15). La dirección de autorización lleva `prompt=select_account`, así Google siempre muestra la lista de cuentas. El texto «Antes de usar…» de esa pantalla usa el nombre de la app configurado en Google Cloud → Branding.
 - El logo «G» del botón verde «Continuar con Google» se ve blanco.
+
+## 20. Alerta de errores que tumban el sitio (502)
+
+- La causa del 502 que ya ocurrió: una migración con un carácter invisible (BOM) al inicio falló, Prisma la dejó marcada como fallida (P3009) y ya no aplicó ninguna más; la app no arrancó.
+- **Guarda automática:** `scripts/verificar-migraciones.mjs` (`npm run verificar:migraciones`) revisa BOM, caracteres invisibles, espacios raros, comillas curvas, archivos vacíos y nombres inválidos. Corre en `npm run build` (el despliegue falla antes de publicar y la versión anterior sigue arriba), en `npm test`, en el CI y al arrancar (`scripts/start.mjs`, con línea `error` en el log).
+- **Aviso para cualquier IA o persona:** `AGENTS.md`, `CLAUDE.md`, `.cursor/rules/migraciones.mdc`, `.github/copilot-instructions.md`, `apps/api/prisma/migrations/LEEME.md` y la primera línea de `schema.prisma` mandan a leer `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md` y a avisar a la persona «Esto puede causar el error 502» antes de hacer un cambio riesgoso.
+- Reparación y otros errores de arranque: `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md`.
+
+## 21. Permisos de los roles y empresas en la tabla de usuarios
+
+- **Permisos:** viven en la tabla `roles_permisos`. Antes solo se cargaban con la base vacía (seed), por eso un permiso nuevo del código (como `tickets.borrar`) no le llegaba a un sistema ya en uso y el administrador no veía los botones de borrar. Ahora `sincronizarPermisos` (`apps/api/src/modules/auth/sincronizar-permisos.ts`) agrega al arrancar los permisos que falten, sin quitar ninguno; el log trae `permisos_sincronizados`. Si falla, sale un `warn` (`permisos_sincronizados_fallo`).
+- **Regla:** un permiso nuevo se agrega en `packages/shared/src/index.ts` (`PERMISOS` y `PERMISOS_POR_ROL`); no hace falta migración.
+- **Usuarios → columna Empresa:** la lista muestra el nombre completo con su código (`C30 - Fundacion Campbell`, y el servidor si hay varios) y ya elegida la persona ve el código (`C30`). El nombre sale tal como lo entrega Esculapio.
+

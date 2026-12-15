@@ -51,6 +51,7 @@ export const MENSAJES_GOOGLE = {
   sinDominio: 'Este correo no tiene acceso. Usa tu correo de la empresa.',
   desactivada: 'Tu acceso está desactivado. Habla con el administrador.',
   otraEmpresa: 'Este correo ya está registrado en otra empresa. Habla con el administrador.',
+  soloExternas: 'Las empresas del grupo ingresan con su usuario de Esculapio.',
 } as const;
 
 /** Por qué una persona ya registrada no puede entrar con este correo (null = puede). */

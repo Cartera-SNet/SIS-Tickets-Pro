@@ -8,13 +8,14 @@ function malPedido(message: string): HttpException {
   return new HttpException({ code: 'validation_error', message }, HttpStatus.BAD_REQUEST);
 }
 
-/** Administración de los dominios que pueden ingresar con Google. */
+/** Administración de los dominios de empresas externas que pueden ingresar con Google. */
 @Injectable()
 export class DominiosService {
   constructor(private readonly prisma: PrismaService) {}
 
   async listar() {
     const filas = await this.prisma.dominioPermitido.findMany({
+      where: { sede: { esExterna: true } },
       orderBy: { dominio: 'asc' },
       include: { sede: { select: { id: true, nombre: true, esExterna: true } } },
     });
@@ -32,7 +33,8 @@ export class DominiosService {
     const dominio = normalizarDominio(entrada.dominio);
     if (!dominio) throw malPedido('Escribe el dominio, por ejemplo empresa.com');
     if (esDominioPublico(dominio)) throw malPedido('Ese dominio es de correo público y no se puede permitir.');
-    const sedeId = await this.sedeValida(entrada.sedeId ?? null);
+    if (!entrada.sedeId) throw malPedido('Elige la empresa externa de este dominio.');
+    const sedeId = await this.sedeValida(entrada.sedeId);
     try {
       const fila = await this.prisma.dominioPermitido.create({ data: { dominio, sedeId } });
       registrar('info', 'Dominio agregado al ingreso con Google.', { evento: 'dominio_agregado', dominio, actor });
@@ -49,7 +51,10 @@ export class DominiosService {
     const actual = await this.prisma.dominioPermitido.findUnique({ where: { id } });
     if (!actual) throw new NotFoundException({ code: 'not_found', message: 'No se encontró el dominio.' });
     const datos: Prisma.DominioPermitidoUncheckedUpdateInput = {};
-    if (entrada.sedeId !== undefined) datos.sedeId = await this.sedeValida(entrada.sedeId);
+    if (entrada.sedeId !== undefined) {
+      if (!entrada.sedeId) throw malPedido('Elige la empresa externa de este dominio.');
+      datos.sedeId = await this.sedeValida(entrada.sedeId);
+    }
     if (entrada.activo !== undefined) datos.activo = entrada.activo;
     await this.prisma.dominioPermitido.update({ where: { id }, data: datos });
     registrar('info', 'Dominio del ingreso con Google cambiado.', {
@@ -73,14 +78,13 @@ export class DominiosService {
     return { ok: true };
   }
 
-  /** Sin empresa = la persona elige entre las del grupo. */
-  private async sedeValida(sedeId: string | null): Promise<string | null> {
-    if (!sedeId) return null;
+  /** Google solo es para empresas externas: el dominio siempre va ligado a una de ellas. */
+  private async sedeValida(sedeId: string): Promise<string> {
     const sede = await this.prisma.sede.findFirst({
-      where: { id: sedeId, deletedAt: null, activo: true },
+      where: { id: sedeId, deletedAt: null, activo: true, esExterna: true },
       select: { id: true },
     });
-    if (!sede) throw malPedido('Elige una empresa de la lista.');
+    if (!sede) throw malPedido('Elige una empresa externa de la lista.');
     return sede.id;
   }
 }

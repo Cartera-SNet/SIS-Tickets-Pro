@@ -1,0 +1,11 @@
+---
+description: Alerta del error 502 por migraciones dañadas de la base de datos (Prisma P3009). Aplica al tocar prisma, migraciones o el arranque.
+alwaysApply: true
+---
+
+Lee `AGENTS.md` y `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md` antes de crear o cambiar migraciones, `schema.prisma`, `scripts/start.mjs` o variables de Railway.
+
+- Un `migration.sql` con BOM o caracteres invisibles hace fallar la migración (Prisma P3009) y la web muestra **error 502**.
+- No edites migraciones ya aplicadas; crea una nueva, en UTF-8 sin BOM, repetible (`IF NOT EXISTS`).
+- Ejecuta `npm run verificar:migraciones` antes de entregar.
+- Si lo que pide la persona puede causar el 502, avísale antes: «Esto puede causar el error 502 (migración fallida, Prisma P3009)».

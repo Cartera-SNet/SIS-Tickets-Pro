@@ -9,9 +9,10 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build -w @sis/shared && npm run build -w @sis/api && npm run build -w @sis/web",
+    "build": "node scripts/verificar-migraciones.mjs && npm run build -w @sis/shared && npm run build -w @sis/api && npm run build -w @sis/web",
     "lint": "npm run lint -w @sis/shared && npm run lint -w @sis/api && npm run lint -w @sis/web",
-    "test": "npm run build -w @sis/shared && npm run test -w @sis/api && npm run test -w @sis/web && node --test scripts/estado-base.test.mjs scripts/registro.test.mjs",
+    "test": "npm run build -w @sis/shared && npm run test -w @sis/api && npm run test -w @sis/web && node --test scripts/estado-base.test.mjs scripts/registro.test.mjs scripts/verificar-migraciones.test.mjs",
+    "verificar:migraciones": "node scripts/verificar-migraciones.mjs",
     "migrate": "npm run migrate -w @sis/api",
     "migrate:sql": "npm run migrate:sql -w @sis/api",
     "seed": "npm run build -w @sis/shared && npm run seed -w @sis/api",

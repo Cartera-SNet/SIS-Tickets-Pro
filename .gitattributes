@@ -1,0 +1,3 @@
+# Las migraciones se guardan con saltos de línea LF; así Prisma calcula siempre la misma huella.
+*.sql text eol=lf
+*.mjs text eol=lf

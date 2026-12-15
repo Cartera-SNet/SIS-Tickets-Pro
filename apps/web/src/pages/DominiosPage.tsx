@@ -14,16 +14,15 @@ type Dominio = {
   externa: boolean;
 };
 type Sede = { id: string; nombre: string };
-type Formulario = { id: string; dominio: string; sedeId: string | null };
+type Formulario = { id: string; dominio: string; sedeId: string };
 
-const VACIO: Formulario = { id: '', dominio: '', sedeId: null };
+const VACIO: Formulario = { id: '', dominio: '', sedeId: '' };
 
 /** Dominios de correo que pueden ingresar o registrarse con Google. */
 export function DominiosPage() {
   const alertar = useAlerta();
   const avisar = useAvisarEnVista();
   const [dominios, setDominios] = useState<Dominio[]>([]);
-  const [grupo, setGrupo] = useState<Sede[]>([]);
   const [externas, setExternas] = useState<Sede[]>([]);
   const [formulario, setFormulario] = useState<Formulario | null>(null);
   const [pregunta, setPregunta] = useState<{
@@ -44,9 +43,6 @@ export function DominiosPage() {
   useEffect(cargar, [cargar]);
 
   useEffect(() => {
-    api<{ sedes: Sede[] }>('/api/auth/catalogo')
-      .then((catalogo) => setGrupo(catalogo.sedes ?? []))
-      .catch(() => setGrupo([]));
     api<(Sede & { activo: boolean })[]>('/api/externas/empresas')
       .then((filas) => setExternas(filas.filter((fila) => fila.activo)))
       .catch(() => setExternas([]));
@@ -55,6 +51,7 @@ export function DominiosPage() {
   async function guardar() {
     if (!formulario) return;
     if (!formulario.id && !formulario.dominio.trim()) return setError('Escribe el dominio.');
+    if (!formulario.sedeId) return setError('Elige la empresa.');
     setError('');
     setOcupado(true);
     try {
@@ -117,12 +114,7 @@ export function DominiosPage() {
     }
   }
 
-  const opciones = [
-    { label: 'Empresas del grupo', options: grupo.map((sede) => ({ value: sede.id, label: sede.nombre })) },
-    ...(externas.length > 0
-      ? [{ label: 'Empresas externas', options: externas.map((sede) => ({ value: sede.id, label: sede.nombre })) }]
-      : []),
-  ];
+  const opciones = externas.map((sede) => ({ value: sede.id, label: sede.nombre }));
 
   return (
     <section className="config-page">
@@ -130,7 +122,7 @@ export function DominiosPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Dominios permitidos</h1>
-          <p>Solo los correos de estos dominios pueden ingresar o registrarse con Google.</p>
+          <p>Solo las empresas externas ingresan con Google, y solo con los correos de estos dominios.</p>
         </div>
         <Button
           type="primary"
@@ -166,7 +158,7 @@ export function DominiosPage() {
                     <td>
                       <strong>@{fila.dominio}</strong>
                     </td>
-                    <td>{fila.empresa ?? 'Cada persona elige'}</td>
+                    <td>{fila.empresa}</td>
                     <td>
                       <span className={fila.activo ? 'chip chip-ok' : 'chip chip-peligro'}>
                         {fila.activo ? 'Activo' : 'Inactivo'}
@@ -178,7 +170,7 @@ export function DominiosPage() {
                           size="small"
                           onClick={() => {
                             setError('');
-                            setFormulario({ id: fila.id, dominio: fila.dominio, sedeId: fila.sedeId });
+                            setFormulario({ id: fila.id, dominio: fila.dominio, sedeId: fila.sedeId ?? '' });
                           }}
                         >
                           Editar
@@ -226,13 +218,11 @@ export function DominiosPage() {
             <label>
               <span>Empresa</span>
               <Select
-                value={formulario.sedeId ?? ''}
-                options={[{ value: '', label: 'Que cada persona elija' }, ...opciones]}
-                onChange={(valor) => setFormulario({ ...formulario, sedeId: valor || null })}
+                value={formulario.sedeId || undefined}
+                placeholder="Elige la empresa"
+                options={opciones}
+                onChange={(valor) => setFormulario({ ...formulario, sedeId: valor })}
               />
-              <small className="entrega-nota">
-                Elige una empresa si todas las personas de este dominio son de ella.
-              </small>
             </label>
             {error && <p className="modal-nombre-error">{error}</p>}
           </div>

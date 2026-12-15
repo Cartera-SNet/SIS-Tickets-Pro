@@ -1,3 +1,5 @@
+// ALERTA: al cambiar este esquema o las migraciones, lee docs/ERRORES-QUE-TUMBAN-EL-SITIO.md.
+// Un migration.sql con BOM o caracteres invisibles deja a Prisma en P3009 y la web en error 502.
 // Modelo inicial del sprint 1. Tablas de la sección 14 del prompt.
 // Historial y actas no llevan borrado lógico.
 

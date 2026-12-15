@@ -164,6 +164,8 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `arranque_seed_fallido` | Falló la carga de datos base. |
 | `arranque_api_fallida` / `error_fatal` | La API no pudo iniciar o cayó por un error sin capturar. Trae el tipo de error y las primeras líneas de la pila. |
 | `error_en_peticion` | Una petición respondió 500 o más. Trae `requestId`, `method`, `route`, `status`, `usuarioId` y la causa. El `requestId` también le llega a quien vio el error en pantalla. |
+| `arranque_migracion_danada` | Un archivo de migración tiene un carácter invisible, BOM o comillas curvas. Si se aplicara, Prisma quedaría en P3009 y la web en 502. El arranque se detiene antes de tocar la base; `problemas` dice qué archivo y qué línea. |
+| `arranque_migracion_fallida_p3009` | Prisma tiene una migración marcada como fallida y no aplica más. Es la causa del 502. Ver `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md`. |
 | `api_escuchando` | Informativo: la API arrancó. `puerto` es el puerto en el que escucha. Si la web da «Application failed to respond» (502), en **Settings → Networking** el puerto del dominio debe ser ese; si el dominio apunta al 3000, define `PORT=3000` en Variables; si no definiste `PORT`, Railway asigna otro y el dominio no lo encuentra. |
 | `aviso_configuracion` | Aviso de configuración (por ejemplo `ESCULAPIO_MODE=mock`). No es un fallo. |
 | `esculapio_no_disponible` | Esculapio no respondió o rechazó la consulta. |
@@ -206,3 +208,8 @@ docker run --rm -p 3000:3000 \
   -e DATABASE_URL="postgresql://sis:sis@host.docker.internal:5432/sis_tickets" \
   -e SECRET_KEY=prueba sis-tickets
 ```
+
+## 502 por migración fallida (P3009)
+
+Si la web da 502 y el log trae `arranque_migracion_danada` o `arranque_migracion_fallida_p3009`, sigue `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md`: explica la causa (archivo de migración con carácter invisible), cómo repararlo en Neon y cómo evitarlo.
+

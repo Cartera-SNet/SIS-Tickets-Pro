@@ -4,9 +4,10 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as esperar } from 'node:timers/promises';
-import { estadoDeLaBase } from './estado-base.mjs';
+import { estadoDeLaBase, migracionesFallidas } from './estado-base.mjs';
 import { urlsDeBase } from './preparar-base.mjs';
 import { registrar } from './registro.mjs';
+import { revisarMigraciones } from './verificar-migraciones.mjs';
 
 const faltan = ['DATABASE_URL', 'SECRET_KEY'].filter((nombre) => !process.env[nombre]?.trim());
 if (faltan.length > 0) {
@@ -14,6 +15,18 @@ if (faltan.length > 0) {
     'error',
     `Faltan variables obligatorias: ${faltan.join(', ')}. Defínelas en Railway → Variables y vuelve a desplegar.`,
     { evento: 'arranque_variables_faltantes', faltan },
+  );
+  process.exit(1);
+}
+
+// Alerta temprana: un archivo de migración dañado (BOM, caracteres invisibles) haría que Prisma
+// marque la migración como fallida (P3009) y la web quede en 502. Se avisa antes de tocar la base.
+const problemasDeMigraciones = revisarMigraciones();
+if (problemasDeMigraciones.length > 0) {
+  registrar(
+    'error',
+    'Una migración de la base tiene un problema y, si se aplica, la web quedará en error 502 (Prisma P3009). Corrige el archivo y vuelve a desplegar: ver docs/ERRORES-QUE-TUMBAN-EL-SITIO.md.',
+    { evento: 'arranque_migracion_danada', problemas: problemasDeMigraciones },
   );
   process.exit(1);
 }
@@ -51,6 +64,14 @@ for (let intento = 1; intento <= INTENTOS && !migrado; intento += 1) {
   }
 }
 if (!migrado) {
+  const fallidas = await migracionesFallidas(process.env.DATABASE_URL);
+  if (fallidas.length > 0) {
+    registrar(
+      'error',
+      `La migración ${fallidas.join(', ')} quedó marcada como fallida en la base (Prisma P3009). Por eso la web da error 502: Prisma no aplica más migraciones hasta resolverla. Solución: corrige el archivo de esa migración y marca la fila como revertida (UPDATE _prisma_migrations SET rolled_back_at = now() WHERE migration_name = '<nombre>' AND finished_at IS NULL). Guía: docs/ERRORES-QUE-TUMBAN-EL-SITIO.md.`,
+      { evento: 'arranque_migracion_fallida_p3009', migraciones: fallidas },
+    );
+  }
   registrar(
     'error',
     `No se pudieron aplicar las migraciones tras ${INTENTOS} intentos. Revisa DATABASE_URL (en Neon, el host directo, sin -pooler) y que la base esté activa. El motivo está en las líneas de Prisma justo arriba.`,

@@ -190,7 +190,9 @@ export function LoginPage() {
           return;
         }
         if (callback.token) {
-          navigate(`/acceso?token=${encodeURIComponent(callback.token)}${callback.sedeId ? `&sede=${callback.sedeId}` : ''}`);
+          navigate(
+            `/acceso?token=${encodeURIComponent(callback.token)}${callback.sedeId ? `&sede=${callback.sedeId}` : ''}`,
+          );
           return;
         }
         setError('No se pudo completar el ingreso con correo.');
@@ -394,8 +396,6 @@ export function LoginPage() {
                 </button>
               )}
             </form>
-
-            {botonCorreo}
           </>
         )}
 

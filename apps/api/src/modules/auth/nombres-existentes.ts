@@ -9,7 +9,9 @@ type Acceso = Pick<PrismaService, 'usuario'>;
  * y el resto en minúscula. Es repetible: solo toca a quien aún no está así. Devuelve cuántos cambió.
  */
 export async function normalizarNombresExistentes(prisma: Acceso): Promise<number> {
-  const personas = await prisma.usuario.findMany({ select: { id: true, nombre: true, nombres: true, apellidos: true } });
+  const personas = await prisma.usuario.findMany({
+    select: { id: true, nombre: true, nombres: true, apellidos: true },
+  });
   let cambiados = 0;
   for (const persona of personas) {
     const cambios: { nombre?: string; nombres?: string; apellidos?: string } = {};

@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { estadoDeLaBase, migracionesDeLaImagen } from './estado-base.mjs';
+import { estadoDeLaBase, migracionesDeLaImagen, migracionesFallidas } from './estado-base.mjs';
 
 function carpetaCon(...nombres) {
   const carpeta = mkdtempSync(join(tmpdir(), 'migraciones-'));
@@ -74,4 +74,16 @@ test('si el módulo pg no existe: no se sabe, se migra', async () => {
     throw new Error('Cannot find package pg');
   };
   assert.equal(await estadoDeLaBase('postgresql://x', carpetaCon('1_a'), sinPg), null);
+});
+
+test('detecta migraciones marcadas como fallidas (P3009 → error 502)', async () => {
+  const pg = pgFalso({ aplicadas: ['20261215180000_sede_logo_archivo'] });
+  const fallidas = await migracionesFallidas('postgresql://x', pg.cargar);
+  assert.deepEqual(fallidas, ['20261215180000_sede_logo_archivo']);
+  assert.equal(pg.cerrado.valor, true);
+});
+
+test('si no se puede consultar, migracionesFallidas devuelve lista vacía', async () => {
+  const pg = pgFalso({ falla: 'conexion' });
+  assert.deepEqual(await migracionesFallidas('postgresql://x', pg.cargar), []);
 });

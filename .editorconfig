@@ -1,0 +1,10 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+# Las migraciones NUNCA deben llevar BOM (ver docs/ERRORES-QUE-TUMBAN-EL-SITIO.md).
+[*.sql]
+charset = utf-8

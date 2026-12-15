@@ -18,6 +18,7 @@ import type { Entorno } from '../../config/entorno';
 import { describirError, registrar } from '../../common/log/registro';
 import { esNombrePersonaValido, nombreCompleto, normalizarNombre } from '@sis/shared';
 import { normalizarNombresExistentes } from './nombres-existentes';
+import { sincronizarPermisos } from './sincronizar-permisos';
 import { ColaService } from '../cola/cola.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { codigoSeis, crearPkce, hashToken, tokenOpaco } from './cripto';
@@ -74,6 +75,21 @@ export class AuthService implements OnApplicationBootstrap {
   async onApplicationBootstrap(): Promise<void> {
     if (!process.env.DATABASE_URL) {
       return;
+    }
+    try {
+      const agregados = await sincronizarPermisos(this.prisma);
+      if (agregados > 0) {
+        registrar('info', `Se agregaron ${agregados} permiso(s) nuevo(s) a los roles.`, {
+          evento: 'permisos_sincronizados',
+          agregados,
+        });
+      }
+    } catch (error) {
+      registrar(
+        'warn',
+        'No se pudieron sincronizar los permisos de los roles. Si falta un botón (por ejemplo, borrar tickets), reinicia el servicio.',
+        { evento: 'permisos_sincronizados_fallo', causa: describirError(error) },
+      );
     }
     try {
       const cambiados = await normalizarNombresExistentes(this.prisma);
@@ -399,6 +415,9 @@ export class AuthService implements OnApplicationBootstrap {
         });
         throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
       }
+      if (!regla.externa) {
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.soloExternas });
+      }
       await this.exigirCorreoCompatible(correoLimpio, regla);
       const sede = regla.sedeId
         ? await this.prisma.sede.findFirst({ where: { id: regla.sedeId }, select: { id: true, nombre: true } })
@@ -469,6 +488,9 @@ export class AuthService implements OnApplicationBootstrap {
       if (!regla) {
         throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
       }
+      if (!regla.externa) {
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.soloExternas });
+      }
       await this.exigirCorreoCompatible(correoGoogle, regla);
       await this.prisma.preautenticacion.update({
         where: { id: previa.id },
@@ -537,78 +559,20 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async completarGoogle(entrada: {
+  /**
+   * Antes, las personas del grupo elegían su empresa y área tras entrar con Google. Ya no entran con Google
+   * (usan su usuario de Esculapio), así que este paso se rechaza. Las externas no eligen nada.
+   */
+  async completarGoogle(_entrada: {
     token: string;
     sedeId?: string;
     areaId: string;
     correoNotificaciones?: string;
     ip: string;
     userAgent: string;
-  }) {
+  }): Promise<{ token: string; csrf: string }> {
     this.exigirGoogleActivo();
-    return this.enBase(async () => {
-      const previa = await this.tomarPreauth(entrada.token, 'GOOGLE');
-      if (!previa.correoGoogle) {
-        throw new UnauthorizedException({ code: 'unauthenticated', message: 'Falta confirmar el correo de Gmail.' });
-      }
-      const regla = await this.reglaDeDominio(previa.correoGoogle);
-      if (!regla || regla.externa) {
-        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
-      }
-      await this.exigirCorreoCompatible(previa.correoGoogle, regla);
-      // Si el dominio ya tiene empresa, esa es; si no, la persona elige entre las del grupo.
-      const sedeId = regla.sedeId ?? entrada.sedeId;
-      const sede = sedeId
-        ? await this.prisma.sede.findFirst({
-            where: { id: sedeId, deletedAt: null, activo: true, esExterna: false },
-            select: { id: true },
-          })
-        : null;
-      if (!sede) {
-        throw new HttpException({ code: 'validation_error', message: 'Elige tu empresa.' }, HttpStatus.BAD_REQUEST);
-      }
-      const area = await this.prisma.area.findFirst({
-        where: { id: entrada.areaId, deletedAt: null, activo: true, OR: [{ sedeId: null }, { sedeId: sede.id }] },
-        select: { id: true },
-      });
-      if (!area) {
-        throw new HttpException({ code: 'validation_error', message: 'Elige tu área.' }, HttpStatus.BAD_REQUEST);
-      }
-      const correoAvisos = (entrada.correoNotificaciones ?? previa.correoGoogle).trim().toLowerCase();
-      const existente = await this.prisma.usuario.findFirst({
-        where: { deletedAt: null, activo: true, externa: false, OR: this.porCorreo(previa.correoGoogle) },
-      });
-      let usuario: { id: string; sedeId: string | null };
-      if (existente) {
-        // Su empresa no se cambia sola: solo se completa lo que le falta.
-        usuario = await this.prisma.usuario.update({
-          where: { id: existente.id },
-          data: {
-            areaId: area.id,
-            sedeId: existente.sedeId ?? sede.id,
-            correoGoogle: existente.correoGoogle ?? previa.correoGoogle,
-            correoNotificaciones: correoAvisos,
-          },
-          select: { id: true, sedeId: true },
-        });
-      } else {
-        const creado = await this.prisma.usuario.create({
-          data: {
-            nombre: normalizarNombre(previa.nombre ?? 'Colaborador'),
-            correoGoogle: previa.correoGoogle,
-            correoNotificaciones: correoAvisos,
-            rol: 'SOLICITANTE',
-            estadoAprobacion: (await this.gmailRequiereAprobacion()) ? 'PENDIENTE' : 'APROBADO',
-            tipoPersonalId: await this.tipoPorDefecto(),
-            sedeId: sede.id,
-            areaId: area.id,
-          },
-        });
-        this.avisarUsuarioNuevo(creado);
-        usuario = creado;
-      }
-      return this.abrirSesion(usuario.id, 'GOOGLE', null, usuario.sedeId, entrada.ip, entrada.userAgent);
-    });
+    throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.soloExternas });
   }
 
   /** Empresa del dominio del correo; null si el dominio no está permitido (o su empresa está desactivada). */

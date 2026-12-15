@@ -226,13 +226,13 @@ describe('ingreso con Google por dominio', () => {
   });
 
   it('un dominio desactivado no deja entrar', async () => {
-    const { servicio } = armar({ dominios: [{ dominio: 'clinicacampbell.com', sedeId: null, activo: false }] });
-    await expect(servicio.iniciarGoogle('x@clinicacampbell.com', '1.1.1.1')).rejects.toMatchObject({ status: 403 });
+    const { servicio } = armar({ dominios: [{ dominio: 'salud-net.com', sedeId: 's-net', activo: false }] });
+    await expect(servicio.iniciarGoogle('x@salud-net.com', '1.1.1.1')).rejects.toMatchObject({ status: 403 });
   });
 
-  it('un dominio permitido avanza hacia Google, sin importar mayúsculas', async () => {
+  it('un dominio de empresa externa avanza hacia Google, sin importar mayúsculas', async () => {
     const { servicio, pre } = armar();
-    const resultado = await servicio.iniciarGoogle(' Ana@ClinicaCampbell.COM ', '1.1.1.1');
+    const resultado = await servicio.iniciarGoogle(' Ana@Salud-Net.COM ', '1.1.1.1');
     expect(resultado.url).toContain('google');
     expect(pre).toHaveLength(1);
   });
@@ -242,12 +242,14 @@ describe('ingreso con Google por dominio', () => {
     for (let i = 0; i < 5; i += 1) {
       await expect(servicio.iniciarGoogle(`x${i}@gmail.com`, '9.9.9.9')).rejects.toMatchObject({ status: 403 });
     }
-    await expect(servicio.iniciarGoogle('x@clinicacampbell.com', '9.9.9.9')).rejects.toMatchObject({ status: 429 });
+    await expect(servicio.iniciarGoogle('x@salud-net.com', '9.9.9.9')).rejects.toMatchObject({ status: 429 });
   });
 
   it('una persona desactivada no entra', async () => {
-    const { servicio } = armar({ usuarios: [persona({ correoGoogle: 'ana@clinicacampbell.com', activo: false })] });
-    await expect(servicio.iniciarGoogle('ana@clinicacampbell.com', '1.1.1.1')).rejects.toMatchObject({
+    const { servicio } = armar({
+      usuarios: [persona({ correoGoogle: 'ana@salud-net.com', activo: false, externa: true, sedeId: 's-net' })],
+    });
+    await expect(servicio.iniciarGoogle('ana@salud-net.com', '1.1.1.1')).rejects.toMatchObject({
       response: { message: 'Tu acceso está desactivado. Habla con el administrador.' },
     });
   });
@@ -293,65 +295,40 @@ describe('ingreso con Google por dominio', () => {
     expect(usuarios[0]!.sedeId).toBe('s-net');
   });
 
-  it('empresa del grupo sin empresa fija: la persona elige empresa y área, y queda como SOLICITANTE', async () => {
-    const { servicio, usuarios, ctx } = armar();
-    const inicio = await servicio.iniciarGoogle('nuevo@clinicacampbell.com', ctx.ip);
-    const resultado = await servicio.callbackGoogle(inicio.state, 'codigo', ctx);
-    expect(resultado.sesion).toBeNull();
+  it('empresas del grupo: Google ya no está disponible, usan su usuario de Esculapio', async () => {
+    const { servicio, usuarios, pre, ctx } = armar();
+    await expect(servicio.iniciarGoogle('nuevo@clinicacampbell.com', ctx.ip)).rejects.toMatchObject({
+      status: 403,
+      response: { message: 'Las empresas del grupo ingresan con su usuario de Esculapio.' },
+    });
     expect(usuarios).toHaveLength(0);
-    await servicio.completarGoogle({ token: resultado.token, sedeId: 's-fmc', areaId: 'a-fmc', ...ctx });
-    expect(usuarios[0]).toMatchObject({ rol: 'SOLICITANTE', externa: false, sedeId: 's-fmc', areaId: 'a-fmc' });
+    expect(pre).toHaveLength(0);
   });
 
-  it('no se puede elegir una empresa externa ni un área de otra empresa', async () => {
-    const { servicio, usuarios, ctx } = armar();
-    const uno = await servicio.callbackGoogle(
-      (await servicio.iniciarGoogle('a@clinicacampbell.com', ctx.ip)).state,
-      'c',
-      ctx,
-    );
-    await expect(
-      servicio.completarGoogle({ token: uno.token, sedeId: 's-net', areaId: 'a-camp', ...ctx }),
-    ).rejects.toMatchObject({ status: 400 });
-    const dos = await servicio.callbackGoogle(
-      (await servicio.iniciarGoogle('b@clinicacampbell.com', ctx.ip)).state,
-      'c',
-      ctx,
-    );
-    await expect(
-      servicio.completarGoogle({ token: dos.token, sedeId: 's-camp', areaId: 'a-fmc', ...ctx }),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(usuarios).toHaveLength(0);
-  });
-
-  it('si el dominio ya tiene empresa, la persona no puede elegir otra', async () => {
-    const { servicio, usuarios, ctx } = armar({ dominios: [{ dominio: 'clinicacampbell.com', sedeId: 's-camp' }] });
-    const r = await servicio.callbackGoogle(
-      (await servicio.iniciarGoogle('a@clinicacampbell.com', ctx.ip)).state,
-      'c',
-      ctx,
-    );
-    await servicio.completarGoogle({ token: r.token, sedeId: 's-fmc', areaId: 'a-camp', ...ctx });
-    expect(usuarios[0]!.sedeId).toBe('s-camp');
-  });
-
-  it('quien ya tiene empresa y área entra directo y su empresa no cambia', async () => {
-    const { servicio, usuarios, ctx } = armar({
+  it('una persona del grupo ya registrada tampoco entra con Google', async () => {
+    const { servicio, ctx } = armar({
       usuarios: [persona({ correoGoogle: 'ana@clinicacampbell.com', sedeId: 's-camp' })],
     });
-    const r = await servicio.callbackGoogle(
-      (await servicio.iniciarGoogle('ana@clinicacampbell.com', ctx.ip)).state,
-      'c',
-      ctx,
-    );
-    expect(r.sesion).not.toBeNull();
-    expect(usuarios).toHaveLength(1);
-    expect(usuarios[0]!.sedeId).toBe('s-camp');
+    await expect(servicio.iniciarGoogle('ana@clinicacampbell.com', ctx.ip)).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('aunque el dominio del grupo esté en la tabla con una empresa del grupo, no entra', async () => {
+    const { servicio, usuarios, ctx } = armar({ dominios: [{ dominio: 'clinicacampbell.com', sedeId: 's-camp' }] });
+    await expect(servicio.iniciarGoogle('a@clinicacampbell.com', ctx.ip)).rejects.toMatchObject({ status: 403 });
+    expect(usuarios).toHaveLength(0);
+  });
+
+  it('el paso de elegir empresa y área con Google ya no existe', async () => {
+    const { servicio, usuarios, ctx } = armar();
+    await expect(
+      servicio.completarGoogle({ token: 'x', sedeId: 's-fmc', areaId: 'a-fmc', ...ctx }),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(usuarios).toHaveLength(0);
   });
 
   it('si quitan el dominio mientras la persona está en Google, no entra', async () => {
     const { servicio, dominios, ctx } = armar();
-    const inicio = await servicio.iniciarGoogle('ana@clinicacampbell.com', ctx.ip);
+    const inicio = await servicio.iniciarGoogle('ana@salud-net.com', ctx.ip);
     dominios.length = 0;
     await expect(servicio.callbackGoogle(inicio.state, 'c', ctx)).rejects.toMatchObject({ status: 403 });
   });

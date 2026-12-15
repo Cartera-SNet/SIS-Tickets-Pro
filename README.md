@@ -59,6 +59,14 @@ No desplegar en Windows Server 2012 R2.
 
 El repositorio trae un `Dockerfile` listo para Railway: un servicio con la API y la web, más PostgreSQL. Pasos y variables en `docs/railway.md`.
 
+## Documentación
+
+Índice completo en `docs/INDICE.md` (manuales por rol, configuración, Railway, alerta de errores 502).
+
 ## Pendientes
 
 `docs/PENDIENTES.md`. Mejoras para después (seguridad, rendimiento, estilo): `docs/PLAN-DE-MEJORA.md`.
+
+## Alerta: errores que tumban el sitio (502)
+
+Antes de tocar migraciones, el esquema, el arranque o las variables de Railway, lee `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md` (y `AGENTS.md` si usas una IA). `npm run verificar:migraciones` revisa las migraciones.

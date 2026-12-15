@@ -1,7 +1,14 @@
 import { ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
-type Fila = { id: string; usuarioEsculapio: string | null; servidorEsculapio: string | null; sedeId: string | null; deletedAt: Date | null; createdAt: Date };
+type Fila = {
+  id: string;
+  usuarioEsculapio: string | null;
+  servidorEsculapio: string | null;
+  sedeId: string | null;
+  deletedAt: Date | null;
+  createdAt: Date;
+};
 
 /** Base de mentira que imita la regla única sin importar mayúsculas. */
 function armar(filas: Fila[], opciones: { carreraAlCrear?: boolean } = {}) {
@@ -16,24 +23,54 @@ function armar(filas: Fila[], opciones: { carreraAlCrear?: boolean } = {}) {
       create: async ({ data }: { data: { usuarioEsculapio: string } }) => {
         creadas.push(data);
         if (opciones.carreraAlCrear) {
-          filas.push({ id: 'ganador', usuarioEsculapio: data.usuarioEsculapio, servidorEsculapio: 'Campbell', sedeId: null, deletedAt: null, createdAt: new Date() });
+          filas.push({
+            id: 'ganador',
+            usuarioEsculapio: data.usuarioEsculapio,
+            servidorEsculapio: 'Campbell',
+            sedeId: null,
+            deletedAt: null,
+            createdAt: new Date(),
+          });
           throw Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
         }
-        const fila = { id: 'nuevo', usuarioEsculapio: data.usuarioEsculapio, servidorEsculapio: 'x', sedeId: null, deletedAt: null, createdAt: new Date() };
+        const fila = {
+          id: 'nuevo',
+          usuarioEsculapio: data.usuarioEsculapio,
+          servidorEsculapio: 'x',
+          sedeId: null,
+          deletedAt: null,
+          createdAt: new Date(),
+        };
         filas.push(fila);
         return fila;
       },
-      update: async ({ where, data }: { where: { id: string }; data: Partial<Fila> }) => Object.assign(filas.find((fila) => fila.id === where.id)!, data),
+      update: async ({ where, data }: { where: { id: string }; data: Partial<Fila> }) =>
+        Object.assign(
+          filas.find((fila) => fila.id === where.id)!,
+          data,
+        ),
     },
     tipoPersonal: { findFirst: async () => ({ id: 't1' }) },
   };
   const servicio = new AuthService(prisma as never, {} as never, {} as never, {} as never, {} as never);
   const entrar = (usuario: string, servidor = 'Campbell') =>
-    (servicio as unknown as { buscarOCrearEsculapio: (e: unknown) => Promise<Fila> }).buscarOCrearEsculapio({ usuario, servidor, nombre: usuario, sedeId: null });
+    (servicio as unknown as { buscarOCrearEsculapio: (e: unknown) => Promise<Fila> }).buscarOCrearEsculapio({
+      usuario,
+      servidor,
+      nombre: usuario,
+      sedeId: null,
+    });
   return { entrar, creadas, filas };
 }
 
-const base: Fila = { id: 'u1', usuarioEsculapio: 'victor.yepes', servidorEsculapio: 'Campbell', sedeId: null, deletedAt: null, createdAt: new Date() };
+const base: Fila = {
+  id: 'u1',
+  usuarioEsculapio: 'victor.yepes',
+  servidorEsculapio: 'Campbell',
+  sedeId: null,
+  deletedAt: null,
+  createdAt: new Date(),
+};
 
 describe('un usuario de Esculapio existe una sola vez', () => {
   it('«Victor.Yepes» carga el registro de «victor.yepes» y no crea otro', async () => {
