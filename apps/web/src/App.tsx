@@ -36,6 +36,8 @@ const PlantillasPage = lazy(() => import('./pages/PlantillasPage').then((modulo)
 const PreventivoPage = lazy(() => import('./pages/PreventivoPage').then((modulo) => ({ default: modulo.PreventivoPage })));
 const TicketDetallePage = lazy(() => import('./pages/TicketDetallePage').then((modulo) => ({ default: modulo.TicketDetallePage })));
 const UsuariosPage = lazy(() => import('./pages/UsuariosPage').then((modulo) => ({ default: modulo.UsuariosPage })));
+const CrearClavePage = lazy(() => import('./pages/CrearClavePage').then((modulo) => ({ default: modulo.CrearClavePage })));
+const EmpresasExternasPage = lazy(() => import('./pages/EmpresasExternasPage').then((modulo) => ({ default: modulo.EmpresasExternasPage })));
 const GoogleRetornoPage = lazy(() => import('./pages/GoogleRetornoPage').then((modulo) => ({ default: modulo.GoogleRetornoPage })));
 
 const COLORES_OSCUROS = {
@@ -119,6 +121,7 @@ export function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/acceso" element={<AccesoPage />} />
+          <Route path="/crear-clave" element={<CrearClavePage />} />
           <Route path="/auth/google/callback" element={<GoogleRetornoPage />} />
           <Route path="/firmar/:token" element={<FirmarPage />} />
           <Route path="/verificar" element={<VerificarPage />} />
@@ -132,6 +135,7 @@ export function App() {
               <Route path="tickets/:id" element={<TicketDetallePage />} />
               <Route path="configuracion/catalogos" element={<CatalogosPage />} />
               <Route path="configuracion/usuarios" element={<UsuariosPage />} />
+              <Route path="configuracion/empresas-externas" element={<EmpresasExternasPage />} />
               <Route path="agente" element={<Navigate to="/" replace />} />
               <Route path="inventario" element={<InventarioPage />} />
               <Route path="preventivo" element={<PreventivoPage />} />

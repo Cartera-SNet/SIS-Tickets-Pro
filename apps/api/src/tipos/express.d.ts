@@ -9,6 +9,9 @@ declare module 'express-serve-static-core' {
       rol: string;
       sedeId: string | null;
       sedeNombre: string | null;
+      sedeCodigo?: string | null;
+      externa?: boolean;
+      debeCambiarClave?: boolean;
       permisos: string[];
       estadoAprobacion: string;
       niveles: string[];

@@ -16,6 +16,8 @@ type Usuario = {
   sede: { nombre: string } | null;
   area: { nombre: string } | null;
   usuarioEsculapio?: string | null;
+  /** Persona de una empresa externa: siempre solicitante de su empresa. */
+  externa?: boolean;
   createdAt?: string;
   /** Vacío mientras el administrador no le ha asignado un rol. */
   rolAsignadoEn?: string | null;
@@ -143,6 +145,11 @@ export function UsuariosPage() {
                       {!usuario.rolAsignadoEn || esReciente(usuario) ? (
                         <span className="chip chip-info chip-aparte">Nuevo</span>
                       ) : null}
+                      {usuario.externa ? (
+                        <span className="chip chip-info chip-aparte" title="Entra con correo o usuario y clave propia">
+                          Externa
+                        </span>
+                      ) : null}
                       {usuario.esJefeArea ? (
                         <span className="chip chip-ok" style={{ marginLeft: 8 }}>
                           Jefe de área
@@ -164,6 +171,7 @@ export function UsuariosPage() {
                         status={usuario.rolAsignadoEn ? undefined : 'warning'}
                         placeholder="Asignar rol"
                         value={usuario.rolAsignadoEn ? usuario.rol : undefined}
+                        disabled={usuario.externa === true}
                         options={ROLES}
                         onChange={(valor) => void cambiarRol(usuario.id, valor)}
                       />

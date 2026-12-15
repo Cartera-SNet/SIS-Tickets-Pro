@@ -5,6 +5,7 @@ import { CsrfMiddleware } from './common/middleware/csrf';
 import { leerEntorno } from './config/entorno';
 import { HealthModule } from './health/health.module';
 import { ColaModule } from './modules/cola/cola.module';
+import { ExternasModule } from './modules/externas/externas.module';
 import { ActasModule } from './modules/actas/actas.module';
 import { AuditoriaModule } from './modules/auditoria/auditoria.module';
 import { PanelModule } from './modules/panel/panel.module';
@@ -35,6 +36,7 @@ const entorno = leerEntorno();
     AdaptadoresModule.register(entorno),
     ColaModule,
     AuthModule,
+    ExternasModule,
     TicketsModule,
     NivelesModule,
     AgenteIaModule,

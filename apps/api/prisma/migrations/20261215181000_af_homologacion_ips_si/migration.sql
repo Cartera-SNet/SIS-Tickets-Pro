@@ -1,4 +1,4 @@
-﻿-- Empresas IPS=SI del Excel de activos fijos + códigos de homologación.
+-- Empresas IPS=SI del Excel de activos fijos + códigos de homologación.
 -- Idempotente: ON CONFLICT no duplica si ya existen.
 
 INSERT INTO af_empresa (id, nombre, ips) VALUES

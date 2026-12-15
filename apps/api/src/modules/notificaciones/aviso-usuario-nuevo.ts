@@ -23,6 +23,28 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
         }),
       );
     };
+    this.auth.alPedirEnlaceExterno = (cuenta) => {
+      const dia = new Date().toISOString().slice(0, 10);
+      void this.avisos
+        .idsAdministradores()
+        .then((admins) =>
+          this.avisos.avisar({
+            evento: 'usuario_nuevo',
+            usuarios: admins,
+            titulo: 'Pidieron un enlace nuevo',
+            cuerpo: `${cuenta.nombre}${cuenta.empresa ? ` (${cuenta.empresa})` : ''} no puede entrar. Genérale un enlace nuevo.`,
+            clave: (destino) => `enlace_externo:${cuenta.id}:${dia}:${destino}`,
+            enlace: '/configuracion/empresas-externas',
+          }),
+        )
+        .catch((error) =>
+          registrar('warn', 'No se pudo avisar a los administradores que una cuenta externa pidió ayuda.', {
+            evento: 'aviso_enlace_externo_fallo',
+            usuario: cuenta.id,
+            causa: describirError(error).mensaje,
+          }),
+        );
+    };
   }
 
   private async avisar(usuario: {

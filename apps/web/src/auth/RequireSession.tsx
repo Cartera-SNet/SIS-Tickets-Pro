@@ -4,6 +4,7 @@ import { ErrorHttp, type Sesion, api } from '../api/http';
 import { TiempoRealProvider } from '../api/tiempo-real';
 import { PendientePage } from '../pages/PendientePage';
 import { ModalNombre } from '../components/ModalNombre';
+import { ModalClaveNueva } from '../components/ModalClaveNueva';
 
 export function RequireSession() {
   const [estado, setEstado] = useState<'carga' | 'ok' | 'no' | 'pendiente' | 'base'>('carga');
@@ -45,6 +46,9 @@ export function RequireSession() {
         alGuardar={(datos) => setSesion({ ...sesion, ...datos, faltaNombre: false })}
       />
     ) : null;
+  if (sesion?.debeCambiarClave === true) {
+    return <ModalClaveNueva alGuardar={() => setSesion({ ...sesion, debeCambiarClave: false })} />;
+  }
   if (estado === 'pendiente') {
     return (
       <>

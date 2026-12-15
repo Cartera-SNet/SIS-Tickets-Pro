@@ -271,3 +271,33 @@ form > .ing-otro,
 :root[data-tema='oscuro'] .ing-pie { color: #7d93a6; }
 :root[data-tema='oscuro'] .ing-pagina :is(button):focus-visible { outline-color: #3ccf8e; }
 
+
+/* ---------- Empresa del grupo / Empresa externa ---------- */
+.ing-interruptor {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.25rem;
+  margin-bottom: 1rem;
+  padding: 0.25rem;
+  border-radius: 0.8rem;
+  background: #eaf0fa;
+}
+.ing-interruptor button {
+  height: 2.3rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: #5d6f88;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+.ing-interruptor button.activo { background: #fff; color: #0a2342; box-shadow: 0 1px 4px rgb(26 58 100 / 18%); }
+.ing-ayuda-texto { margin: 0 0 0.9rem; font-size: 0.9rem; color: #5d6f88; text-align: center; }
+.ing-olvide { display: flex; margin: 0.9rem auto 0; }
+.ing-nota { margin: 0 0 0.9rem; text-align: center; font-size: 0.9rem; color: #5d6f88; }
+:root[data-tema='oscuro'] .ing-interruptor { background: #121e29; }
+:root[data-tema='oscuro'] .ing-interruptor button { color: #9eb2c3; }
+:root[data-tema='oscuro'] .ing-interruptor button.activo { background: #1e3040; color: #eef4f8; box-shadow: none; }
+:root[data-tema='oscuro'] .ing-ayuda-texto,
+:root[data-tema='oscuro'] .ing-nota { color: #9eb2c3; }
+.ing-nota-enlace { display: flex; align-items: center; justify-content: center; text-decoration: none; }

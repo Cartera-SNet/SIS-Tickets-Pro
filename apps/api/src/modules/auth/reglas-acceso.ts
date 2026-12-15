@@ -8,10 +8,7 @@ export type EstadoIntentos = {
   bloqueadoHasta: number | null;
 };
 
-export function evaluarIntento(
-  estado: EstadoIntentos | null,
-  ahora: number,
-): { permitido: boolean } {
+export function evaluarIntento(estado: EstadoIntentos | null, ahora: number): { permitido: boolean } {
   if (estado?.bloqueadoHasta && estado.bloqueadoHasta > ahora) {
     return { permitido: false };
   }
@@ -40,7 +37,11 @@ export function mensajeCredenciales(restantes: number): string {
   return `Credenciales inválidas. ${restantes} intento(s) restantes.`;
 }
 
-export function empresaPermitida(empresas: { cod: string; servidor?: string }[], cod: string, servidor?: string): boolean {
+export function empresaPermitida(
+  empresas: { cod: string; servidor?: string }[],
+  cod: string,
+  servidor?: string,
+): boolean {
   return empresas.some((empresa) => empresa.cod === cod && (!servidor || empresa.servidor === servidor));
 }
 
@@ -58,7 +59,9 @@ export function servidoresAProbar(todos: string[], conocidos: string[]): string[
 export type EmpresaConServidor = { cod: string; nombre: string; sede: string; servidor: string };
 
 /** Junta las empresas de cada servidor que aceptó la clave, marcando de cuál viene cada una. */
-export function unirEmpresas(resultados: { servidor: string; empresas: { cod: string; nombre: string; sede: string }[] }[]): EmpresaConServidor[] {
+export function unirEmpresas(
+  resultados: { servidor: string; empresas: { cod: string; nombre: string; sede: string }[] }[],
+): EmpresaConServidor[] {
   return resultados.flatMap(({ servidor, empresas }) => empresas.map((empresa) => ({ ...empresa, servidor })));
 }
 
@@ -76,10 +79,19 @@ export function dondeTickets(principal: Principal): Record<string, unknown> {
     return { deletedAt: null };
   }
   if (principal.rol === 'TECNICO') {
+    const suyos = [{ responsableId: principal.id }, { nivel: { in: principal.niveles } }];
+    // Los casos de las empresas externas los atiende todo el equipo técnico, sea cual sea su sede.
     return {
       deletedAt: null,
-      sedeId: principal.sedeId,
-      OR: [{ responsableId: principal.id }, { nivel: { in: principal.niveles } }],
+      // Va dentro de AND para que el «OR» de la búsqueda por texto no le quite el alcance.
+      AND: [
+        {
+          OR: [
+            { sedeId: principal.sedeId, OR: suyos },
+            { sede: { esExterna: true }, OR: suyos },
+          ],
+        },
+      ],
     };
   }
   return { deletedAt: null, solicitanteId: principal.id };
@@ -99,11 +111,7 @@ export function puedeUsarLaMesa(estado: string): boolean {
   return estado === 'APROBADO';
 }
 
-export function ipCliente(
-  remote: string | undefined,
-  forwarded: string | undefined,
-  trusted: string | null,
-): string {
+export function ipCliente(remote: string | undefined, forwarded: string | undefined, trusted: string | null): string {
   const origen = remote ?? 'desconocida';
   if (trusted && origen === trusted && forwarded) {
     const primera = forwarded.split(',')[0]?.trim();

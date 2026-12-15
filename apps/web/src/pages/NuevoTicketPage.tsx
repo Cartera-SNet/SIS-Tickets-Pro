@@ -9,6 +9,7 @@ import { useAlerta } from '../ui/alerta';
 import { enMayusculas } from '../ui/asis';
 import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
+import { etiquetaEmpresa } from '../ui/empresa';
 
 type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 
@@ -82,7 +83,7 @@ export function NuevoTicketPage() {
             {sesion?.sedeNombre ? (
               <>
                 {' '}
-                Sede capturada: <strong>{sesion.sedeNombre}</strong>.
+                Sede capturada: <strong>{etiquetaEmpresa(sesion)}</strong>.
               </>
             ) : null}
           </p>

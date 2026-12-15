@@ -1,5 +1,6 @@
 import {
   ApartmentOutlined,
+  BankOutlined,
   BellOutlined,
   DatabaseOutlined,
   MessageOutlined,
@@ -33,6 +34,12 @@ const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] 
     titulo: 'Usuarios y roles',
     nota: 'Vincula Esculapio, correo y WhatsApp.',
     icono: <TeamOutlined />,
+  },
+  {
+    to: '/configuracion/empresas-externas',
+    titulo: 'Empresas externas',
+    nota: 'Empresas fuera de Esculapio y sus personas.',
+    icono: <BankOutlined />,
   },
   {
     to: '/configuracion/matriz',

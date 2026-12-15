@@ -2,6 +2,7 @@ import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api, prepararCsrf } from '../api/http';
 import { IconoAcceso } from '../components/IconoAcceso';
+import { IngresoExterno } from '../components/IngresoExterno';
 import { CLAVE_ESTADO_GOOGLE } from './GoogleRetornoPage';
 import './ingreso.css';
 
@@ -17,6 +18,8 @@ export function LoginPage() {
   const navigate = useNavigate();
   /** Google está apagado por defecto: el botón solo sale si el servidor lo activa. */
   const [googleActivo, setGoogleActivo] = useState(false);
+  /** Empresas del grupo entran con Esculapio; las externas, con correo o usuario y clave propia. */
+  const [externa, setExterna] = useState(false);
   const [modoCorreo, setModoCorreo] = useState(false);
   const [correoGoogle, setCorreoGoogle] = useState('');
   const [sedeGoogle, setSedeGoogle] = useState('');
@@ -227,6 +230,39 @@ export function LoginPage() {
         )}
 
         {!enEmpresas && !modoCorreo && (
+          <div className="ing-interruptor" role="tablist" aria-label="Tipo de empresa">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={!externa}
+              className={!externa ? 'activo' : undefined}
+              disabled={ocupado}
+              onClick={() => {
+                setExterna(false);
+                setError('');
+              }}
+            >
+              Empresa del grupo
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={externa}
+              className={externa ? 'activo' : undefined}
+              disabled={ocupado}
+              onClick={() => {
+                setExterna(true);
+                setError('');
+              }}
+            >
+              Empresa externa
+            </button>
+          </div>
+        )}
+
+        {!enEmpresas && !modoCorreo && externa && <IngresoExterno alError={setError} />}
+
+        {!enEmpresas && !modoCorreo && !externa && (
           <>
             <form onSubmit={(evento) => void conectar(evento)} noValidate>
               <div className="ing-grupo">

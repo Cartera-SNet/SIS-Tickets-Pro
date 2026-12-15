@@ -215,3 +215,15 @@ No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local prev
 - La migración se detiene con un mensaje claro si en la tabla ya hubiera usuarios repetidos; en ese caso hay que unirlos antes de volver a desplegar. Al momento de escribir esto la base no tenía ninguno.
 - Dos personas distintas con el mismo nombre de usuario en servidores distintos de Esculapio contarían como la misma. Por eso conviene que los nombres de usuario sean únicos entre servidores.
 
+
+## 14. Empresas externas
+
+Las empresas que no están en la API de Esculapio se crean en **Configuración → Empresas externas**.
+
+- Cada empresa externa es una fila de `sedes` con `es_externa = true` (más `nit` y `contacto`). Su nombre siempre se guarda en MAYÚSCULAS y no se repite.
+- Sus personas son usuarios con `externa = true`, siempre **solicitantes** y de su propia empresa. Entran por la pestaña «Empresa externa» del ingreso, con **correo o usuario y clave propia**. Nunca pasan por Esculapio, y las cuentas del grupo no entran por ese formulario.
+- La clave se guarda solo como huella (scrypt). El administrador nunca la ve. Dos formas de dar acceso: **enlace** de un solo uso que vence a las 48 horas (`/crear-clave?token=…`) o **clave temporal** que la persona cambia al entrar. El enlace se copia a mano: el sistema todavía no envía correos.
+- «¿No puedes entrar?» en el ingreso avisa a los administradores (aviso «Pidieron un enlace nuevo»); ellos generan un enlace o clave nueva.
+- Límite de intentos: 5 fallos en 10 minutos bloquean 15 minutos, por IP y por cuenta.
+- El equipo técnico ve y atiende los casos de las empresas externas aunque sean de otra sede. La lista pública de empresas del ingreso no muestra las externas.
+- Migración: `20261215190000_empresas_externas` (usa `IF NOT EXISTS`, se puede repetir sin daño).

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpException, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
@@ -75,6 +75,8 @@ export class UsuariosController {
         esJefeArea: true,
         celular: true,
         correoGoogle: true,
+        externa: true,
+        correoNotificaciones: true,
         niveles: { select: { nivel: true } },
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
@@ -99,8 +101,14 @@ export class UsuariosController {
   ) {
     const previo = await this.prisma.usuario.findUnique({
       where: { id },
-      select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true },
+      select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true, externa: true },
     });
+    if (previo?.externa && ((cuerpo.rol && cuerpo.rol !== 'SOLICITANTE') || (cuerpo.sedeId && cuerpo.sedeId !== previo.sedeId))) {
+      throw new HttpException(
+        { code: 'forbidden', message: 'Las personas de empresas externas solo pueden ser solicitantes de su empresa.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
     const nivelesIniciales = nivelesAlCambiarRol(previo?.rol, cuerpo.rol, cuerpo.niveles);
     if (nivelesIniciales) {
       await this.prisma.$transaction([

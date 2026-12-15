@@ -127,6 +127,7 @@ enum MetodoAuth {
   ESCULAPIO
   GOOGLE
   DEV
+  EXTERNA
 }
 
 enum MetodoFirma {
@@ -181,6 +182,10 @@ model Sede {
   empresa          Empresa?     @relation(fields: [empresaId], references: [id], onDelete: Restrict)
   /// Nombre de archivo del logo (en UPLOAD_DIR/logos-empresas o public/logos-empresas).
   logoArchivo      String?      @map("logo_archivo")
+  /// Empresa que no está en Esculapio: sus personas entran con correo o usuario y clave propia.
+  esExterna        Boolean      @default(false) @map("es_externa")
+  nit              String?
+  contacto         String?
   activo           Boolean      @default(true)
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -305,6 +310,13 @@ model Usuario {
   apellidos                  String?
   /// Falso hasta que la persona escribe su nombre completo en el primer ingreso.
   nombreConfirmado           Boolean              @default(false) @map("nombre_confirmado")
+  /// Cuenta de una empresa externa (entra con correo o usuario y clave propia, nunca por Esculapio).
+  externa                    Boolean              @default(false)
+  usuarioLocal               String?              @map("usuario_local")
+  /// Clave guardada solo como huella (scrypt); nunca en texto.
+  claveHash                  String?              @map("clave_hash")
+  debeCambiarClave           Boolean              @default(false) @map("debe_cambiar_clave")
+  invitaciones               InvitacionCuenta[]
   celular                    String?
   celularVerificado          Boolean              @default(false) @map("celular_verificado")
   correoNotificaciones       String?              @map("correo_notificaciones")
@@ -866,6 +878,20 @@ model TokenFirma {
 
   @@index([actaId])
   @@map("tokens_firma")
+}
+
+/// Enlace de un solo uso para crear la clave de una cuenta externa (vence a las 48 horas).
+model InvitacionCuenta {
+  id        String    @id @default(uuid()) @db.Uuid
+  usuarioId String    @map("usuario_id") @db.Uuid
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @map("token_hash")
+  expira    DateTime  @db.Timestamptz(6)
+  usadoEn   DateTime? @map("usado_en") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([usuarioId])
+  @@map("invitaciones_cuenta")
 }
 
 model Sesion {

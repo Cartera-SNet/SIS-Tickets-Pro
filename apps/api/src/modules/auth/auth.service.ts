@@ -59,6 +59,9 @@ export class AuthService implements OnApplicationBootstrap {
     sedeId: string | null;
   }) => void;
 
+  /** Lo registra el módulo de notificaciones: una persona de empresa externa pidió un enlace nuevo. */
+  alPedirEnlaceExterno?: (cuenta: { id: string; nombre: string; empresa: string | null }) => void;
+
   /** Al arrancar: deja con mayúscula inicial los nombres que ya estaban guardados (repetible, no daña nada). */
   async onApplicationBootstrap(): Promise<void> {
     if (!process.env.DATABASE_URL) {
@@ -225,6 +228,7 @@ export class AuthService implements OnApplicationBootstrap {
       let sede = await this.prisma.sede.findFirst({
         where: {
           deletedAt: null,
+          esExterna: false,
           OR: [
             { codigoEsculapio: entrada.empresa },
             { nombre: { equals: nombreSede, mode: 'insensitive' } },
@@ -287,7 +291,7 @@ export class AuthService implements OnApplicationBootstrap {
       const correoLimpio = correo.trim().toLowerCase();
       this.validarCorreoGoogle(correoLimpio);
       const sede = await this.prisma.sede.findFirst({
-        where: { id: sedeId, deletedAt: null, activo: true },
+        where: { id: sedeId, deletedAt: null, activo: true, esExterna: false },
         select: { id: true, nombre: true },
       });
       if (!sede) {
@@ -497,6 +501,7 @@ export class AuthService implements OnApplicationBootstrap {
       where: {
         deletedAt: null,
         activo: true,
+        externa: false,
         OR: [
           { correoGoogle: { equals: correo, mode: 'insensitive' } },
           { correoNotificaciones: { equals: correo, mode: 'insensitive' } },
@@ -581,9 +586,12 @@ export class AuthService implements OnApplicationBootstrap {
         nombres: usuario.nombres,
         apellidos: usuario.apellidos,
         faltaNombre: !usuario.nombreConfirmado,
+        externa: usuario.externa,
+        debeCambiarClave: usuario.debeCambiarClave,
         rol: usuario.rol,
         sedeId: usuario.sedeId,
         sedeNombre: usuario.sede?.nombre ?? null,
+        sedeCodigo: usuario.sede?.codigoEsculapio ?? null,
         areaId: usuario.areaId,
         niveles: usuario.niveles.map((nivel) => nivel.nivel),
         estadoAprobacion: usuario.estadoAprobacion,
@@ -719,17 +727,17 @@ export class AuthService implements OnApplicationBootstrap {
     return this.enBase(async () => {
       const [sedes, areas, ubicaciones] = await Promise.all([
         this.prisma.sede.findMany({
-          where: { deletedAt: null, activo: true },
+          where: { deletedAt: null, activo: true, esExterna: false },
           select: { id: true, nombre: true },
           take: 100,
         }),
         this.prisma.area.findMany({
-          where: { deletedAt: null, activo: true },
+          where: { deletedAt: null, activo: true, OR: [{ sedeId: null }, { sede: { esExterna: false } }] },
           select: { id: true, nombre: true, sedeId: true, celularPermitido: true },
           take: 200,
         }),
         this.prisma.ubicacion.findMany({
-          where: { deletedAt: null, activo: true },
+          where: { deletedAt: null, activo: true, sede: { esExterna: false } },
           select: { id: true, nombre: true, sedeId: true, piso: true },
           take: 300,
         }),
@@ -748,9 +756,9 @@ export class AuthService implements OnApplicationBootstrap {
     );
   }
 
-  private async abrirSesion(
+  async abrirSesion(
     usuarioId: string,
-    metodo: 'ESCULAPIO' | 'GOOGLE' | 'DEV',
+    metodo: 'ESCULAPIO' | 'GOOGLE' | 'DEV' | 'EXTERNA',
     empresaCodigo: string | null,
     sedeId: string | null,
     ip: string,

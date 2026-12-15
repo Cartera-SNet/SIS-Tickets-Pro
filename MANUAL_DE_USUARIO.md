@@ -21,6 +21,8 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
+- Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
 ### Inicio
@@ -96,6 +98,8 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
+- Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
 ### Inicio
@@ -184,6 +188,8 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
+- Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
+- Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
 ### Inicio
@@ -251,6 +257,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 - Catálogos: sedes, áreas, categorías, prioridades y demás listas.
 - Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, filtre «Sin rol asignado», elija su rol y asigne niveles de atención. Las personas nuevas salen marcadas. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan.
+- Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas solo son solicitantes y solo ven sus propios casos; el equipo técnico los atiende.
 - Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.
 - Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.
 - El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.

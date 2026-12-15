@@ -40,9 +40,11 @@ describe('reglas de acceso', () => {
       deletedAt: null,
       solicitanteId: 'ana',
     });
-    expect(dondeTickets({ id: 'luis', rol: 'TECNICO', sedeId: 'norte', niveles: ['N1', 'N2'] })).toMatchObject({
-      sedeId: 'norte',
-    });
+    const tecnico = dondeTickets({ id: 'luis', rol: 'TECNICO', sedeId: 'norte', niveles: ['N1', 'N2'] });
+    expect(tecnico).toMatchObject({ deletedAt: null });
+    expect(JSON.stringify(tecnico)).toContain('"sedeId":"norte"');
+    // …y también los de las empresas externas, que atiende todo el equipo.
+    expect(JSON.stringify(tecnico)).toContain('"esExterna":true');
     expect(dondeTickets({ id: 'marta', rol: 'ADMINISTRADOR', sedeId: null, niveles: [] })).toEqual({
       deletedAt: null,
     });
@@ -78,7 +80,10 @@ describe('reglas de acceso', () => {
 describe('ingreso sin elegir servidor', () => {
   it('a un usuario conocido solo se le prueba en sus servidores; a uno nuevo, en todos', () => {
     expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], ['Campbell'])).toEqual(['Campbell']);
-    expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], ['Servidor de prueba', 'Campbell'])).toEqual(['Campbell', 'Servidor de prueba']);
+    expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], ['Servidor de prueba', 'Campbell'])).toEqual([
+      'Campbell',
+      'Servidor de prueba',
+    ]);
     expect(servidoresAProbar(['Campbell', 'Servidor de prueba'], [])).toEqual(['Campbell', 'Servidor de prueba']);
     // un servidor que ya no existe en la lista no deja a la persona sin probar nada
     expect(servidoresAProbar(['Campbell'], ['Viejo'])).toEqual(['Campbell']);
@@ -93,10 +98,12 @@ describe('ingreso sin elegir servidor', () => {
   });
 
   it('con dos servidores que tienen el mismo código, la empresa se distingue por servidor', () => {
-    const empresas = [{ cod: '01', servidor: 'Campbell' }, { cod: '01', servidor: 'Servidor de prueba' }];
+    const empresas = [
+      { cod: '01', servidor: 'Campbell' },
+      { cod: '01', servidor: 'Servidor de prueba' },
+    ];
     expect(empresaPermitida(empresas, '01', 'Campbell')).toBe(true);
     expect(empresaPermitida(empresas, '01', 'Otro')).toBe(false);
     expect(empresaPermitida(empresas, '01')).toBe(true);
   });
 });
-

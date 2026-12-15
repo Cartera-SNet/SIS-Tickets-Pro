@@ -81,10 +81,16 @@ export type Sesion = {
   rol: string;
   sedeId?: string | null;
   sedeNombre: string | null;
+  /** Código de la empresa elegida al ingresar (el de Esculapio). */
+  sedeCodigo?: string | null;
   niveles?: string[];
   estadoAprobacion: string;
   permisos: string[];
   faltaPerfil: boolean;
+  /** Cuenta de una empresa externa (entra con correo o usuario y clave propia). */
+  externa?: boolean;
+  /** Verdadero si entró con clave temporal y debe crear la suya. */
+  debeCambiarClave?: boolean;
   puedeEntrar: boolean;
   celularPermitido: boolean;
   celularVerificado: boolean;
