@@ -36,15 +36,15 @@ export type MensajeLlm = { role: 'system' | 'user' | 'assistant'; content: strin
 
 export interface LlmProvider {
   readonly modo: 'mock' | 'real';
-  chat(
-    mensajes: MensajeLlm[],
-    herramientas: string[],
-  ): Promise<{ content: string; toolCalls: [] }>;
+  chat(mensajes: MensajeLlm[], herramientas: string[]): Promise<{ content: string; toolCalls: [] }>;
 }
 
 export interface GoogleAuthProvider {
   readonly modo: 'mock' | 'real';
   urlAutorizacion(state: string, codeChallenge: string, loginHint?: string): string;
   /** Cambia el código que devuelve Google por el correo y el nombre de la persona. */
-  intercambiarCodigo(codigo: string | undefined, codeVerifier: string): Promise<{ correo: string; nombre: string | null }>;
+  intercambiarCodigo(
+    codigo: string | undefined,
+    codeVerifier: string,
+  ): Promise<{ correo: string; nombre: string | null }>;
 }

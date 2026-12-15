@@ -22,7 +22,7 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa. Si el administrador le asignó servidores o empresas, solo verá esos.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
-- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
+- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Google le muestra la lista de sus cuentas para que elija la suya. Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
@@ -100,7 +100,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa. Si el administrador le asignó servidores o empresas, solo verá esos.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
-- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
+- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Google le muestra la lista de sus cuentas para que elija la suya. Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
@@ -192,7 +192,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa. Si el administrador le asignó servidores o empresas, solo verá esos.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.
-- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
+- Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Google le muestra la lista de sus cuentas para que elija la suya. Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
@@ -201,7 +201,8 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.
 - «Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.
 - «Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Pidió técnico» o «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.
-- Más abajo, los tickets por categoría de los últimos 30 días y la distribución por nivel.
+- Más abajo, los tickets por categoría de los últimos 30 días y la barra «Casos por nivel» (solo casos abiertos).
+- Arriba, junto a «Asignar tickets», elija una empresa para ver las cifras solo de esa empresa. Con «Todas las empresas» ve el total. Su nombre, arriba a la derecha, también dice «Todas las empresas».
 
 ### Asignar tickets y niveles
 

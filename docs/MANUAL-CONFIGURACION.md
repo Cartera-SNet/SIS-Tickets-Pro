@@ -266,3 +266,9 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Entrenamiento de ASIS:** `apps/api/src/modules/agente-ia/conocimiento-ti.ts` guarda guías cortas (impresoras, Wi-Fi/DNS, Outlook, lentitud, pantalla azul, OneDrive, Teams, VPN, cuentas, phishing, conceptos ITIL) y la guía de tono con frases de atención. En cada consulta solo se agregan los 1–2 temas que se parecen al texto de la persona. A quien no es técnico solo se le dan pasos sin comandos. Para ampliar: añade un tema a `TEMAS` (palabras, pasos sencillos, pasos técnicos). El modelo no navega en vivo: el conocimiento se carga aquí. Fuentes (paráfrasis, no copia): soporte de Microsoft (cola de impresión, Wi-Fi, Outlook, rendimiento, pantalla azul, OneDrive), guías de DNS y ITIL 4 (mesa de servicio, incidentes).
 - Las búsquedas en la base de conocimiento publicada ahora usan hasta 4 palabras de la consulta, no solo la primera.
 
+## 19. Inicio compacto, empresa del administrador y cuentas de Google
+
+- **Inicio:** solo la pantalla de inicio se compactó (cifras en 3 columnas, avisos en franja, barra «Casos por nivel»); las demás pantallas no cambian. «Casos por nivel» cuenta solo casos abiertos.
+- **Empresa:** el administrador ve «Todas las empresas» en el encabezado y puede filtrar el inicio con un selector. `GET /api/panel?sede=<id>` y `GET /api/panel/mio?sede=<id>` aceptan el filtro; solo se aplica a administradores y solo si el valor tiene formato de identificador (si no, se ignora).
+- **Google:** la dirección de autorización lleva `prompt=select_account`, así Google siempre muestra la lista de cuentas. El texto «Antes de usar…» de esa pantalla usa el nombre de la app configurado en Google Cloud → Branding.
+- El logo «G» del botón verde «Continuar con Google» se ve blanco.

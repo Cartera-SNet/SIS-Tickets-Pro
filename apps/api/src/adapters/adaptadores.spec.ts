@@ -118,6 +118,7 @@ describe('adaptadores', () => {
     }).urlAutorizacion('abc', 'reto-pkce');
     expect(url).toContain('code_challenge=reto-pkce');
     expect(url).toContain('code_challenge_method=S256');
+    expect(url).toContain('prompt=select_account');
     expect(url.toLowerCase()).not.toContain('password');
   });
 

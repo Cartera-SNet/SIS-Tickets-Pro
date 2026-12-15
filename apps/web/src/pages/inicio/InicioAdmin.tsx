@@ -60,28 +60,27 @@ function plural(cantidad: number, uno: string, varios: string): string {
   return `${cantidad} ${cantidad === 1 ? uno : varios}`;
 }
 
-export function InicioAdmin() {
+export function InicioAdmin({ sede = '' }: { sede?: string }) {
   const navigate = useNavigate();
-  const mesa = usePanel<PanelMesa>('/api/panel', 'No se pudo cargar el panel.');
-  const mio = usePanel<PanelAdmin>('/api/panel/mio', 'No se pudo cargar el panel.');
+  const consulta = sede ? `?sede=${encodeURIComponent(sede)}` : '';
+  const mesa = usePanel<PanelMesa>(`/api/panel${consulta}`, 'No se pudo cargar el panel.');
+  const mio = usePanel<PanelAdmin>(`/api/panel/mio${consulta}`, 'No se pudo cargar el panel.');
 
   const maxCategoria = useMemo(() => Math.max(1, ...(mesa?.porCategoria.map((fila) => fila.total) ?? [1])), [mesa]);
   const maxCarga = useMemo(() => Math.max(1, ...(mio?.carga.map((fila) => fila.abiertos) ?? [1])), [mio]);
   const totalNivel = useMemo(() => (mesa?.porNivel.reduce((suma, fila) => suma + fila.total, 0) ?? 0) || 1, [mesa]);
-  const dona = useMemo(() => {
-    if (!mesa) return [];
-    let acumulado = 0;
-    return mesa.porNivel.map((fila) => {
-      const porcentaje = (fila.total / totalNivel) * 100;
-      const inicio = acumulado;
-      acumulado += porcentaje;
-      return { ...fila, porcentaje, inicio, color: COLOR_NIVEL[fila.nivel] ?? '#8ea3b5' };
-    });
-  }, [mesa, totalNivel]);
+  const niveles = useMemo(
+    () =>
+      (mesa?.porNivel ?? []).map((fila) => ({
+        ...fila,
+        porcentaje: (fila.total / totalNivel) * 100,
+        color: COLOR_NIVEL[fila.nivel] ?? '#8ea3b5',
+      })),
+    [mesa, totalNivel],
+  );
 
   if (!mesa || !mio) return null;
 
-  const conic = dona.map((parte) => `${parte.color} ${parte.inicio}% ${parte.inicio + parte.porcentaje}%`).join(', ');
   const kpis: DatosKpi[] = [
     {
       clave: 'sinAsignar',
@@ -186,6 +185,20 @@ export function InicioAdmin() {
     <>
       <FilaKpis kpis={kpis} />
 
+      {avisos.length > 0 && (
+        <ul className="avisos-franja">
+          {avisos.map((aviso) => (
+            <li key={aviso.clave}>
+              <WarningOutlined aria-hidden="true" />
+              <span>{aviso.texto}</span>
+              <Button size="small" onClick={() => navigate(aviso.ruta)}>
+                {aviso.accion}
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="panel-rejilla">
         <article className="panel-tarjeta">
           <div className="panel-titulo">
@@ -271,75 +284,50 @@ export function InicioAdmin() {
           )}
         </article>
 
-        <article className="panel-tarjeta">
-          <div className="panel-titulo">
-            <h2>Requiere atención</h2>
-          </div>
-          {avisos.length === 0 ? (
-            <p className="vacio-suave">Todo en orden.</p>
-          ) : (
-            <ul className="lista-casos">
-              {avisos.map((aviso) => (
-                <li key={aviso.clave} className="caso-fila caso-fila-fija">
-                  <span className="caso-icono caso-icono-aviso" aria-hidden="true">
-                    <WarningOutlined />
-                  </span>
-                  <span className="caso-texto">{aviso.texto}</span>
-                  <Button size="small" onClick={() => navigate(aviso.ruta)}>
-                    {aviso.accion}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </article>
-      </div>
-
-      <div className="panel-rejilla">
-        <article className="panel-tarjeta">
-          <div className="panel-titulo">
-            <h2>Tickets por categoría · 30 días</h2>
-            <span className="chip-suave">En vivo</span>
-          </div>
-          {mesa.porCategoria.length === 0 && <p className="vacio-suave">Sin datos en el periodo.</p>}
-          {mesa.porCategoria.map((fila) => (
-            <div className="barra-cat" key={fila.categoria}>
-              <span title={fila.categoria}>{fila.categoria}</span>
-              <div className="barra-pista" aria-hidden="true">
-                <div className="barra-lleno" style={{ width: `${(fila.total / maxCategoria) * 100}%` }} />
-              </div>
-              <strong>{fila.total}</strong>
+        <div className="panel-columna">
+          <article className="panel-tarjeta">
+            <div className="panel-titulo">
+              <h2>Casos por nivel</h2>
+              <span className="chip-suave">{niveles.reduce((suma, parte) => suma + parte.total, 0)} abiertos</span>
             </div>
-          ))}
-        </article>
-
-        <article className="panel-tarjeta">
-          <div className="panel-titulo">
-            <h2>Distribución por nivel</h2>
-            <span className="chip-suave">SLA</span>
-          </div>
-          <div className="dona-caja">
-            <div
-              className="dona-svg"
-              style={{
-                borderRadius: '50%',
-                background: `conic-gradient(${conic || 'var(--border) 0 100%'})`,
-                mask: 'radial-gradient(circle at center, transparent 48%, #000 49%)',
-                WebkitMask: 'radial-gradient(circle at center, transparent 48%, #000 49%)',
-              }}
-              role="img"
-              aria-label={`Total ${totalNivel} tickets por nivel`}
-            />
-            <div className="dona-leyenda">
-              {dona.map((parte) => (
-                <div key={parte.nivel}>
-                  <i style={{ background: parte.color }} />
-                  {parte.nivel}: {parte.total} ({Math.round(parte.porcentaje)}%)
+            {niveles.length === 0 ? (
+              <p className="vacio-suave">No hay casos abiertos.</p>
+            ) : (
+              <>
+                <div className="nivel-barra" role="img" aria-label={`${totalNivel} casos abiertos por nivel`}>
+                  {niveles.map((parte) => (
+                    <div key={parte.nivel} style={{ width: `${parte.porcentaje}%`, background: parte.color }} />
+                  ))}
                 </div>
-              ))}
+                <div className="nivel-leyenda">
+                  {niveles.map((parte) => (
+                    <span key={parte.nivel}>
+                      <i style={{ background: parte.color }} />
+                      {parte.nivel} · <strong>{parte.total}</strong>
+                    </span>
+                  ))}
+                </div>
+              </>
+            )}
+          </article>
+
+          <article className="panel-tarjeta">
+            <div className="panel-titulo">
+              <h2>Casos por categoría</h2>
+              <span className="chip-suave">30 días</span>
             </div>
-          </div>
-        </article>
+            {mesa.porCategoria.length === 0 && <p className="vacio-suave">Sin datos en el periodo.</p>}
+            {mesa.porCategoria.map((fila) => (
+              <div className="barra-cat" key={fila.categoria}>
+                <span title={fila.categoria}>{fila.categoria}</span>
+                <div className="barra-pista" aria-hidden="true">
+                  <div className="barra-lleno" style={{ width: `${(fila.total / maxCategoria) * 100}%` }} />
+                </div>
+                <strong>{fila.total}</strong>
+              </div>
+            ))}
+          </article>
+        </div>
       </div>
     </>
   );

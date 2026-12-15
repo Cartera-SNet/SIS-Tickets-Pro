@@ -142,6 +142,7 @@ select.ing-campo {
 form > .ing-otro,
 .ing-separador + .ing-otro { margin-top: 0.6rem; }
 .ing-google { color: #4285f4; font-size: 1.1rem; }
+.ing-boton .ing-google { color: #fff; }
 .ing-error {
   display: flex;
   align-items: flex-start;

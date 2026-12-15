@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { etiquetaEmpresa } from './empresa';
+import { empresaDeSesion, etiquetaEmpresa } from './empresa';
 
 describe('empresa con la que entró', () => {
   it('muestra el código y el nombre', () => {
@@ -17,5 +17,19 @@ describe('empresa con la que entró', () => {
 
   it('sin sesión devuelve vacío', () => {
     expect(etiquetaEmpresa(null)).toBe('');
+  });
+});
+
+describe('empresaDeSesion', () => {
+  it('al administrador le muestra todas las empresas', () => {
+    expect(empresaDeSesion({ rol: 'ADMINISTRADOR', sedeNombre: 'Fundacion Campbell', sedeCodigo: 'C30' })).toBe(
+      'Todas las empresas',
+    );
+  });
+
+  it('a las demás personas les muestra su empresa', () => {
+    expect(empresaDeSesion({ rol: 'TECNICO', sedeNombre: 'Fundacion Campbell', sedeCodigo: 'C30' })).toBe(
+      'C30 - Fundacion Campbell',
+    );
   });
 });

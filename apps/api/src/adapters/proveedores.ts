@@ -27,23 +27,20 @@ export class WhatsAppReal implements WhatsAppProvider {
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), 10_000);
     try {
-      const respuesta = await fetch(
-        `https://graph.facebook.com/v21.0/${this.phoneNumberId}/messages`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${this.token}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            messaging_product: 'whatsapp',
-            to: destino,
-            type: 'text',
-            text: { body: texto },
-          }),
-          signal: controlador.signal,
+      const respuesta = await fetch(`https://graph.facebook.com/v21.0/${this.phoneNumberId}/messages`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.token}`,
+          'Content-Type': 'application/json',
         },
-      );
+        body: JSON.stringify({
+          messaging_product: 'whatsapp',
+          to: destino,
+          type: 'text',
+          text: { body: texto },
+        }),
+        signal: controlador.signal,
+      });
       if (!respuesta.ok) {
         throw new Error(`WhatsApp respondió ${respuesta.status}`);
       }
@@ -75,10 +72,7 @@ export class LlmReal implements LlmProvider {
     private readonly model: string | null,
   ) {}
 
-  async chat(
-    mensajes: MensajeLlm[],
-    _herramientas: string[],
-  ): Promise<{ content: string; toolCalls: [] }> {
+  async chat(mensajes: MensajeLlm[], _herramientas: string[]): Promise<{ content: string; toolCalls: [] }> {
     if (!this.baseUrl || !this.apiKey || !this.model) {
       throw new Error('El modelo de IA real no está configurado.');
     }
@@ -110,7 +104,9 @@ export class LlmReal implements LlmProvider {
 }
 
 /** Convierte una imagen «data:image/…;base64,…» al bloque que pide la API de Claude. */
-function bloqueImagen(url: string): { type: 'image'; source: { type: 'base64'; media_type: string; data: string } } | null {
+function bloqueImagen(
+  url: string,
+): { type: 'image'; source: { type: 'base64'; media_type: string; data: string } } | null {
   const partes = /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/]+=*)$/.exec(url);
   return partes ? { type: 'image', source: { type: 'base64', media_type: partes[1], data: partes[2] } } : null;
 }
@@ -125,10 +121,7 @@ export class LlmAnthropic implements LlmProvider {
     private readonly baseUrl: string | null = null,
   ) {}
 
-  async chat(
-    mensajes: MensajeLlm[],
-    _herramientas: string[],
-  ): Promise<{ content: string; toolCalls: [] }> {
+  async chat(mensajes: MensajeLlm[], _herramientas: string[]): Promise<{ content: string; toolCalls: [] }> {
     if (!this.apiKey || !this.model) {
       throw new Error('El modelo de IA real no está configurado.');
     }
@@ -155,21 +148,24 @@ export class LlmAnthropic implements LlmProvider {
     const controlador = new AbortController();
     const temporizador = setTimeout(() => controlador.abort(), 45_000);
     try {
-      const respuesta = await fetch(new URL('messages', asegurarBarra(this.baseUrl ?? 'https://api.anthropic.com/v1/')), {
-        method: 'POST',
-        headers: {
-          'x-api-key': this.apiKey,
-          'anthropic-version': '2023-06-01',
-          'Content-Type': 'application/json',
+      const respuesta = await fetch(
+        new URL('messages', asegurarBarra(this.baseUrl ?? 'https://api.anthropic.com/v1/')),
+        {
+          method: 'POST',
+          headers: {
+            'x-api-key': this.apiKey,
+            'anthropic-version': '2023-06-01',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: this.model,
+            max_tokens: 1024,
+            ...(sistema ? { system: sistema } : {}),
+            messages: conversacion,
+          }),
+          signal: controlador.signal,
         },
-        body: JSON.stringify({
-          model: this.model,
-          max_tokens: 1024,
-          ...(sistema ? { system: sistema } : {}),
-          messages: conversacion,
-        }),
-        signal: controlador.signal,
-      });
+      );
       if (!respuesta.ok) {
         const detalle = (await respuesta.text().catch(() => '')).replace(/\b(sk|key)-[\w*-]+/gi, '***').slice(0, 300);
         throw new Error(`El modelo respondió ${respuesta.status}. ${detalle}`.trim());
@@ -226,6 +222,8 @@ export class GoogleAuthReal implements GoogleAuthProvider {
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
+      // Siempre muestra la lista de cuentas de Google para elegir.
+      prompt: 'select_account',
     });
     if (loginHint?.trim()) params.set('login_hint', loginHint.trim().toLowerCase());
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
@@ -240,7 +238,9 @@ export class GoogleAuthReal implements GoogleAuthProvider {
     codeVerifier: string,
   ): Promise<{ correo: string; nombre: string | null }> {
     if (!this.clientId || !this.clientSecret || !this.redirectUri) {
-      throw new Error('Google OAuth no está configurado: faltan GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REDIRECT_URI.');
+      throw new Error(
+        'Google OAuth no está configurado: faltan GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REDIRECT_URI.',
+      );
     }
     if (!codigo) {
       throw new Error('Google no devolvió el código de autorización.');

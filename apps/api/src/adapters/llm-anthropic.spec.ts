@@ -1,7 +1,13 @@
 import { LlmAnthropic, LlmReal, crearLlm } from './proveedores';
 import type { Entorno } from '../config/entorno';
 
-const entorno = { llmMode: 'real', llmProveedor: 'anthropic', llmApiKey: 'clave-de-prueba', llmModel: 'modelo-x', llmBaseUrl: null } as Entorno;
+const entorno = {
+  llmMode: 'real',
+  llmProveedor: 'anthropic',
+  llmApiKey: 'clave-de-prueba',
+  llmModel: 'modelo-x',
+  llmBaseUrl: null,
+} as Entorno;
 
 describe('LlmAnthropic', () => {
   afterEach(() => jest.restoreAllMocks());
@@ -14,8 +20,20 @@ describe('LlmAnthropic', () => {
   it('manda la clave en x-api-key, el sistema aparte y la imagen como base64', async () => {
     const enviado: { url: string; cabeceras: Record<string, string>; cuerpo: Record<string, unknown> }[] = [];
     jest.spyOn(globalThis, 'fetch').mockImplementation((async (url: string, opciones?: RequestInit) => {
-      enviado.push({ url: String(url), cabeceras: opciones?.headers as Record<string, string>, cuerpo: JSON.parse(String(opciones?.body)) });
-      return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Hola' }, { type: 'text', text: 'listo' }] }), { status: 200 });
+      enviado.push({
+        url: String(url),
+        cabeceras: opciones?.headers as Record<string, string>,
+        cuerpo: JSON.parse(String(opciones?.body)),
+      });
+      return new Response(
+        JSON.stringify({
+          content: [
+            { type: 'text', text: 'Hola' },
+            { type: 'text', text: 'listo' },
+          ],
+        }),
+        { status: 200 },
+      );
     }) as typeof fetch);
     const respuesta = await new LlmAnthropic('clave-de-prueba', 'modelo-x').chat(
       [
@@ -44,17 +62,19 @@ describe('LlmAnthropic', () => {
   });
 
   it('si Anthropic rechaza, el error trae el estado y no la clave', async () => {
-    jest.spyOn(globalThis, 'fetch').mockResolvedValue(
-      new Response('invalid x-api-key sk-ant-usr-SECRETO123', { status: 401 }),
-    );
-    await expect(new LlmAnthropic('clave-de-prueba', 'modelo-x').chat([{ role: 'user', content: 'hola' }], [])).rejects.toThrow(
-      /401(?!.*SECRETO)/,
-    );
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response('invalid x-api-key sk-ant-usr-SECRETO123', { status: 401 }));
+    await expect(
+      new LlmAnthropic('clave-de-prueba', 'modelo-x').chat([{ role: 'user', content: 'hola' }], []),
+    ).rejects.toThrow(/401(?!.*SECRETO)/);
   });
 
   it('sin clave o sin modelo no sale a la red', async () => {
     const espia = jest.spyOn(globalThis, 'fetch');
-    await expect(new LlmAnthropic(null, 'modelo-x').chat([{ role: 'user', content: 'hola' }], [])).rejects.toThrow('no está configurado');
+    await expect(new LlmAnthropic(null, 'modelo-x').chat([{ role: 'user', content: 'hola' }], [])).rejects.toThrow(
+      'no está configurado',
+    );
     expect(espia).not.toHaveBeenCalled();
   });
 });

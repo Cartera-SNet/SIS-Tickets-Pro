@@ -1,4 +1,4 @@
-import { Controller, Get, Injectable, Module, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Injectable, Module, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
@@ -13,17 +13,18 @@ const CERRADOS = ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO
 export class PanelService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resumen() {
+  async resumen(sedeId?: string) {
+    const porSede = sedeId ? { sedeId } : {};
     const ahora = new Date();
     const inicioDia = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
     const inicioMes = new Date(ahora.getFullYear(), ahora.getMonth(), 1);
     const hace30 = new Date(ahora.getTime() - 30 * 24 * 60 * 60 * 1000);
     const limite = new Date(ahora.getTime() + 48 * 60 * 60 * 1000);
     const abiertos = await this.prisma.ticket.count({
-      where: { deletedAt: null, estado: { notIn: [...CERRADOS] } },
+      where: { deletedAt: null, ...porSede, estado: { notIn: [...CERRADOS] } },
     });
     const enNivelAlto = await this.prisma.ticket.count({
-      where: { deletedAt: null, nivel: { in: ['N2', 'N3'] }, estado: { notIn: [...CERRADOS] } },
+      where: { deletedAt: null, ...porSede, nivel: { in: ['N2', 'N3'] }, estado: { notIn: [...CERRADOS] } },
     });
     const conversacionesHoy = await this.prisma.conversacionIa.findMany({
       where: { fecha: { gte: inicioDia } },
@@ -39,7 +40,7 @@ export class PanelService {
     });
     const porCategoria = await this.prisma.ticket.groupBy({
       by: ['categoriaId'],
-      where: { deletedAt: null, fechaCreacion: { gte: hace30 }, categoriaId: { not: null } },
+      where: { deletedAt: null, ...porSede, fechaCreacion: { gte: hace30 }, categoriaId: { not: null } },
       _count: { _all: true },
     });
     const categorias = await this.prisma.categoria.findMany({
@@ -49,13 +50,16 @@ export class PanelService {
     const nombres = new Map(categorias.map((categoria) => [categoria.id, categoria.nombre]));
     const porNivel = await this.prisma.ticket.groupBy({
       by: ['nivel'],
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...porSede, estado: { notIn: [...CERRADOS] } },
       _count: { _all: true },
     });
-    const descartados = await this.prisma.ticket.count({ where: { estado: 'DESCARTADO', deletedAt: null } });
+    const descartados = await this.prisma.ticket.count({
+      where: { estado: 'DESCARTADO', deletedAt: null, ...porSede },
+    });
     const proximos = await this.prisma.ticket.findMany({
       where: {
         deletedAt: null,
+        ...porSede,
         fechaObjetivoSolucion: { not: null, lte: limite },
         estado: { notIn: [...CERRADOS] },
       },
@@ -83,11 +87,11 @@ export class PanelService {
     };
   }
   /** Panel de inicio de cada persona según su rol: solo lo suyo (administrador: lo de toda la mesa). */
-  async mio(principal: Principal) {
+  async mio(principal: Principal, sedeId?: string) {
     const ahora = new Date();
     if (principal.rol === 'SOLICITANTE') return this.paraSolicitante(principal, ahora);
     if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora);
-    return this.paraAdministrador(ahora);
+    return this.paraAdministrador(ahora, sedeId);
   }
 
   private async paraSolicitante(principal: Principal, ahora: Date) {
@@ -179,8 +183,8 @@ export class PanelService {
     };
   }
 
-  private async paraAdministrador(ahora: Date) {
-    const abiertos = { deletedAt: null, estado: { notIn: [...CERRADOS_PANEL] } };
+  private async paraAdministrador(ahora: Date, sedeId?: string) {
+    const abiertos = { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: { notIn: [...CERRADOS_PANEL] } };
     // Sin asignar = sin responsable y que ASIS no esté atendiendo todavía.
     const sinAtendedor = {
       responsableId: null,
@@ -208,7 +212,9 @@ export class PanelService {
           where: { ...abiertos, responsableId: null, asisEstado: { in: ['TECNICO_SOLICITADO', 'DERIVADO'] } },
         }),
         this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
-        this.prisma.ticket.count({ where: { deletedAt: null, estado: 'FIRMA_RECHAZADA' } }),
+        this.prisma.ticket.count({
+          where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: 'FIRMA_RECHAZADA' },
+        }),
         this.prisma.usuario.findMany({
           where: { rol: 'TECNICO', activo: true, deletedAt: null },
           select: { id: true, nombre: true },
@@ -239,6 +245,11 @@ export class PanelService {
   }
 }
 
+/** La empresa elegida en el panel: solo se acepta un identificador válido. */
+function sedeValida(valor?: string): string | undefined {
+  return valor && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor) ? valor : undefined;
+}
+
 @Controller('api/panel')
 @UseGuards(SesionGuard, PermisoGuard)
 export class PanelController {
@@ -246,20 +257,23 @@ export class PanelController {
 
   @Get()
   @CualquierPermiso('reportes.ver')
-  resumen() {
-    return this.panel.resumen();
+  resumen(@Query('sede') sede?: string) {
+    return this.panel.resumen(sedeValida(sede));
   }
 
   /** Panel de inicio propio: lo puede pedir cualquier persona con sesión, cada una ve lo de su rol. */
   @Get('mio')
-  mio(@Req() peticion: Request) {
+  mio(@Req() peticion: Request, @Query('sede') sede?: string) {
     const usuario = peticion.usuario!;
-    return this.panel.mio({
-      id: usuario.id,
-      rol: usuario.rol as RolAcceso,
-      sedeId: usuario.sedeId,
-      niveles: usuario.niveles,
-    });
+    return this.panel.mio(
+      {
+        id: usuario.id,
+        rol: usuario.rol as RolAcceso,
+        sedeId: usuario.sedeId,
+        niveles: usuario.niveles,
+      },
+      usuario.rol === 'ADMINISTRADOR' ? sedeValida(sede) : undefined,
+    );
   }
 }
 

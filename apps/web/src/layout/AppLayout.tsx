@@ -37,7 +37,7 @@ import { AvisosIngreso, type AvisoPendiente } from '../ui/AvisosIngreso';
 import { enlaceDeNotificacion, etiquetaDeEnlace } from '../ui/notificacion-enlace';
 import { cambiarSonido, useSonido } from '../ui/sonido';
 import { tocarTimbreNotificacion } from '../ui/timbre';
-import { etiquetaEmpresa } from '../ui/empresa';
+import { empresaDeSesion } from '../ui/empresa';
 
 const { Header, Sider, Content } = Layout;
 
@@ -331,7 +331,7 @@ export function AppLayout() {
             <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
             <div>
               <strong>{enVivo || conectado ? 'Sistema en vivo' : 'Sin conexión'}</strong>
-              <small>{etiquetaEmpresa(sesion) || 'Sin sede asignada'}</small>
+              <small>{empresaDeSesion(sesion) || 'Sin sede asignada'}</small>
             </div>
           </div>
         </div>
@@ -421,7 +421,7 @@ export function AppLayout() {
                 <strong>{sesion?.nombre ?? 'Invitado'}</strong>
                 <span>
                   {sesion
-                    ? `${ETIQUETA_ROL[sesion.rol] ?? sesion.rol}${sesion.externa ? ' · Externa' : ''} · ${etiquetaEmpresa(sesion) || 'Sin sede'}`
+                    ? `${ETIQUETA_ROL[sesion.rol] ?? sesion.rol}${sesion.externa ? ' · Externa' : ''} · ${empresaDeSesion(sesion) || 'Sin sede'}`
                     : 'Sin sesión · Sin sede'}
                 </span>
               </div>

@@ -4727,3 +4727,76 @@ input.campo-mayusculas {
   .tabla-externas-tarjetas .acciones-caja.acciones-largas { flex-wrap: wrap; }
   .externas-filtro { min-width: 0; width: 100%; }
 }
+
+/* Inicio compacto: solo el panel de inicio de cada rol. */
+:root .inicio-compacto .hero-panel {
+  align-items: center;
+  margin-bottom: 0.6rem;
+  padding: 0.6rem 1rem;
+  border-radius: 0.8rem;
+}
+:root .inicio-compacto .hero-panel h1 { margin-bottom: 0; font-size: 1.2rem; }
+:root .inicio-compacto .hero-panel p { font-size: 0.85rem; }
+:root .inicio-compacto .hero-eyebrow { margin: 0 0 0.1rem !important; font-size: 0.7rem; }
+:root .inicio-compacto .hero-acciones { gap: 0.5rem; align-items: center; }
+:root .inicio-compacto .kpis {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+:root .inicio-compacto .kpi {
+  min-height: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.7rem;
+  box-shadow: none;
+}
+:root .inicio-compacto .kpi-cabeza { gap: 0.6rem; }
+:root .inicio-compacto .kpi-icono-circulo { width: 1.9rem; height: 1.9rem; border-radius: 0.55rem; font-size: 0.95rem; }
+:root .inicio-compacto .kpi-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+:root .inicio-compacto .kpi-texto strong { margin: 0; font-size: 1.3rem; }
+:root .inicio-compacto .kpi-texto span { font-size: 0.78rem; }
+:root .inicio-compacto .panel-rejilla { gap: 0.6rem; margin-bottom: 0.6rem; }
+:root .inicio-compacto .panel-rejilla-baja { margin-top: 0; }
+:root .inicio-compacto .panel-tarjeta,
+:root .inicio-compacto .tabla-caja { padding: 0.65rem 0.85rem; border-radius: 0.8rem; }
+:root .inicio-compacto .panel-titulo { margin-bottom: 0.45rem; }
+:root .inicio-compacto .panel-titulo h2,
+:root .inicio-compacto .panel-tarjeta h2 { margin: 0; font-size: 0.95rem; }
+:root .inicio-compacto .barra-cat { margin-bottom: 0.3rem; font-size: 0.85rem; grid-template-columns: 8rem minmax(0, 1fr) 1.6rem; }
+:root .inicio-compacto .lista-casos { margin: 0; padding: 0; }
+:root .inicio-compacto .lista-casos li { margin: 0; }
+:root .inicio-compacto .caso-fila { padding: 0.3rem 0; min-height: 0; font-size: 0.86rem; }
+:root .inicio-compacto .tabla-sis th,
+:root .inicio-compacto .tabla-sis td { padding: 0.35rem 0.6rem; font-size: 0.86rem; }
+:root .inicio-compacto .vacio-suave { margin: 0; padding: 0.4rem 0; }
+.inicio-compacto .panel-columna { display: flex; flex-direction: column; gap: 0.6rem; min-width: 0; }
+.inicio-compacto .avisos-franja {
+  list-style: none;
+  margin: 0 0 0.6rem;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+.inicio-compacto .avisos-franja li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.3rem 0.4rem 0.3rem 0.7rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--border);
+  border-left: 3px solid #e0a100;
+  background: var(--bg-card);
+  font-size: 0.86rem;
+  text-align: left;
+}
+.inicio-compacto .avisos-franja li > span:not(.anticon) { display: block; flex: 1 1 0; min-width: 0; width: auto; margin: 0; text-align: left !important; justify-content: flex-start; }
+.inicio-compacto .avisos-franja .anticon { color: #b27a00; flex: 0 0 auto; }
+.inicio-compacto .nivel-barra { display: flex; height: 0.7rem; border-radius: 0.4rem; overflow: hidden; margin-bottom: 0.45rem; background: var(--border); }
+.inicio-compacto .nivel-leyenda { display: flex; gap: 0.9rem; font-size: 0.85rem; color: var(--text-muted); }
+.inicio-compacto .nivel-leyenda i { display: inline-block; width: 0.6rem; height: 0.6rem; border-radius: 50%; margin-right: 0.3rem; }
+.inicio-compacto .nivel-leyenda strong { color: var(--text); }
+@media (max-width: 900px) {
+  :root .inicio-compacto .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .inicio-compacto .panel-rejilla, .inicio-compacto .panel-rejilla-baja, .inicio-compacto .avisos-franja { grid-template-columns: 1fr; }
+}

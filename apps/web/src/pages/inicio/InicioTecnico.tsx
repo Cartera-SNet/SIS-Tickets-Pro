@@ -120,7 +120,9 @@ export function InicioTecnico() {
                     <span className="caso-texto">
                       <strong>{orden.equipo}</strong>
                     </span>
-                    <span className={`caso-estado${new Date(orden.fechaProgramada).getTime() < Date.now() ? ' ans-vencido' : ''}`}>
+                    <span
+                      className={`caso-estado${new Date(orden.fechaProgramada).getTime() < Date.now() ? ' ans-vencido' : ''}`}
+                    >
                       {diaCorto(orden.fechaProgramada)}
                     </span>
                   </Link>

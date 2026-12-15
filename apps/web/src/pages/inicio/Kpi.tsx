@@ -14,15 +14,15 @@ export type DatosKpi = {
 
 export function Kpi({ kpi }: { kpi: DatosKpi }) {
   const contenido = (
-    <>
-      <div className="kpi-cabeza">
-        <span className="kpi-icono-circulo" aria-hidden="true">
-          {kpi.icono}
-        </span>
+    <div className="kpi-cabeza">
+      <span className="kpi-icono-circulo" aria-hidden="true">
+        {kpi.icono}
+      </span>
+      <div className="kpi-texto">
+        <strong>{kpi.valor}</strong>
         <span>{kpi.etiqueta}</span>
       </div>
-      <strong>{kpi.valor}</strong>
-    </>
+    </div>
   );
   if (kpi.alTocar) {
     return (
