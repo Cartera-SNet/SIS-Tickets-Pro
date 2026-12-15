@@ -4310,3 +4310,29 @@ input.campo-mayusculas {
 .fila-sin-rol td {
   background: rgb(224 161 0 / 7%);
 }
+
+/* Usuarios: cada fila en una sola línea, todo centrado en vertical */
+.tabla-usuarios td {
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.tabla-usuarios td > strong {
+  margin-right: 0.5333rem;
+}
+
+.tabla-usuarios .chip-aparte {
+  margin-left: 0;
+}
+
+.usuarios-select-rol {
+  width: 11rem;
+}
+
+.usuarios-select-niveles {
+  width: 14rem;
+}
+
+.usuarios-select-niveles.ant-select-multiple .ant-select-selector {
+  flex-wrap: nowrap;
+}

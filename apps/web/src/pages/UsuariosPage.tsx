@@ -33,12 +33,6 @@ const ROLES = [
   { value: 'ADMINISTRADOR', label: 'Administrador' },
 ];
 
-function chipRol(rol: string): string {
-  if (rol === 'ADMINISTRADOR') return 'chip chip-ia';
-  if (rol === 'TECNICO') return 'chip chip-n2';
-  return 'chip chip-info';
-}
-
 export function UsuariosPage() {
   const avisar = useAvisarEnVista();
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -129,7 +123,7 @@ export function UsuariosPage() {
           </div>
         ) : (
           <div className="tabla-scroll">
-            <table className="tabla-sis">
+            <table className="tabla-sis tabla-usuarios">
               <thead>
                 <tr>
                   <th>Nombre</th>
@@ -155,39 +149,36 @@ export function UsuariosPage() {
                         </span>
                       ) : null}
                     </td>
-                    <td>{usuario.sede?.nombre ?? 'Sin sede'}</td>
-                    <td>{usuario.area?.nombre ?? 'Sin área'}</td>
-                    <td>{usuario.celular ?? 'Sin correo / celular'}</td>
+                    <td>{usuario.sede?.nombre ?? '—'}</td>
+                    <td>{usuario.area?.nombre ?? '—'}</td>
+                    <td>{usuario.celular ?? '—'}</td>
                     <td>
                       <span className={usuario.activo ? 'chip chip-ok' : 'chip chip-peligro'}>
                         {usuario.activo ? 'Activo' : 'Inactivo'}
                       </span>
                     </td>
                     <td>
-                      <div className="config-rol-celda">
-                        {usuario.rolAsignadoEn ? (
-                          <span className={chipRol(usuario.rol)}>{usuario.rol}</span>
-                        ) : (
-                          <span className="chip chip-peligro">SIN ROL</span>
-                        )}
-                        <Select
-                          aria-label={`Rol de ${usuario.nombre}`}
-                          style={{ minWidth: 160 }}
-                          placeholder="Asignar rol"
-                          value={usuario.rolAsignadoEn ? usuario.rol : undefined}
-                          options={ROLES}
-                          onChange={(valor) => void cambiarRol(usuario.id, valor)}
-                        />
-                      </div>
+                      <Select
+                        aria-label={`Rol de ${usuario.nombre}`}
+                        className="usuarios-select-rol"
+                        status={usuario.rolAsignadoEn ? undefined : 'warning'}
+                        placeholder="Asignar rol"
+                        value={usuario.rolAsignadoEn ? usuario.rol : undefined}
+                        options={ROLES}
+                        onChange={(valor) => void cambiarRol(usuario.id, valor)}
+                      />
                     </td>
                     <td>
                       {usuario.rol === 'TECNICO' ? (
                         <Select
                           mode="multiple"
                           aria-label={`Niveles de ${usuario.nombre}`}
-                          style={{ minWidth: 200 }}
-                          placeholder="Sin nivel"
+                          className="usuarios-select-niveles"
+                          status={(usuario.niveles ?? []).length === 0 ? 'warning' : undefined}
+                          placeholder="Elegir niveles"
                           title="Sin nivel no recibe tickets: elige al menos uno"
+                          optionLabelProp="value"
+                          maxTagCount="responsive"
                           value={(usuario.niveles ?? []).map((fila) => fila.nivel)}
                           options={[
                             { value: 'N1', label: 'N1 · remoto' },
