@@ -20,6 +20,7 @@ import {
   descripcionDePersona,
   leerDecisionAsis,
   limpiarMensajeAsis,
+  puedePedirTecnico,
   requiereTecnicoDeEntrada,
 } from './asis-ticket';
 
@@ -82,6 +83,13 @@ export class AsisTicketService {
     if (ticket.asisEstado !== 'ATENDIENDO') {
       throw new HttpException(
         { code: 'conflict', message: 'Este caso ya tiene quien lo atienda.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    const respuestas = await this.prisma.mensaje.count({ where: { ticketId, autorTipo: 'AGENTE_IA' } });
+    if (!puedePedirTecnico(respuestas)) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Primero prueba lo que te sugiere ASIS. Si no funciona, vuelve a pedirlo.' },
         HttpStatus.CONFLICT,
       );
     }

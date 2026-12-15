@@ -179,8 +179,9 @@ export function CatalogosPage() {
               </p>
               <p>
                 <strong>Conflictos:</strong>{' '}
-                {sync.conflictos.map((item) => `${item.nombre} (${item.codigoRemoto} vs ${item.codigoLocal})`).join(', ') ||
-                  'ninguno'}
+                {sync.conflictos
+                  .map((item) => `${item.nombre} (${item.codigoRemoto} vs ${item.codigoLocal})`)
+                  .join(', ') || 'ninguno'}
               </p>
             </div>
           )}
@@ -193,7 +194,11 @@ export function CatalogosPage() {
           <span className="chip-suave">{areas.length} áreas</span>
         </div>
         <p>Agrega las áreas que aparecen al crear tickets. Si no eliges sede, el área queda disponible para todas.</p>
-        <Form layout="inline" onFinish={(valores) => void crearArea(valores)} style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}>
+        <Form
+          layout="inline"
+          onFinish={(valores) => void crearArea(valores)}
+          style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}
+        >
           <Form.Item name="nombre" rules={[{ required: true, min: 2, message: 'Escribe el nombre del área' }]}>
             <Input placeholder="Nombre del área (ej. Urgencias, Farmacia, Sistemas)" style={{ minWidth: 260 }} />
           </Form.Item>
@@ -271,7 +276,7 @@ export function CatalogosPage() {
               </Button>
             </Form>
           ))}
-          {prioridades.length === 0 && <p>No hay prioridades cargadas.</p>}
+          {prioridades.length === 0 && <p className="vacio-suave">No hay prioridades cargadas.</p>}
         </div>
       </article>
 
@@ -293,7 +298,11 @@ export function CatalogosPage() {
           <Form.Item name="areaId" label="Área" rules={[{ required: true, message: 'Elige el área' }]}>
             <Select options={areas.map((item) => ({ value: item.id, label: item.nombre }))} />
           </Form.Item>
-          <Form.Item name="tipoPersonalId" label="Tipo de personal" rules={[{ required: true, message: 'Elige el tipo' }]}>
+          <Form.Item
+            name="tipoPersonalId"
+            label="Tipo de personal"
+            rules={[{ required: true, message: 'Elige el tipo' }]}
+          >
             <Select options={tipos.map((item) => ({ value: item.id, label: item.nombre }))} />
           </Form.Item>
           <div className="config-acciones">

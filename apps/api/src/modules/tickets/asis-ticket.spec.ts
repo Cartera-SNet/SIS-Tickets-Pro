@@ -3,6 +3,7 @@ import {
   saludoDeAsis,
   descripcionDePersona,
   leerDecisionAsis,
+  puedePedirTecnico,
   quienAtiende,
   requiereTecnicoDeEntrada,
   sugiereAlgoTecnico,
@@ -89,5 +90,14 @@ describe('saludo y turnos de ASIS', () => {
   it('el primer turno no menciona botones y los siguientes sí pueden', () => {
     expect(indicacionDeTurno(0)).not.toContain('Pedir un técnico');
     expect(indicacionDeTurno(1)).toContain('Pedir un técnico');
+  });
+});
+
+describe('pedir técnico', () => {
+  it('solo se puede desde la 2.ª respuesta de ASIS', () => {
+    expect(puedePedirTecnico(0)).toBe(false);
+    expect(puedePedirTecnico(1)).toBe(false);
+    expect(puedePedirTecnico(2)).toBe(true);
+    expect(puedePedirTecnico(5)).toBe(true);
   });
 });

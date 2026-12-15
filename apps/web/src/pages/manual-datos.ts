@@ -229,7 +229,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.',
         '«Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.',
-        '«Requiere atención» avisa de tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas.',
+        '«Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Pidió técnico» o «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.',
         'Más abajo, los tickets por categoría de los últimos 30 días y la distribución por nivel.',
       ],
     },
@@ -300,7 +300,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Reportes',
       pasos: [
-        'Cifras de atención: tickets por estado, atenciones por técnico, tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.',
+        'Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.',
         'Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.',
         'La hoja «Cómo leerlo» del Excel explica cada hoja, los colores y cómo se calcula cada cifra. Es una foto del momento: si algo cambia, descargue uno nuevo.',
       ],

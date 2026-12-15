@@ -11,6 +11,7 @@ import { detalleEventoTrazabilidad, etiquetaEventoTrazabilidad } from '../ui/tra
 import { useAvisarEnVista } from '../ui/avisar';
 import { useToasts } from '../ui/Toasts';
 import { ZonaArchivos } from '../ui/ZonaArchivos';
+import { Cargando, CargandoOError } from '../ui/Cargando';
 
 type Adjunto = {
   id: string;
@@ -729,7 +730,7 @@ export function TicketDetallePage() {
   }
 
   if (!ticket) {
-    return <p>{errorCarga || 'Cargando el caso…'}</p>;
+    return <CargandoOError error={errorCarga} texto="Cargando el caso…" />;
   }
 
   const ticketId = ticket.id;
@@ -1392,7 +1393,7 @@ export function TicketDetallePage() {
               );
             })}
           </div>
-          {ticket.adjuntos.length === 0 && <p>Sin evidencias todavía.</p>}
+          {ticket.adjuntos.length === 0 && <p className="vacio-suave">Sin evidencias todavía.</p>}
         </article>
       )}
 
@@ -1531,8 +1532,8 @@ export function TicketDetallePage() {
         destroyOnClose
         className="modal-visor-evidencia"
       >
-        {errorVisor && <p>{errorVisor}</p>}
-        {!errorVisor && !urlVisor && <p>Cargando evidencia…</p>}
+        {errorVisor && <p className="vacio-suave">{errorVisor}</p>}
+        {!errorVisor && !urlVisor && <Cargando texto="Cargando evidencia…" />}
         {visor && esImagen && urlVisor && <img className="visor-evidencia" src={urlVisor} alt={visor.nombre} />}
         {visor && esPdf && urlVisor && <iframe className="visor-evidencia-pdf" title={visor.nombre} src={urlVisor} />}
         {visor && !esImagen && !esPdf && !errorVisor && urlVisor && (

@@ -426,7 +426,6 @@ export function AppLayout() {
               </div>
             </div>
             <Button
-              type="text"
               onClick={() => {
                 try {
                   for (const clave of Object.keys(window.sessionStorage)) {

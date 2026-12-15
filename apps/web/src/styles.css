@@ -3681,12 +3681,12 @@ a.caso-fila:hover {
     display: none;
   }
 
-  .cabecera-app > .cabecera-acciones > .ant-btn-text:last-child {
+  .cabecera-app > .cabecera-acciones > .ant-btn:last-child {
     padding-inline: 0.6667rem;
   }
 
   /* Los demás cuadros con tabla se pueden deslizar hacia el lado. */
-  .tabla-sis:not(.tabla-tarjetas) {
+  .tabla-sis:not(.tabla-tarjetas):not(.tabla-usuarios-tarjetas) {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
@@ -3734,6 +3734,65 @@ a.caso-fila:hover {
   .tabla-tarjetas .celda-asunto {
     max-width: none;
     white-space: normal;
+  }
+
+  /* Usuarios: cada persona es una tarjeta con su rol y sus niveles debajo. */
+  .tabla-usuarios-tarjetas,
+  .tabla-usuarios-tarjetas tbody {
+    display: block;
+    width: 100%;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .tabla-usuarios-tarjetas thead {
+    display: none;
+  }
+
+  .tabla-usuarios-tarjetas tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem 0.6rem;
+    padding: 0.8rem 0.2rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tabla-usuarios-tarjetas tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .tabla-usuarios-tarjetas td {
+    display: block;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
+  .tabla-usuarios-tarjetas td:nth-child(1) { order: 1; flex: 1 0 100%; }
+  .tabla-usuarios-tarjetas td:nth-child(2) { order: 2; color: var(--text-muted); font-size: 0.88rem; }
+  .tabla-usuarios-tarjetas td:nth-child(3) { order: 3; color: var(--text-muted); font-size: 0.88rem; }
+  .tabla-usuarios-tarjetas td:nth-child(5) { order: 4; margin-left: auto; }
+  .tabla-usuarios-tarjetas td:nth-child(4) { display: none; }
+  .tabla-usuarios-tarjetas td:nth-child(6) { order: 5; flex: 1 1 8rem; }
+  .tabla-usuarios-tarjetas td:nth-child(7) { order: 6; flex: 1 1 10rem; }
+
+  .tabla-usuarios-tarjetas .usuarios-select-rol,
+  .tabla-usuarios-tarjetas .usuarios-select-niveles {
+    width: 100%;
+  }
+
+  .tabla-usuarios-tarjetas td.celda-vacia {
+    display: none;
+  }
+
+  .tabla-usuarios-tarjetas tr.fila-sin-rol td {
+    background: transparent;
+  }
+
+  .tabla-usuarios-tarjetas tr.fila-sin-rol {
+    background: rgb(224 161 0 / 7%);
+    border-radius: 0.6rem;
   }
 
   .panel-tarjeta,
@@ -4342,4 +4401,13 @@ input.campo-mayusculas {
 
 .usuarios-select-niveles.ant-select-multiple .ant-select-selector {
   flex-wrap: nowrap;
+}
+
+/* Aviso de «cargando» igual en todas las pantallas */
+.cargando {
+  display: flex;
+  align-items: center;
+  gap: 0.6667rem;
+  padding: 1rem 0.2rem;
+  color: var(--text-muted);
 }

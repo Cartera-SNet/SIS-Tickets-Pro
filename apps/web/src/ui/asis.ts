@@ -11,3 +11,10 @@ export function quienAtiende(entrada: { responsable?: string | null; asisEstado?
 export function enMayusculas(texto: string): string {
   return texto.toLocaleUpperCase('es-CO');
 }
+
+/** Marca para el administrador cuando la persona ya espera a un técnico; si no, nada. */
+export function marcaTecnicoPedido(asisEstado?: string | null): string | null {
+  if (asisEstado === 'TECNICO_SOLICITADO') return 'Pidió técnico';
+  if (asisEstado === 'DERIVADO') return 'Necesita técnico';
+  return null;
+}

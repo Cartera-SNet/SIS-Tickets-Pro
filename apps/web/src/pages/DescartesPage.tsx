@@ -36,7 +36,7 @@ export function DescartesPage() {
           </li>
         ))}
       </ul>
-      {casos.length === 0 && <p>No hay descartes.</p>}
+      {casos.length === 0 && <p className="vacio-suave">No hay descartes.</p>}
     </section>
   );
 }

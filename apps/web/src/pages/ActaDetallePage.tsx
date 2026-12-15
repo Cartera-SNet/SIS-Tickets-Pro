@@ -7,6 +7,7 @@ import { HojaActa, type ContenidoActa } from '../components/HojaActa';
 import { useLienzoFirma } from '../components/LienzoFirma';
 import { ESTADO_ACTA, METODO_FIRMA, fechaActa } from '../ui/acta';
 import { normalizarNombre } from '../lib/nombre';
+import { Cargando } from '../ui/Cargando';
 
 type ActaDetalle = {
   id: string;
@@ -173,52 +174,52 @@ export function ActaDetallePage() {
         rows={2}
       />
       <div className="hoja-botones">
-            <Button
-              type="primary"
-              onClick={() =>
-                void ejecutar(async () => {
-                  const cuerpo = await api<{ codigo: string }>(`/api/actas/${id}/firma-solicitante`, {
-                    method: 'POST',
-                    body: { codigo, imagen: lienzoSolicitante.imagen() },
-                  });
-                  await mostrarAlerta(`Acta cerrada. Código ${cuerpo.codigo}.`, 'success');
-                  await cargar();
-                  navigate('/');
-                })
-              }
-            >
-              Firmar y cerrar
-            </Button>
-            <Button
-              danger
-              onClick={() =>
-                void ejecutar(async () => {
-                  await api(`/api/actas/${id}/rechazar`, { method: 'POST', body: { codigo, motivo } });
-                  void mostrarAlerta('Firma rechazada. El caso volvió al técnico.', 'warning');
-                  await cargar();
-                })
-              }
-            >
-              No quedó resuelto
-            </Button>
-            <Button
-              onClick={() =>
-                void ejecutar(async () => {
-                  const cuerpo = await api<{ url: string; venceHoras?: number }>(`/api/actas/${id}/enlace`, {
-                    method: 'POST',
-                  });
-                  setEnlace(cuerpo.url);
-                  void mostrarAlerta(
-                    cuerpo.venceHoras
-                      ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
-                      : 'Enlace de un solo uso creado.',
-                    'success',
-                  );
-                })
-              }
-            >
-              Enviar enlace para firmar en otro equipo
-            </Button>
+        <Button
+          type="primary"
+          onClick={() =>
+            void ejecutar(async () => {
+              const cuerpo = await api<{ codigo: string }>(`/api/actas/${id}/firma-solicitante`, {
+                method: 'POST',
+                body: { codigo, imagen: lienzoSolicitante.imagen() },
+              });
+              await mostrarAlerta(`Acta cerrada. Código ${cuerpo.codigo}.`, 'success');
+              await cargar();
+              navigate('/');
+            })
+          }
+        >
+          Firmar y cerrar
+        </Button>
+        <Button
+          danger
+          onClick={() =>
+            void ejecutar(async () => {
+              await api(`/api/actas/${id}/rechazar`, { method: 'POST', body: { codigo, motivo } });
+              void mostrarAlerta('Firma rechazada. El caso volvió al técnico.', 'warning');
+              await cargar();
+            })
+          }
+        >
+          No quedó resuelto
+        </Button>
+        <Button
+          onClick={() =>
+            void ejecutar(async () => {
+              const cuerpo = await api<{ url: string; venceHoras?: number }>(`/api/actas/${id}/enlace`, {
+                method: 'POST',
+              });
+              setEnlace(cuerpo.url);
+              void mostrarAlerta(
+                cuerpo.venceHoras
+                  ? `Enlace de un solo uso, vence en ${cuerpo.venceHoras} horas.`
+                  : 'Enlace de un solo uso creado.',
+                'success',
+              );
+            })
+          }
+        >
+          Enviar enlace para firmar en otro equipo
+        </Button>
       </div>
       {enlace && (
         <p className="hoja-firma-ayuda">
@@ -266,7 +267,7 @@ export function ActaDetallePage() {
         </div>
       </div>
 
-      {cargando && <p>Cargando acta…</p>}
+      {cargando && <Cargando texto="Cargando el acta…" />}
       {acta && (
         <HojaActa contenido={acta.contenido} firmaTecnico={cuadroTecnico} firmaSolicitante={cuadroSolicitante} />
       )}

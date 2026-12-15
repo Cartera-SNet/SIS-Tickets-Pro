@@ -93,6 +93,13 @@ export function saludoDeAsis(nombreCompleto: string | null | undefined): string 
   return `Hola${nombre}, soy ASIS, el asistente de TI de la mesa de ayuda.`;
 }
 
+/** Respuestas de ASIS que deben haberse dado antes de poder pedir un técnico (la 1.ª es la presentación). */
+export const RESPUESTAS_ANTES_DE_PEDIR_TECNICO = 2;
+
+export function puedePedirTecnico(respuestasDeAsis: number): boolean {
+  return respuestasDeAsis >= RESPUESTAS_ANTES_DE_PEDIR_TECNICO;
+}
+
 /** Instrucción de turno para el modelo según cuántas veces ya escribió ASIS en este ticket. */
 export function indicacionDeTurno(mensajesPrevios: number): string {
   return mensajesPrevios === 0

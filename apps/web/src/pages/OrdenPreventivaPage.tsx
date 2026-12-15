@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
+import { CargandoOError } from '../ui/Cargando';
 
 type Item = { id: string; texto: string; obligatorio: boolean; tipo: string; unidad?: string };
 type Orden = {
@@ -49,7 +50,7 @@ export function OrdenPreventivaPage() {
   }
 
   if (!orden) {
-    return <p>{errorCarga || 'Cargando la orden…'}</p>;
+    return <CargandoOError error={errorCarga} texto="Cargando la orden…" />;
   }
 
   return (
@@ -68,7 +69,11 @@ export function OrdenPreventivaPage() {
               {item.unidad ? ` · ${item.unidad}` : ''}
             </label>
             {item.tipo === 'foto' ? (
-              <input type="file" accept="image/*" onChange={() => setFotos((actual) => ({ ...actual, [item.id]: true }))} />
+              <input
+                type="file"
+                accept="image/*"
+                onChange={() => setFotos((actual) => ({ ...actual, [item.id]: true }))}
+              />
             ) : (
               <input
                 style={{ display: 'block', width: '100%', marginTop: 4 }}

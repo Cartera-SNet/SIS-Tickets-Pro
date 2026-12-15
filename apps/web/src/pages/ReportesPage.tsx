@@ -5,6 +5,7 @@ import { useAlerta } from '../ui/alerta';
 import { Link } from 'react-router-dom';
 import { ErrorHttp, api, descargarArchivo } from '../api/http';
 import { claseNivel } from '../ui/etiquetas';
+import { Cargando } from '../ui/Cargando';
 
 type Resumen = {
   porNivel: { nivel: string; total: number }[];
@@ -257,7 +258,7 @@ export function ReportesPage() {
       {vista === 'resumen' && (
         <>
           {!resumen ? (
-            <p>Cargando indicadores…</p>
+            <Cargando texto="Cargando indicadores…" />
           ) : (
             <>
               <div className="kpis kpis-cuatro">
@@ -317,7 +318,7 @@ export function ReportesPage() {
                       ))}
                     </tbody>
                   </table>
-                  {resumen.equipos.length === 0 && <p>Sin datos de equipos.</p>}
+                  {resumen.equipos.length === 0 && <p className="vacio-suave">Sin datos de equipos.</p>}
                 </article>
               </div>
             </>
@@ -422,7 +423,10 @@ export function ReportesPage() {
                 options={opcionesTecnicos}
               />
             </div>
-            {cargandoTecnicos && <p>Cargando atenciones…</p>}
+            {cargandoTecnicos && <Cargando texto="Cargando atenciones…" />}
+            {!cargandoTecnicos && tecnicos.length === 0 && (
+              <p className="vacio-suave">Aún no hay técnicos con casos.</p>
+            )}
             {!cargandoTecnicos &&
               tecnicos.map((bloque) => (
                 <div key={bloque.tecnico.id} style={{ marginBottom: 28 }}>
@@ -433,7 +437,7 @@ export function ReportesPage() {
                     </span>
                   </h3>
                   {bloque.tickets.length === 0 ? (
-                    <p>Sin casos en validación o cerrados.</p>
+                    <p className="vacio-suave">Sin casos en validación o cerrados.</p>
                   ) : (
                     <table className="tabla-sis">
                       <thead>

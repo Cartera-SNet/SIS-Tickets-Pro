@@ -7,7 +7,7 @@ export const ETIQUETA_ESTADO: Record<string, string> = {
   EN_PROCESO: 'En atención',
   ESPERANDO_USUARIO: 'Esperando usuario',
   ESPERANDO_REPUESTO: 'Esperando repuesto',
-  RESUELTO: 'Solucionado, pendiente de confirmación',
+  RESUELTO: 'Pendiente de confirmación',
   VALIDACION: 'Validación',
   CERRADO: 'Cerrado',
   PENDIENTE_DE_FIRMA: 'Pendiente de firma',
@@ -36,11 +36,22 @@ export function claseEstado(estado: string): string {
   ) {
     return 'chip chip-ok';
   }
-  if (clave.includes('DESCART') || clave.includes('RECHAZ') || clave.includes('FIRMA_RECHAZADA')) return 'chip chip-peligro';
-  if (clave.includes('SITIO') || clave.includes('PROCESO') || clave.includes('ESPERANDO') || clave.includes('PENDIENTE')) {
+  if (clave.includes('DESCART') || clave.includes('RECHAZ') || clave.includes('FIRMA_RECHAZADA'))
+    return 'chip chip-peligro';
+  if (
+    clave.includes('SITIO') ||
+    clave.includes('PROCESO') ||
+    clave.includes('ESPERANDO') ||
+    clave.includes('PENDIENTE')
+  ) {
     return 'chip chip-aviso';
   }
-  if (clave.includes('NUEVO') || clave.includes('ATENCION') || clave.includes('ASIGNADO') || clave.includes('ESCALADO')) {
+  if (
+    clave.includes('NUEVO') ||
+    clave.includes('ATENCION') ||
+    clave.includes('ASIGNADO') ||
+    clave.includes('ESCALADO')
+  ) {
     return 'chip chip-info';
   }
   return 'chip';

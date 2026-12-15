@@ -1259,6 +1259,10 @@ export class TicketsService {
       },
       take: 50,
     });
+    // Primero los casos donde la persona ya espera a un técnico.
+    const espera = (asisEstado: string | null) =>
+      asisEstado === 'TECNICO_SOLICITADO' || asisEstado === 'DERIVADO' ? 0 : 1;
+    pendientes.sort((a, b) => espera(a.asisEstado) - espera(b.asisEstado));
     const tecnicos = await this.prisma.usuario.findMany({
       where: {
         activo: true,

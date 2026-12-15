@@ -4,6 +4,7 @@ import { useAlerta } from '../ui/alerta';
 import { Link } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
+import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
 
 type Carga = {
@@ -93,13 +94,8 @@ export function AsignacionPage() {
                     </td>
                     <td>
                       {ticket.titulo}
-                      {ticket.asisEstado === 'ATENDIENDO' && (
-                        <span className="chip chip-info chip-aparte">ASIS atendiendo</span>
-                      )}
-                      {(ticket.asisEstado === 'TECNICO_SOLICITADO' || ticket.asisEstado === 'DERIVADO') && (
-                        <span className="chip chip-peligro chip-aparte">
-                          {ticket.asisEstado === 'TECNICO_SOLICITADO' ? 'Pidió técnico' : 'Necesita técnico'}
-                        </span>
+                      {marcaTecnicoPedido(ticket.asisEstado) && (
+                        <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(ticket.asisEstado)}</span>
                       )}
                     </td>
                     <td>{ticket.sede || '—'}</td>

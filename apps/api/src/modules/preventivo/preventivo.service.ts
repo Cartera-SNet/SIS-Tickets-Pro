@@ -126,7 +126,10 @@ export class PreventivoService {
     estado?: string;
   }) {
     if (!entrada.placa?.trim() && !entrada.serial?.trim()) {
-      throw new HttpException({ code: 'validation_error', message: 'El equipo necesita placa o serial.' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'El equipo necesita placa o serial.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     return this.prisma.equipo.create({
       data: {
@@ -164,7 +167,10 @@ export class PreventivoService {
       );
     }
     if (!entrada.items.some((item) => item.obligatorio)) {
-      throw new HttpException({ code: 'validation_error', message: 'El checklist necesita al menos un ítem obligatorio.' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'El checklist necesita al menos un ítem obligatorio.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const parametros = await this.parametros();
     const anticipacion = entrada.anticipacionDias ?? parametros.anticipacionOrdenesDias;
@@ -252,7 +258,13 @@ export class PreventivoService {
           continue;
         }
         const tecnico = await this.prisma.usuario.findFirst({
-          where: { rol: 'TECNICO', activo: true, deletedAt: null, sedeId: equipo.sedeId, niveles: { some: { nivel: 'N2' } } },
+          where: {
+            rol: 'TECNICO',
+            activo: true,
+            deletedAt: null,
+            sedeId: equipo.sedeId,
+            niveles: { some: { nivel: 'N2' } },
+          },
           select: { id: true },
         });
         const numero = await this.siguiente('PV');
@@ -268,7 +280,12 @@ export class PreventivoService {
         });
         creadas.push(orden.numero);
         const jefes = await this.prisma.usuario.findMany({
-          where: { esJefeArea: true, activo: true, deletedAt: null, ...(equipo.areaId ? { areaId: equipo.areaId } : {}) },
+          where: {
+            esJefeArea: true,
+            activo: true,
+            deletedAt: null,
+            ...(equipo.areaId ? { areaId: equipo.areaId } : {}),
+          },
           select: { id: true },
         });
         if (jefes.length) {
@@ -293,7 +310,9 @@ export class PreventivoService {
       where: { fechaProgramada: { gte: inicio, lt: fin } },
       orderBy: { fechaProgramada: 'asc' },
       include: {
-        equipo: { select: { tipo: true, placa: true, sede: { select: { nombre: true } }, area: { select: { nombre: true } } } },
+        equipo: {
+          select: { tipo: true, placa: true, sede: { select: { nombre: true } }, area: { select: { nombre: true } } },
+        },
         tecnico: { select: { nombre: true } },
         actas: { select: { estado: true } },
       },
@@ -316,7 +335,11 @@ export class PreventivoService {
   async orden(id: string) {
     const orden = await this.prisma.ordenPreventiva.findUnique({
       where: { id },
-      include: { plan: true, equipo: { select: { placa: true, tipo: true, serial: true } }, tecnico: { select: { nombre: true } } },
+      include: {
+        plan: true,
+        equipo: { select: { placa: true, tipo: true, serial: true } },
+        tecnico: { select: { nombre: true } },
+      },
     });
     if (!orden) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró la orden.' }, HttpStatus.NOT_FOUND);
@@ -353,7 +376,10 @@ export class PreventivoService {
 
   async reprogramar(actor: Principal, id: string, fecha: string, motivo: string) {
     if (!motivo.trim()) {
-      throw new HttpException({ code: 'validation_error', message: 'La reprogramación exige un motivo.' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'La reprogramación exige un motivo.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const orden = await this.prisma.ordenPreventiva.findUnique({ where: { id } });
     if (!orden) {
@@ -366,7 +392,10 @@ export class PreventivoService {
       data: {
         fechaProgramada: nueva,
         estado: 'REPROGRAMADA',
-        reprogramaciones: [...previas, { fechaAnterior: orden.fechaProgramada, fechaNueva: nueva, motivo: motivo.trim(), usuarioId: actor.id }] as Prisma.InputJsonValue,
+        reprogramaciones: [
+          ...previas,
+          { fechaAnterior: orden.fechaProgramada, fechaNueva: nueva, motivo: motivo.trim(), usuarioId: actor.id },
+        ] as Prisma.InputJsonValue,
       },
     });
     return { estado: 'REPROGRAMADA' };
@@ -408,7 +437,10 @@ export class PreventivoService {
     const categoria = await this.prisma.categoria.findFirst({ where: { deletedAt: null } });
     const prioridad = await this.prisma.prioridad.findFirst();
     if (!categoria || !prioridad || !orden.equipo.ubicacionId) {
-      throw new HttpException({ code: 'conflict', message: 'Faltan catálogos o la ubicación del equipo.' }, HttpStatus.CONFLICT);
+      throw new HttpException(
+        { code: 'conflict', message: 'Faltan catálogos o la ubicación del equipo.' },
+        HttpStatus.CONFLICT,
+      );
     }
     const numero = await this.siguiente('MA');
     const ticket = await this.prisma.ticket.create({
@@ -506,7 +538,10 @@ export class PreventivoService {
   async registrarDelegado(actorId: string, delegadoId: string, areaId: string) {
     const actor = await this.prisma.usuario.findUnique({ where: { id: actorId } });
     if (!actor?.esJefeArea && actor?.rol !== 'ADMINISTRADOR') {
-      throw new HttpException({ code: 'forbidden', message: 'Solo el jefe del área registra delegados.' }, HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        { code: 'forbidden', message: 'Solo el jefe del área registra delegados.' },
+        HttpStatus.FORBIDDEN,
+      );
     }
     if (actor.esJefeArea && actor.rol !== 'ADMINISTRADOR' && actor.areaId !== areaId) {
       throw new HttpException({ code: 'forbidden', message: 'Solo puedes delegar en tu área.' }, HttpStatus.FORBIDDEN);
@@ -520,7 +555,7 @@ export class PreventivoService {
 
   delegados(areaId?: string) {
     return this.prisma.delegadoArea.findMany({
-      where: { activo: true, ...(areaId ? { areaId } : {}) },
+      where: { activo: true, delegado: { deletedAt: null }, ...(areaId ? { areaId } : {}) },
       include: { delegado: { select: { nombre: true } }, area: { select: { nombre: true } } },
     });
   }

@@ -123,7 +123,7 @@ export function UsuariosPage() {
           </div>
         ) : (
           <div className="tabla-scroll">
-            <table className="tabla-sis tabla-usuarios">
+            <table className="tabla-sis tabla-usuarios tabla-usuarios-tarjetas">
               <thead>
                 <tr>
                   <th>Nombre</th>
@@ -168,7 +168,11 @@ export function UsuariosPage() {
                         onChange={(valor) => void cambiarRol(usuario.id, valor)}
                       />
                     </td>
-                    <td>
+                    <td
+                      className={
+                        usuario.rol === 'TECNICO' || usuario.rol === 'ADMINISTRADOR' ? undefined : 'celda-vacia'
+                      }
+                    >
                       {usuario.rol === 'TECNICO' ? (
                         <Select
                           mode="multiple"

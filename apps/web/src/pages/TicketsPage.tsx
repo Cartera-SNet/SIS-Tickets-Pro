@@ -5,7 +5,7 @@ import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-rout
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { ETIQUETA_ESTADO, claseAns, claseEstado, claseNivel, etiquetaEstado, restanteAns } from '../ui/etiquetas';
-import { quienAtiende } from '../ui/asis';
+import { marcaTecnicoPedido, quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
 
 type Ticket = {
@@ -234,7 +234,12 @@ export function TicketsPage() {
                         {ticket.canal === 'WHATSAPP' ? 'WhatsApp' : 'Web'}
                       </span>
                     </td>
-                    <td>{quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })}</td>
+                    <td>
+                      {quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })}
+                      {!ticket.responsableNombre && marcaTecnicoPedido(ticket.asisEstado) && (
+                        <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(ticket.asisEstado)}</span>
+                      )}
+                    </td>
                     <td className={claseAns(ticket.fechaObjetivoSolucion)}>
                       {restanteAns(ticket.fechaObjetivoSolucion)}
                     </td>

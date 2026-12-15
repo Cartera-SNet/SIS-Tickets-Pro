@@ -132,7 +132,9 @@ export class ReportesService {
     const aTiempo = conMeta.filter((ticket) => ticket.fechaResolucion! <= ticket.fechaObjetivoSolucion!).length;
     const cumplimientoAns = conMeta.length ? Math.round((aTiempo / conMeta.length) * 1000) / 10 : 0;
     const conversaciones = await this.prisma.conversacionIa.findMany({ select: { decisiones: true }, take: 500 });
-    const resueltosPorIa = conversaciones.filter((fila) => JSON.stringify(fila.decisiones).includes('resuelto_n1')).length;
+    const resueltosPorIa = conversaciones.filter((fila) =>
+      JSON.stringify(fila.decisiones).includes('resuelto_n1'),
+    ).length;
     const equipos = await this.prisma.ticket.groupBy({
       by: ['equipoId'],
       where: { equipoId: { not: null }, deletedAt: null },
@@ -156,7 +158,10 @@ export class ReportesService {
   async trazabilidadPorNumero(numeroRaw: string) {
     const numero = numeroRaw.trim().toUpperCase();
     if (!numero) {
-      throw new HttpException({ code: 'validation_error', message: 'Indica el número del ticket.' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'Indica el número del ticket.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const ticket = await this.prisma.ticket.findFirst({
       where: {
@@ -181,7 +186,10 @@ export class ReportesService {
       },
     });
     if (!ticket) {
-      throw new HttpException({ code: 'not_found', message: `No se encontró el ticket ${numero}.` }, HttpStatus.NOT_FOUND);
+      throw new HttpException(
+        { code: 'not_found', message: `No se encontró el ticket ${numero}.` },
+        HttpStatus.NOT_FOUND,
+      );
     }
 
     const eventos = [
@@ -248,7 +256,6 @@ export class ReportesService {
     };
   }
 
-
   /** Libro de Excel con todas las solicitudes y mantenimientos del periodo, listo para que la parte administrativa lo analice. */
   async informeExcel(desdeTexto: string | undefined, hastaTexto: string | undefined, generadoPor: string) {
     const { desde, hasta } = rangoDeFechas(desdeTexto, hastaTexto);
@@ -295,14 +302,28 @@ export class ReportesService {
         estado: true,
         fechaProgramada: true,
         plan: { select: { nombre: true, tipoEquipo: true, frecuencia: true } },
-        equipo: { select: { placa: true, serial: true, tipo: true, marca: true, modelo: true, sede: { select: { nombre: true } } } },
+        equipo: {
+          select: {
+            placa: true,
+            serial: true,
+            tipo: true,
+            marca: true,
+            modelo: true,
+            sede: { select: { nombre: true } },
+          },
+        },
         tecnico: { select: { nombre: true } },
       },
     });
     const ahora = new Date();
     const solicitudes = tickets.map((ticket) => {
       const equipoFicha = ticket.equipo
-        ? [ticket.equipo.placa, [ticket.equipo.tipo, ticket.equipo.marca, ticket.equipo.modelo].filter(Boolean).join(' ')].filter(Boolean).join(' · ')
+        ? [
+            ticket.equipo.placa,
+            [ticket.equipo.tipo, ticket.equipo.marca, ticket.equipo.modelo].filter(Boolean).join(' '),
+          ]
+            .filter(Boolean)
+            .join(' · ')
         : null;
       return enriquecer(
         {
@@ -340,7 +361,13 @@ export class ReportesService {
       plan: orden.plan.nombre,
       tipoEquipo: orden.plan.tipoEquipo,
       frecuencia: orden.plan.frecuencia,
-      equipo: [orden.equipo.placa ?? orden.equipo.serial, [orden.equipo.tipo, orden.equipo.marca, orden.equipo.modelo].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'Sin identificar',
+      equipo:
+        [
+          orden.equipo.placa ?? orden.equipo.serial,
+          [orden.equipo.tipo, orden.equipo.marca, orden.equipo.modelo].filter(Boolean).join(' '),
+        ]
+          .filter(Boolean)
+          .join(' · ') || 'Sin identificar',
       sede: orden.equipo.sede?.nombre ?? null,
       tecnico: orden.tecnico?.nombre ?? null,
       fechaProgramada: orden.fechaProgramada,
@@ -357,7 +384,8 @@ export class ReportesService {
       logo: leerLogoEmpresa('SIS'),
       nombreEstado: (codigo) => (ESTADO_TICKET as Record<string, string>)[codigo] ?? codigo,
       nombreEstadoOrden: (codigo) => (ESTADO_ORDEN as Record<string, string>)[codigo] ?? codigo,
-      nombreFrecuencia: (codigo) => ({ TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual' })[codigo as 'ANUAL'] ?? codigo,
+      nombreFrecuencia: (codigo) =>
+        ({ TRIMESTRAL: 'Trimestral', SEMESTRAL: 'Semestral', ANUAL: 'Anual' })[codigo as 'ANUAL'] ?? codigo,
     });
     registrar('info', 'Informe de Excel generado', {
       evento: 'informe_excel_generado',
@@ -375,7 +403,7 @@ export class ReportesService {
       where: {
         deletedAt: null,
         activo: true,
-        rol: { in: ['TECNICO', 'ADMINISTRADOR'] },
+        rol: 'TECNICO',
         ...(tecnicoId ? { id: tecnicoId } : {}),
       },
       select: {
@@ -497,7 +525,6 @@ export class ReportesController {
   trazabilidad(@Query('numero') numero?: string) {
     return this.reportes.trazabilidadPorNumero(numero ?? '');
   }
-
 
   @Get('informe-excel')
   @CualquierPermiso('reportes.ver')

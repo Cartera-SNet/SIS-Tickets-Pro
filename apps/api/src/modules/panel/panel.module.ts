@@ -186,23 +186,36 @@ export class PanelService {
       responsableId: null,
       OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' as const } }],
     };
-    const [sinAsignar, sinAsignarLista, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] = await Promise.all([
-      this.prisma.ticket.count({ where: { ...abiertos, ...sinAtendedor } }),
-      this.prisma.ticket.findMany({
-        where: { ...abiertos, ...sinAtendedor },
-        orderBy: [{ nivel: 'desc' }, { fechaCreacion: 'asc' }],
-        take: 6,
-        select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
-      }),
-      this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
-      this.prisma.ticket.count({ where: { deletedAt: null, estado: 'FIRMA_RECHAZADA' } }),
-      this.prisma.usuario.findMany({
-        where: { rol: 'TECNICO', activo: true, deletedAt: null },
-        select: { id: true, nombre: true },
-        orderBy: { nombre: 'asc' },
-      }),
-      this.prisma.usuario.count({ where: { rol: 'TECNICO', activo: true, deletedAt: null, niveles: { none: {} } } }),
-    ]);
+    const [sinAsignar, sinAsignarLista, pidenTecnico, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] =
+      await Promise.all([
+        this.prisma.ticket.count({ where: { ...abiertos, ...sinAtendedor } }),
+        this.prisma.ticket.findMany({
+          where: { ...abiertos, ...sinAtendedor },
+          orderBy: [{ nivel: 'desc' }, { fechaCreacion: 'asc' }],
+          take: 6,
+          select: {
+            id: true,
+            numero: true,
+            titulo: true,
+            nivel: true,
+            estado: true,
+            asisEstado: true,
+            fechaObjetivoSolucion: true,
+          },
+        }),
+        // Casos donde la persona pidió técnico (o ASIS lo derivó) y todavía nadie los atiende.
+        this.prisma.ticket.count({
+          where: { ...abiertos, responsableId: null, asisEstado: { in: ['TECNICO_SOLICITADO', 'DERIVADO'] } },
+        }),
+        this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
+        this.prisma.ticket.count({ where: { deletedAt: null, estado: 'FIRMA_RECHAZADA' } }),
+        this.prisma.usuario.findMany({
+          where: { rol: 'TECNICO', activo: true, deletedAt: null },
+          select: { id: true, nombre: true },
+          orderBy: { nombre: 'asc' },
+        }),
+        this.prisma.usuario.count({ where: { rol: 'TECNICO', activo: true, deletedAt: null, niveles: { none: {} } } }),
+      ]);
     const cargas = await this.prisma.ticket.groupBy({
       by: ['responsableId'],
       where: { ...abiertos, responsableId: { in: tecnicos.map((tecnico) => tecnico.id) } },
@@ -212,6 +225,7 @@ export class PanelService {
     return {
       rol: 'ADMINISTRADOR' as const,
       sinAsignar,
+      pidenTecnico,
       vencidos,
       firmasRechazadas,
       tecnicosSinNivel,

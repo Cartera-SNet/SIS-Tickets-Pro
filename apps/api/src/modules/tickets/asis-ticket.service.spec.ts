@@ -170,7 +170,7 @@ describe('ASIS atiende un ticket', () => {
 
 describe('pedir técnico y «ya quedó»', () => {
   it('pedir técnico avisa a los administradores y deja constancia en el chat', async () => {
-    const { servicio, mensajesCreados, avisados, prisma } = montar();
+    const { servicio, mensajesCreados, avisados, prisma } = montar({ previosAsis: 2 });
     const resultado = await servicio.pedirTecnico('u1', 't1');
     expect(resultado.estado).toBe('TECNICO_SOLICITADO');
     expect(prisma.ticket.update).toHaveBeenCalledWith({
@@ -179,6 +179,13 @@ describe('pedir técnico y «ya quedó»', () => {
     });
     expect(mensajesCreados[0]!.contenido).toContain('pedí un técnico');
     expect(avisados.find((a) => a.evento === 'tecnico_solicitado')?.titulo).toContain('Ana Pérez pide un técnico');
+  });
+
+  it('pedir técnico antes de la 2.ª respuesta de ASIS se rechaza y no cambia nada', async () => {
+    const { servicio, avisos, prisma } = montar({ previosAsis: 1 });
+    await expect(servicio.pedirTecnico('u1', 't1')).rejects.toMatchObject({ status: 409 });
+    expect(prisma.ticket.update).not.toHaveBeenCalled();
+    expect(avisos.avisar).not.toHaveBeenCalled();
   });
 
   it('pedir técnico dos veces no repite el aviso', async () => {

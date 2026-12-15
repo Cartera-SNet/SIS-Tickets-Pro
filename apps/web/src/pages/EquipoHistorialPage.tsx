@@ -4,6 +4,7 @@ import { useAlerta } from '../ui/alerta';
 import { Link, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { claseEstado, etiquetaEstado } from '../ui/etiquetas';
+import { CargandoOError } from '../ui/Cargando';
 
 /**
  * Pantalla del documento v3.1: historial por equipo.
@@ -77,7 +78,7 @@ export function EquipoHistorialPage() {
   if (!historial) {
     return (
       <section>
-        <p>{errorCarga || 'Cargando el historial del equipo…'}</p>
+        <CargandoOError error={errorCarga} texto="Cargando el historial del equipo…" />
         <Link to="/preventivo">Volver a preventivo</Link>
       </section>
     );
@@ -127,15 +128,11 @@ export function EquipoHistorialPage() {
             </tr>
             <tr>
               <th style={{ textAlign: 'left' }}>Empresa</th>
-              <td>
-                {equipo.empresa ? `${equipo.empresa.codigo} · ${equipo.empresa.nombre}` : '—'}
-              </td>
+              <td>{equipo.empresa ? `${equipo.empresa.codigo} · ${equipo.empresa.nombre}` : '—'}</td>
             </tr>
             <tr>
               <th style={{ textAlign: 'left' }}>Sede / área</th>
-              <td>
-                {[equipo.sede?.nombre, equipo.area?.nombre].filter(Boolean).join(' · ') || '—'}
-              </td>
+              <td>{[equipo.sede?.nombre, equipo.area?.nombre].filter(Boolean).join(' · ') || '—'}</td>
             </tr>
             <tr>
               <th style={{ textAlign: 'left' }}>Estado</th>
@@ -209,7 +206,7 @@ export function EquipoHistorialPage() {
             Tickets MA asociados a este equipo (fallas reportadas / atención correctiva).
           </p>
           {historial.correctivos.length === 0 ? (
-            <p>Sin tickets correctivos vinculados a este equipo.</p>
+            <p className="vacio-suave">Sin tickets correctivos vinculados a este equipo.</p>
           ) : (
             <div className="tabla-scroll">
               <table className="tabla-sis">

@@ -9,6 +9,7 @@ import {
 import { Button } from 'antd';
 import { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { marcaTecnicoPedido } from '../../ui/asis';
 import { claseAns, claseNivel, restanteAns } from '../../ui/etiquetas';
 import { FilaKpis, type DatosKpi } from './Kpi';
 import { usePanel } from './usePanel';
@@ -34,6 +35,7 @@ type PanelMesa = {
 type PanelAdmin = {
   rol: 'ADMINISTRADOR';
   sinAsignar: number;
+  pidenTecnico: number;
   vencidos: number;
   firmasRechazadas: number;
   tecnicosSinNivel: number;
@@ -42,6 +44,7 @@ type PanelAdmin = {
     numero: string;
     titulo: string;
     nivel: string;
+    asisEstado?: string | null;
     fechaObjetivoSolucion: string | null;
   }[];
   carga: { nombre: string; abiertos: number }[];
@@ -130,6 +133,14 @@ export function InicioAdmin() {
   ];
 
   const avisos: { clave: string; texto: string; ruta: string; accion: string }[] = [];
+  if (mio.pidenTecnico > 0) {
+    avisos.push({
+      clave: 'piden-tecnico',
+      texto: `${plural(mio.pidenTecnico, 'caso espera', 'casos esperan')} un técnico`,
+      ruta: '/tickets/asignacion',
+      accion: 'Asignar',
+    });
+  }
   if (mio.vencidos > 0) {
     avisos.push({
       clave: 'vencidos',
@@ -191,6 +202,9 @@ export function InicioAdmin() {
                     <span className={claseNivel(caso.nivel)}>{caso.nivel}</span>
                     <span className="caso-texto">
                       <strong>{caso.numero}</strong> · {caso.titulo}
+                      {marcaTecnicoPedido(caso.asisEstado) && (
+                        <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(caso.asisEstado)}</span>
+                      )}
                     </span>
                     <span className={`caso-estado ${claseAns(caso.fechaObjetivoSolucion)}`}>
                       {restanteAns(caso.fechaObjetivoSolucion)}

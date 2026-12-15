@@ -92,7 +92,7 @@ export function ConocimientoPage() {
             ))}
           </tbody>
         </table>
-        {articulos.length === 0 && <p>No hay artículos todavía.</p>}
+        {articulos.length === 0 && <p className="vacio-suave">No hay artículos todavía.</p>}
       </article>
 
       <Form className="panel-tarjeta" layout="vertical" onFinish={crear} style={{ maxWidth: 560 }}>

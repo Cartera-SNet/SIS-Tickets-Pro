@@ -169,12 +169,16 @@ export function ActasPage() {
             ))}
           </tbody>
         </table>
-        {visibles.length === 0 && <p>No hay actas con este filtro.</p>}
+        {visibles.length === 0 && <p className="vacio-suave">No hay actas con este filtro.</p>}
       </article>
 
       <Form className="panel-tarjeta" layout="vertical" onFinish={generar} style={{ maxWidth: 640 }}>
         <h2>Generar acta</h2>
-        <Form.Item name="ticketId" label="Ticket N2 o N3" rules={[{ required: true, message: 'Pega el identificador del ticket' }]}>
+        <Form.Item
+          name="ticketId"
+          label="Ticket N2 o N3"
+          rules={[{ required: true, message: 'Pega el identificador del ticket' }]}
+        >
           <Input />
         </Form.Item>
         <Form.Item name="diagnostico" label="Diagnóstico" rules={[{ required: true, min: 4 }]}>
