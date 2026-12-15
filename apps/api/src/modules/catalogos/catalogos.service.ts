@@ -1,5 +1,8 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { PrismaService } from '../../prisma/prisma.service';
+import { normalizarNombre } from '../actas/logo-empresa';
 
 const SEDES_SIMULADAS = [
   {
@@ -48,6 +51,63 @@ export class CatalogosService {
 
   async crearSede(nombre: string, codigo?: string) {
     return this.prisma.sede.create({ data: { nombre: nombre.trim(), codigo: codigo?.trim() || null } });
+  }
+
+  /**
+   * Guarda el logo de la empresa/sede para el PDF del acta y actualiza el índice de logos.
+   */
+  async guardarLogoSede(
+    sedeId: string,
+    archivo: { originalname: string; buffer: Buffer; mimetype: string; size: number },
+  ) {
+    const sede = await this.prisma.sede.findFirst({ where: { id: sedeId, deletedAt: null, activo: true } });
+    if (!sede) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró la sede.' }, HttpStatus.NOT_FOUND);
+    }
+    const mime = (archivo.mimetype || '').toLowerCase();
+    if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp'].includes(mime)) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'El logo debe ser PNG, JPG o WEBP.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (archivo.size > 2 * 1024 * 1024) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'El logo no puede superar 2 MB.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
+    const nombreArchivo = `sede-${sede.id}.${ext}`;
+    for (const carpeta of carpetasLogos()) {
+      mkdirSync(carpeta, { recursive: true });
+      writeFileSync(join(carpeta, nombreArchivo), archivo.buffer);
+      actualizarIndiceLogos(carpeta, nombreArchivo, sede.nombre);
+    }
+    return this.prisma.sede.update({
+      where: { id: sede.id },
+      data: { logoArchivo: nombreArchivo },
+      select: { id: true, nombre: true, logoArchivo: true },
+    });
+  }
+
+  /** Lee el logo guardado de una sede (para vista previa en Configuración). */
+  async logoSedeArchivo(sedeId: string): Promise<{ buffer: Buffer; mime: string; nombre: string } | null> {
+    const sede = await this.prisma.sede.findFirst({
+      where: { id: sedeId, deletedAt: null },
+      select: { logoArchivo: true },
+    });
+    if (!sede?.logoArchivo) return null;
+    const nombre = basename(sede.logoArchivo);
+    for (const carpeta of carpetasLogos()) {
+      const ruta = join(carpeta, nombre);
+      if (!existsSync(ruta)) continue;
+      const buffer = readFileSync(ruta);
+      const ext = nombre.split('.').pop()?.toLowerCase();
+      const mime = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : ext === 'webp' ? 'image/webp' : 'image/png';
+      return { buffer, mime, nombre };
+    }
+    return null;
   }
 
   async crearUbicacion(sedeId: string, nombre: string, piso?: string, puesto?: string) {
@@ -210,4 +270,39 @@ export class CatalogosService {
     }
     return { origen: 'simulado', creadas, sinCambios, conflictos };
   }
+}
+
+function carpetasLogos(): string[] {
+  const upload = resolve(process.env.UPLOAD_DIR ?? './uploads', 'logos-empresas');
+  const web = resolve(process.env.WEB_DIST_DIR ?? join(__dirname, '../../../../web/dist'), 'logos-empresas');
+  const publico = resolve(__dirname, '../../../../web/public/logos-empresas');
+  return [...new Set([upload, web, publico])];
+}
+
+function actualizarIndiceLogos(carpeta: string, archivo: string, nombreSede: string) {
+  const ruta = join(carpeta, 'empresas.json');
+  let lista: { porDefecto?: string; empresas?: { logo: string; nombres: string[] }[] } = {
+    porDefecto: 'sis.png',
+    empresas: [{ logo: 'sis.png', nombres: ['SIS', 'Servicios Integrales en Sistemas'] }],
+  };
+  try {
+    lista = JSON.parse(readFileSync(ruta, 'utf8')) as typeof lista;
+  } catch {
+    // Se crea el índice si aún no existe en esa carpeta.
+  }
+  const empresas = lista.empresas ?? [];
+  const alias = nombreSede.trim();
+  const clave = normalizarNombre(alias);
+  const existente = empresas.find((fila) => fila.logo === archivo || fila.nombres.some((n) => normalizarNombre(n) === clave));
+  if (existente) {
+    existente.logo = basename(archivo);
+    if (!existente.nombres.some((n) => normalizarNombre(n) === clave)) {
+      existente.nombres.push(alias);
+    }
+  } else {
+    empresas.push({ logo: basename(archivo), nombres: [alias] });
+  }
+  lista.empresas = empresas;
+  if (!lista.porDefecto) lista.porDefecto = 'sis.png';
+  writeFileSync(ruta, `${JSON.stringify(lista, null, 2)}\n`, 'utf8');
 }

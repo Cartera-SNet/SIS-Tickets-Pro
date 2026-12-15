@@ -7,6 +7,7 @@ import './ingreso.css';
 
 type Servidor = { descripcion: string };
 type Empresa = { cod: string; nombre: string; sede: string; servidor?: string };
+type SedeLocal = { id: string; nombre: string };
 
 /** Dos servidores pueden tener empresas con el mismo código: la clave incluye el servidor. */
 const llave = (empresa: Empresa) => `${empresa.servidor ?? ''}|${empresa.cod}`;
@@ -16,6 +17,10 @@ export function LoginPage() {
   const navigate = useNavigate();
   /** Google está apagado por defecto: el botón solo sale si el servidor lo activa. */
   const [googleActivo, setGoogleActivo] = useState(false);
+  const [modoCorreo, setModoCorreo] = useState(false);
+  const [correoGoogle, setCorreoGoogle] = useState('');
+  const [sedeGoogle, setSedeGoogle] = useState('');
+  const [sedesLocales, setSedesLocales] = useState<SedeLocal[]>([]);
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
   const [servidor, setServidor] = useState('');
@@ -57,6 +62,9 @@ export function LoginPage() {
     api<{ google: boolean }>('/api/auth/opciones')
       .then((opciones) => setGoogleActivo(opciones.google === true))
       .catch(() => setGoogleActivo(false));
+    api<{ sedes: SedeLocal[] }>('/api/auth/catalogo')
+      .then((catalogo) => setSedesLocales(catalogo.sedes ?? []))
+      .catch(() => setSedesLocales([]));
   }, []);
 
   useEffect(() => {
@@ -137,20 +145,37 @@ export function LoginPage() {
     setError('');
   }
 
-  /** Entra con la cuenta de Google (sirve un @gmail.com o un correo de empresa que use Google). */
-  async function entrarConGoogle() {
+  /**
+   * Segunda vía de ingreso: solo correo + empresa. Esculapio sigue siendo la principal.
+   * Google confirma la identidad; no se pide contraseña aquí.
+   */
+  async function entrarConCorreo(evento: FormEvent) {
+    evento.preventDefault();
+    if (ocupado) return;
+    const correo = correoGoogle.trim().toLowerCase();
+    if (!correo) return setError('Escribe tu correo');
+    if (!sedeGoogle) return setError('Selecciona la empresa a la que perteneces');
     setError('');
     setOcupado(true);
     try {
       const inicio = await api<{ state: string; modo: string; url: string }>('/api/auth/google/iniciar', {
         method: 'POST',
+        body: { correo, sedeId: sedeGoogle },
       });
       if (inicio.modo === 'mock') {
-        const callback = await api<{ token: string }>('/api/auth/google/callback', {
+        const callback = await api<{ listo?: boolean; token?: string }>('/api/auth/google/callback', {
           method: 'POST',
           body: { state: inicio.state },
         });
-        navigate(`/acceso?token=${encodeURIComponent(callback.token)}`);
+        if (callback.listo) {
+          navigate('/');
+          return;
+        }
+        if (callback.token) {
+          navigate(`/acceso?token=${encodeURIComponent(callback.token)}`);
+          return;
+        }
+        setError('No se pudo completar el ingreso con correo.');
         return;
       }
       try {
@@ -201,7 +226,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {!enEmpresas && (
+        {!enEmpresas && !modoCorreo && (
           <>
             <form onSubmit={(evento) => void conectar(evento)} noValidate>
               <div className="ing-grupo">
@@ -303,13 +328,100 @@ export function LoginPage() {
             {googleActivo && (
               <>
                 <div className="ing-separador">o</div>
-                <button type="button" className="ing-otro" disabled={ocupado} onClick={() => void entrarConGoogle()}>
+                <button
+                  type="button"
+                  className="ing-otro"
+                  disabled={ocupado}
+                  onClick={() => {
+                    setModoCorreo(true);
+                    setError('');
+                  }}
+                >
                   <IconoAcceso nombre="google" className="ing-google" />
-                  Continuar con Google
+                  Continuar con correo
                 </button>
               </>
             )}
           </>
+        )}
+
+        {!enEmpresas && modoCorreo && googleActivo && (
+          <form onSubmit={(evento) => void entrarConCorreo(evento)} noValidate>
+            <p style={{ margin: '0 0 0.85rem', fontSize: '0.9rem', color: '#5d6f88' }}>
+              Segunda vía de ingreso. Escribe tu correo y la empresa a la que perteneces; Google confirma tu identidad.
+            </p>
+            <div className="ing-grupo">
+              <label className="ing-rotulo" htmlFor="ing-correo">
+                <IconoAcceso nombre="google" className="ing-google" />
+                Correo
+              </label>
+              <div className="ing-caja">
+                <IconoAcceso nombre="usuario" className="ing-dentro" />
+                <input
+                  id="ing-correo"
+                  className="ing-campo"
+                  type="email"
+                  placeholder="correo@empresa.com"
+                  autoComplete="email"
+                  autoFocus
+                  value={correoGoogle}
+                  disabled={ocupado}
+                  onChange={(evento) => {
+                    setCorreoGoogle(evento.target.value);
+                    setError('');
+                  }}
+                />
+              </div>
+            </div>
+            <div className="ing-grupo">
+              <label className="ing-rotulo" htmlFor="ing-sede-google">
+                <IconoAcceso nombre="edificio" />
+                Empresa
+              </label>
+              <div className="ing-caja">
+                <select
+                  id="ing-sede-google"
+                  className="ing-campo"
+                  style={{ paddingLeft: '1rem' }}
+                  value={sedeGoogle}
+                  disabled={ocupado}
+                  onChange={(evento) => {
+                    setSedeGoogle(evento.target.value);
+                    setError('');
+                  }}
+                >
+                  <option value="">— Selecciona empresa —</option>
+                  {sedesLocales.map((sede) => (
+                    <option key={sede.id} value={sede.id}>
+                      {sede.nombre}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <button type="submit" className="ing-boton" disabled={ocupado}>
+              {ocupado ? (
+                <span className="ing-giro" aria-label="Conectando" />
+              ) : (
+                <>
+                  <IconoAcceso nombre="google" className="ing-google" />
+                  Continuar con Google
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="ing-otro"
+              style={{ marginTop: '0.6rem' }}
+              disabled={ocupado}
+              onClick={() => {
+                setModoCorreo(false);
+                setError('');
+              }}
+            >
+              Volver a Esculapio
+            </button>
+          </form>
         )}
 
         {enEmpresas && (

@@ -281,9 +281,29 @@ export class AuthService implements OnApplicationBootstrap {
     return { google: this.entorno.googleActivo };
   }
 
-  async iniciarGoogle() {
+  async iniciarGoogle(correo: string, sedeId: string) {
     this.exigirGoogleActivo();
     return this.enBase(async () => {
+      const correoLimpio = correo.trim().toLowerCase();
+      this.validarCorreoGoogle(correoLimpio);
+      const sede = await this.prisma.sede.findFirst({
+        where: { id: sedeId, deletedAt: null, activo: true },
+        select: { id: true, nombre: true },
+      });
+      if (!sede) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Elige la empresa / sede a la que perteneces.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const autorizado = await this.correoGoogleAutorizado(correoLimpio);
+      if (!autorizado) {
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message:
+            'Este correo no está autorizado. Usa Esculapio o pide a un administrador que te habilite el acceso por correo.',
+        });
+      }
       const { verifier, challenge } = crearPkce();
       const state = tokenOpaco();
       await this.prisma.preautenticacion.create({
@@ -292,19 +312,23 @@ export class AuthService implements OnApplicationBootstrap {
           metodo: 'GOOGLE',
           state,
           codeVerifier: verifier,
-          empresas: [],
+          empresas: { correoEsperado: correoLimpio, sedeId: sede.id, sedeNombre: sede.nombre },
           expira: new Date(Date.now() + PREAUTH_MS),
         },
       });
       return {
         state,
-        url: this.google.urlAutorizacion(state, challenge),
+        url: this.google.urlAutorizacion(state, challenge, correoLimpio),
         modo: this.entorno.googleAuthMode,
       };
     });
   }
 
-  async callbackGoogle(state: string, codigo?: string) {
+  async callbackGoogle(
+    state: string,
+    codigo: string | undefined,
+    contexto: { ip: string; userAgent: string },
+  ) {
     this.exigirGoogleActivo();
     return this.enBase(async () => {
       const previa = await this.prisma.preautenticacion.findFirst({
@@ -316,6 +340,7 @@ export class AuthService implements OnApplicationBootstrap {
           message: 'El ingreso con Google venció. Intenta de nuevo.',
         });
       }
+      const meta = metaGoogle(previa.empresas);
       let persona: { correo: string; nombre: string | null };
       try {
         persona = await this.google.intercambiarCodigo(codigo, previa.codeVerifier ?? '');
@@ -333,19 +358,78 @@ export class AuthService implements OnApplicationBootstrap {
           message: 'No pudimos confirmar tu cuenta de Google. Intenta de nuevo o ingresa con tu usuario de Esculapio.',
         });
       }
+      // En mock no hay cuenta real de Google: se usa el correo que la persona escribió.
+      if (this.google.modo === 'mock' && meta.correoEsperado) {
+        persona = { correo: meta.correoEsperado, nombre: persona.nombre ?? meta.correoEsperado };
+      }
+      const correoGoogle = persona.correo.trim().toLowerCase();
+      if (meta.correoEsperado && correoGoogle !== meta.correoEsperado) {
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message: 'El correo de Google no coincide con el que escribiste. Intenta de nuevo.',
+        });
+      }
       await this.prisma.preautenticacion.update({
         where: { id: previa.id },
-        data: { correoGoogle: persona.correo, nombre: persona.nombre ?? persona.correo },
+        data: { correoGoogle, nombre: persona.nombre ?? correoGoogle },
       });
-      return { token: state, correo: persona.correo, nombre: persona.nombre ?? persona.correo };
+      const existente = await this.prisma.usuario.findFirst({
+        where: {
+          deletedAt: null,
+          activo: true,
+          OR: [
+            { correoGoogle: { equals: correoGoogle, mode: 'insensitive' } },
+            { correoNotificaciones: { equals: correoGoogle, mode: 'insensitive' } },
+          ],
+        },
+      });
+      // Si ya tiene perfil (área), entra directo; si no, completa empresa/área en /acceso.
+      if (existente?.areaId) {
+        if (!existente.correoGoogle) {
+          await this.prisma.usuario.update({
+            where: { id: existente.id },
+            data: { correoGoogle },
+          });
+        }
+        if (meta.sedeId && existente.sedeId !== meta.sedeId) {
+          await this.prisma.usuario.update({
+            where: { id: existente.id },
+            data: { sedeId: meta.sedeId },
+          });
+        }
+        await this.prisma.preautenticacion.update({ where: { id: previa.id }, data: { usado: true } });
+        const sedeSesion = meta.sedeId || existente.sedeId;
+        const sesion = await this.abrirSesion(
+          existente.id,
+          'GOOGLE',
+          null,
+          sedeSesion,
+          contexto.ip,
+          contexto.userAgent,
+        );
+        return {
+          token: state,
+          correo: correoGoogle,
+          nombre: persona.nombre ?? existente.nombre,
+          sedeId: sedeSesion,
+          sesion,
+        };
+      }
+      return {
+        token: state,
+        correo: correoGoogle,
+        nombre: persona.nombre ?? correoGoogle,
+        sedeId: meta.sedeId,
+        sesion: null,
+      };
     });
   }
 
   async completarGoogle(entrada: {
     token: string;
-    sedeId: string;
+    sedeId?: string;
     areaId: string;
-    correoNotificaciones: string;
+    correoNotificaciones?: string;
     ip: string;
     userAgent: string;
   }) {
@@ -355,6 +439,15 @@ export class AuthService implements OnApplicationBootstrap {
       if (!previa.correoGoogle) {
         throw new UnauthorizedException({ code: 'unauthenticated', message: 'Falta confirmar el correo de Gmail.' });
       }
+      const meta = metaGoogle(previa.empresas);
+      const sedeId = entrada.sedeId || meta.sedeId;
+      if (!sedeId) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Elige la empresa / sede a la que perteneces.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      const correoAvisos = (entrada.correoNotificaciones ?? previa.correoGoogle).trim().toLowerCase();
       const requiere = await this.gmailRequiereAprobacion();
       const existente = await this.prisma.usuario.findUnique({ where: { correoGoogle: previa.correoGoogle } });
       const usuario =
@@ -363,16 +456,57 @@ export class AuthService implements OnApplicationBootstrap {
           data: {
             nombre: normalizarNombre(previa.nombre ?? 'Colaborador'),
             correoGoogle: previa.correoGoogle,
-            correoNotificaciones: entrada.correoNotificaciones,
+            correoNotificaciones: correoAvisos,
             rol: 'SOLICITANTE',
             estadoAprobacion: requiere ? 'PENDIENTE' : 'APROBADO',
             tipoPersonalId: await this.tipoPorDefecto(),
-            sedeId: entrada.sedeId,
+            sedeId,
             areaId: entrada.areaId,
           },
         }));
-      return this.abrirSesion(usuario.id, 'GOOGLE', null, entrada.sedeId, entrada.ip, entrada.userAgent);
+      if (existente && (existente.sedeId !== sedeId || existente.areaId !== entrada.areaId)) {
+        await this.prisma.usuario.update({
+          where: { id: existente.id },
+          data: { sedeId, areaId: entrada.areaId, correoNotificaciones: correoAvisos },
+        });
+      }
+      return this.abrirSesion(usuario.id, 'GOOGLE', null, sedeId, entrada.ip, entrada.userAgent);
     });
+  }
+
+  private validarCorreoGoogle(correo: string) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Escribe un correo válido.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const dominio = correo.split('@')[1] ?? '';
+    const permitidos = this.entorno.googleAllowedDomains;
+    if (permitidos.length > 0 && !permitidos.includes(dominio)) {
+      throw new ForbiddenException({
+        code: 'forbidden',
+        message: `Solo se permiten correos de: ${permitidos.map((d) => `@${d}`).join(', ')}.`,
+      });
+    }
+  }
+
+  /** Correo ya registrado, o dominio corporativo habilitado para el primer ingreso. */
+  private async correoGoogleAutorizado(correo: string): Promise<boolean> {
+    const existente = await this.prisma.usuario.findFirst({
+      where: {
+        deletedAt: null,
+        activo: true,
+        OR: [
+          { correoGoogle: { equals: correo, mode: 'insensitive' } },
+          { correoNotificaciones: { equals: correo, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true },
+    });
+    if (existente) return true;
+    const dominio = correo.split('@')[1] ?? '';
+    return this.entorno.googleAllowedDomains.includes(dominio);
   }
 
   async entrarDev(usuarioId: string, ip: string, userAgent: string) {
@@ -811,4 +945,16 @@ export class AuthService implements OnApplicationBootstrap {
       throw error;
     }
   }
+}
+
+type MetaGoogle = { correoEsperado?: string; sedeId?: string; sedeNombre?: string };
+
+function metaGoogle(empresas: unknown): MetaGoogle {
+  if (!empresas || typeof empresas !== 'object' || Array.isArray(empresas)) return {};
+  const fila = empresas as Record<string, unknown>;
+  return {
+    correoEsperado: typeof fila.correoEsperado === 'string' ? fila.correoEsperado.toLowerCase() : undefined,
+    sedeId: typeof fila.sedeId === 'string' ? fila.sedeId : undefined,
+    sedeNombre: typeof fila.sedeNombre === 'string' ? fila.sedeNombre : undefined,
+  };
 }

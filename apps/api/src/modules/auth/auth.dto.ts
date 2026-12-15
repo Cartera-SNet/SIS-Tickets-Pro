@@ -35,6 +35,15 @@ export class LoginEsculapioDto {
   servidor?: string;
 }
 
+export class IniciarGoogleDto {
+  @IsEmail()
+  correo!: string;
+
+  /** Empresa / sede a la que pertenece (catálogo local). */
+  @IsUUID()
+  sedeId!: string;
+}
+
 export class GoogleCallbackDto {
   @IsString()
   @MinLength(10)
@@ -52,14 +61,17 @@ export class CompletarGoogleDto {
   @MinLength(10)
   token!: string;
 
+  @IsOptional()
   @IsUUID()
-  sedeId!: string;
+  sedeId?: string;
 
   @IsUUID()
   areaId!: string;
 
+  /** Si no llega, se usa el correo de Google confirmado. */
+  @IsOptional()
   @IsEmail()
-  correoNotificaciones!: string;
+  correoNotificaciones?: string;
 }
 
 export class DevLoginDto {

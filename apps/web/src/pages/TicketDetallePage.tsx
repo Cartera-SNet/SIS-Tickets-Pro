@@ -1224,9 +1224,9 @@ export function TicketDetallePage() {
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
               <h2>Validación de la solución</h2>
               <p>
-                {ticket.nivel === 'N1'
-                  ? 'El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes inconvenientes (se reabre con tu comentario). Si no respondes a tiempo, el caso se cierra automáticamente.'
-                  : 'El técnico dejó tu caso en validación. Confirma la solución; el cierre formal queda vinculado al acta de firma N2/N3. Si aún tienes inconvenientes, indícalo para reabrir el caso.'}
+                El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes
+                inconvenientes (se reabre con tu comentario). Si no respondes a tiempo, el caso se cierra
+                automáticamente. El acta de firma, si aplica, la gestiona el soporte por separado.
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
                 <InputNumber

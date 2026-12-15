@@ -1,6 +1,25 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Req,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
+import { memoryStorage } from 'multer';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import { CatalogosService } from './catalogos.service';
@@ -137,6 +156,38 @@ export class CatalogosController {
   @CualquierPermiso('catalogos.editar')
   crearSede(@Body() cuerpo: NombreDto) {
     return this.catalogos.crearSede(cuerpo.nombre, cuerpo.codigo);
+  }
+
+  @Get('sedes/:id/logo')
+  async verLogoSede(@Param('id', ParseUUIDPipe) id: string, @Res() respuesta: Response) {
+    const logo = await this.catalogos.logoSedeArchivo(id);
+    if (!logo) {
+      throw new NotFoundException({ code: 'not_found', message: 'Esta sede no tiene logo.' });
+    }
+    respuesta.setHeader('Content-Type', logo.mime);
+    respuesta.setHeader('Cache-Control', 'public, max-age=3600');
+    respuesta.send(logo.buffer);
+  }
+
+  @Post('sedes/:id/logo')
+  @CualquierPermiso('catalogos.editar')
+  @UseInterceptors(
+    FileInterceptor('archivo', {
+      storage: memoryStorage(),
+      limits: { fileSize: 2 * 1024 * 1024 },
+    }),
+  )
+  logoSede(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() archivo: { originalname: string; buffer: Buffer; mimetype: string; size: number },
+  ) {
+    if (!archivo) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Selecciona un archivo de logo.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return this.catalogos.guardarLogoSede(id, archivo);
   }
 
   @Post('ubicaciones')

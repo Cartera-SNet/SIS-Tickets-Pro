@@ -44,7 +44,7 @@ export interface LlmProvider {
 
 export interface GoogleAuthProvider {
   readonly modo: 'mock' | 'real';
-  urlAutorizacion(state: string, codeChallenge: string): string;
+  urlAutorizacion(state: string, codeChallenge: string, loginHint?: string): string;
   /** Cambia el código que devuelve Google por el correo y el nombre de la persona. */
   intercambiarCodigo(codigo: string | undefined, codeVerifier: string): Promise<{ correo: string; nombre: string | null }>;
 }

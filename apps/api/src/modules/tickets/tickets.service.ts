@@ -958,19 +958,8 @@ export class TicketsService {
     const estuvoEnSitio =
       ticket.estado === 'EN_SITIO' ||
       ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
-    let destino: EstadoTicket = entrada.confirmar ? 'CERRADO' : 'REABIERTO';
-    if (entrada.confirmar && (estuvoEnSitio || ticket.actas.length > 0)) {
-      if (ticket.actas.length === 0) {
-        throw new HttpException(
-          {
-            code: 'conflict',
-            message: 'Este caso se cierra con acta de firma. El soporte N2/N3 debe generar el acta primero.',
-          },
-          HttpStatus.CONFLICT,
-        );
-      }
-      destino = 'PENDIENTE_DE_FIRMA';
-    }
+    // Confirmar cierra el ticket; el acta/firma es opcional y la gestiona el técnico por separado.
+    const destino: EstadoTicket = entrada.confirmar ? 'CERRADO' : 'REABIERTO';
     const decision = puedeTransicionar(ticket.estado as EstadoTicket, destino, {
       estuvoEnSitio,
       actaFirmada: false,

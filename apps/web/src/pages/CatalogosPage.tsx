@@ -17,7 +17,7 @@ type Prioridad = {
   solucionUnidad: string;
 };
 type Tipo = { id: string; nombre: string };
-type Sede = { id: string; nombre: string };
+type Sede = { id: string; nombre: string; logoArchivo?: string | null };
 type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 type Sync = {
   creadas: string[];
@@ -113,6 +113,31 @@ export function CatalogosPage() {
     }
   }
 
+  async function subirLogo(sedeId: string, archivo: File | undefined) {
+    if (!archivo) return;
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo, archivo.name);
+    const csrf = document.cookie.match(/(?:^|; )sis_csrf=([^;]*)/)?.[1];
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (csrf) headers['x-csrf-token'] = decodeURIComponent(csrf);
+    try {
+      const respuesta = await fetch(`/api/catalogos/sedes/${sedeId}/logo`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: cuerpo,
+      });
+      const json = (await respuesta.json()) as { error?: { message?: string } };
+      if (!respuesta.ok) {
+        throw new Error(json.error?.message ?? 'No se pudo guardar el logo.');
+      }
+      alertar('Logo de empresa actualizado.', 'success');
+      cargar();
+    } catch (error) {
+      alertar(error instanceof Error ? error.message : 'No se pudo guardar el logo.', 'error');
+    }
+  }
+
   async function alta(valores: {
     nombre: string;
     celular: string;
@@ -187,6 +212,63 @@ export function CatalogosPage() {
           )}
         </article>
       </div>
+
+      <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
+        <div className="panel-titulo">
+          <h2>Logos de empresa</h2>
+          <span className="chip-suave">{sedes.length} sedes</span>
+        </div>
+        <p>
+          Sube el logo que aparece en el PDF del acta. Formatos PNG, JPG o WEBP (máx. 2 MB). Si no hay logo, se usa el
+          de SIS.
+        </p>
+        {sedes.length === 0 ? (
+          <p className="vacio-suave">Aún no hay sedes/empresas en el catálogo.</p>
+        ) : (
+          <table className="tabla-sis">
+            <thead>
+              <tr>
+                <th>Empresa / sede</th>
+                <th>Logo</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {sedes.map((sede) => (
+                <tr key={sede.id}>
+                  <td>{sede.nombre}</td>
+                  <td>
+                    {sede.logoArchivo ? (
+                      <img
+                        src={`/api/catalogos/sedes/${sede.id}/logo`}
+                        alt={`Logo ${sede.nombre}`}
+                        style={{ maxHeight: 40, maxWidth: 120, objectFit: 'contain' }}
+                      />
+                    ) : (
+                      <span className="chip-suave">Sin logo</span>
+                    )}
+                  </td>
+                  <td style={{ textAlign: 'right' }}>
+                    <label className="boton-archivo-compacto">
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        hidden
+                        onChange={(evento) => {
+                          const archivo = evento.target.files?.[0];
+                          void subirLogo(sede.id, archivo);
+                          evento.target.value = '';
+                        }}
+                      />
+                      <Button size="small">{sede.logoArchivo ? 'Cambiar' : 'Subir logo'}</Button>
+                    </label>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </article>
 
       <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
         <div className="panel-titulo">

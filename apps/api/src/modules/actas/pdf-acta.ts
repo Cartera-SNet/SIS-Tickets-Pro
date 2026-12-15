@@ -199,26 +199,27 @@ export async function construirPdf(entrada: {
   doc.polygon([537, 0], [548, 0], [595, 52], [595, 64]).fill(COLOR.turquesa);
   doc.polygon([548, 0], [595, 0], [595, 52]).fill(COLOR.verde);
 
-  // Encabezado: logo de la empresa | título | número del acta
+  // Encabezado corporativo: logo de la empresa (Configuración → Catálogos) | título | número
   const logo = leerLogoEmpresa(empresa);
   let conLogo = false;
   if (logo) {
     try {
-      doc.image(logo, 24, 13, { fit: [158, 80], align: 'center', valign: 'center' });
+      doc.image(logo, 22, 12, { fit: [162, 84], align: 'center', valign: 'center' });
       conLogo = true;
     } catch {
       conLogo = false;
     }
   }
   if (!conLogo) {
-    letra('negrita', 14, COLOR.marino).text(empresa, 24, 40, { width: 158, height: 52, align: 'center', ellipsis: true });
+    letra('negrita', 13, COLOR.marino).text(empresa, 22, 38, { width: 162, height: 52, align: 'center', ellipsis: true });
   }
   linea(194, 16, 194, 92, COLOR.marino, 1.4);
-  letra('negrita', 21, COLOR.marino)
-    .text('ACTA DE CIERRE', 210, 20, { lineBreak: false })
-    .text('DE SERVICIO', 210, 44, { lineBreak: false });
-  letra('cursiva', 11.5, COLOR.gris).text(preventivo ? 'Mantenimiento preventivo' : 'Mantenimiento correctivo', 210, 72, { lineBreak: false });
-  doc.rect(210, 89, 48, 2).fill(COLOR.verde);
+  letra('negrita', 20, COLOR.marino)
+    .text('ACTA DE CIERRE', 210, 18, { lineBreak: false })
+    .text('DE SERVICIO', 210, 42, { lineBreak: false });
+  letra('normal', 9, COLOR.gris).text('Mesa de Ayuda TI · SIS', 210, 64, { lineBreak: false });
+  letra('cursiva', 10.5, COLOR.gris).text(preventivo ? 'Mantenimiento preventivo' : 'Mantenimiento correctivo', 210, 78, { lineBreak: false });
+  doc.rect(210, 92, 48, 2).fill(COLOR.verde);
   doc.roundedRect(414, 23, 166, 70, 7).fill(COLOR.suave);
   const datosActa: [NombreIcono, string, string][] = [
     ['documento', 'ACTA', b.identificacion.numero],

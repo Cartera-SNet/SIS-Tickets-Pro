@@ -79,7 +79,9 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 
 ## Ingreso con Google (Gmail)
 
-El ingreso con Google está **apagado por defecto**: el botón no aparece y sus rutas responden «no disponible». Para encenderlo pon `GOOGLE_AUTH_ACTIVO=si` y sigue los pasos de abajo (con `GOOGLE_AUTH_MODE=real` para cuentas reales). Para apagarlo de nuevo, quita la variable o ponla en `no`; no se pierde nada del código. El botón **Continuar con Google** sirve para un @gmail.com o para un correo de empresa que use Google:
+Esculapio sigue siendo la **vía principal** de ingreso. El correo (Google) es la **segunda vía**: la persona escribe solo el correo y elige la empresa; no se pide contraseña en esa pantalla (Google confirma la identidad).
+
+El ingreso con correo está **apagado por defecto**: el botón no aparece y sus rutas responden «no disponible». Para encenderlo pon `GOOGLE_AUTH_ACTIVO=si` y sigue los pasos de abajo (con `GOOGLE_AUTH_MODE=real` para cuentas reales). Para apagarlo de nuevo, quita la variable o ponla en `no`; no se pierde nada del código.
 
 1. En [Google Cloud Console](https://console.cloud.google.com/) crea (o abre) un proyecto, entra a **APIs y servicios → Pantalla de consentimiento de OAuth** y configúrala (tipo *Externo* si los usuarios no son de un solo dominio). Los permisos que se piden son solo `openid`, `email` y `profile`.
 2. En **Credenciales → Crear credenciales → ID de cliente de OAuth**, tipo **Aplicación web**. En *URI de redireccionamiento autorizados* agrega **exactamente** `https://<tu-dominio>/auth/google/callback` (con `https`, sin barra final).
@@ -87,17 +89,18 @@ El ingreso con Google está **apagado por defecto**: el botón no aparece y sus 
 
 | Variable | Valor |
 |---|---|
-| `GOOGLE_AUTH_ACTIVO` | `si` (sin esta variable el ingreso con Google queda apagado) |
+| `GOOGLE_AUTH_ACTIVO` | `si` (sin esta variable el ingreso con correo queda apagado) |
 | `GOOGLE_AUTH_MODE` | `real` |
 | `GOOGLE_CLIENT_ID` | el ID de cliente de Google |
 | `GOOGLE_CLIENT_SECRET` | el secreto de cliente (solo en Railway, nunca en el código ni en el chat) |
 | `GOOGLE_REDIRECT_URI` | `https://<tu-dominio>/auth/google/callback`, idéntica a la del paso 2 |
+| `GOOGLE_ALLOWED_DOMAINS` | opcional: dominios corporativos separados por coma (ej. `empresa.com,grupo.com`). Sin esta lista solo entran correos ya registrados en el sistema |
 
-4. Redeploy y prueba: Ingreso → **Continuar con Google** → elige la cuenta → vuelve a la mesa de ayuda. La primera vez pide sede y área; las siguientes entra directo.
+4. Redeploy y prueba: Ingreso → **Continuar con correo** → correo + empresa → Google → vuelve a la mesa. Si el usuario ya tiene perfil, entra directo; si es el primer ingreso autorizado, completa el área.
 
 Si la pantalla de consentimiento está en modo *Pruebas*, solo entran los correos agregados como *usuarios de prueba*; para abrirlo a todos hay que publicarla.
 
-Solo se aceptan correos que Google marca como verificados. En `mock` el botón entra con una cuenta de prueba.
+Solo se aceptan correos que Google marca como verificados. En `mock` se usa el correo escrito en la pantalla (sin cuenta real de Google).
 
 ## Variables opcionales
 

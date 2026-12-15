@@ -42,10 +42,18 @@ export function GoogleRetornoPage() {
     void (async () => {
       try {
         await prepararCsrf();
-        const cuerpo = await api<{ token: string }>('/api/auth/google/callback', {
+        const cuerpo = await api<{ listo?: boolean; token?: string }>('/api/auth/google/callback', {
           method: 'POST',
           body: { state, code },
         });
+        if (cuerpo.listo) {
+          navigate('/', { replace: true });
+          return;
+        }
+        if (!cuerpo.token) {
+          setError('No se pudo completar el ingreso con correo. Vuelve a intentarlo.');
+          return;
+        }
         navigate(`/acceso?token=${encodeURIComponent(cuerpo.token)}`, { replace: true });
       } catch (fallo) {
         setError(fallo instanceof ErrorHttp || fallo instanceof Error ? fallo.message : 'No se pudo completar el ingreso con Google.');

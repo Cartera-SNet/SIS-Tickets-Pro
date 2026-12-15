@@ -179,6 +179,8 @@ model Sede {
   codigoEsculapio  String?      @map("codigo_esculapio")
   empresaId        String?      @map("empresa_id") @db.Uuid
   empresa          Empresa?     @relation(fields: [empresaId], references: [id], onDelete: Restrict)
+  /// Nombre de archivo del logo (en UPLOAD_DIR/logos-empresas o public/logos-empresas).
+  logoArchivo      String?      @map("logo_archivo")
   activo           Boolean      @default(true)
   deletedAt        DateTime?    @map("deleted_at") @db.Timestamptz(6)
   createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)

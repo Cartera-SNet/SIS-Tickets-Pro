@@ -67,9 +67,7 @@ export function puedeTransicionar(
   if (destino === 'DESCARTADO' && !contexto.motivo?.trim()) {
     return { ok: false, mensaje: 'El descarte exige un motivo.' };
   }
-  if (destino === 'CERRADO' && contexto.estuvoEnSitio) {
-    return { ok: false, mensaje: 'Un caso atendido en sitio se cierra con acta, no con confirmación simple.' };
-  }
+  // El cierre por confirmación del solicitante no exige acta ni firma; el acta la decide el técnico.
   if (destino === 'PENDIENTE_DE_FIRMA' && !contexto.estuvoEnSitio) {
     return { ok: false, mensaje: 'La firma solo aplica a una atención en sitio.' };
   }

@@ -26,6 +26,8 @@ export type Entorno = {
   googleClientId: string | null;
   googleClientSecret: string | null;
   googleRedirectUri: string | null;
+  /** Dominios de correo corporativo permitidos (vacío = solo correos ya registrados). */
+  googleAllowedDomains: string[];
   /** openai = formato «chat completions» (cualquier proveedor compatible); anthropic = API de Claude. */
   llmProveedor: 'openai' | 'anthropic';
   llmBaseUrl: string | null;
@@ -93,6 +95,10 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
     googleClientId: fuente.GOOGLE_CLIENT_ID?.trim() || null,
     googleClientSecret: fuente.GOOGLE_CLIENT_SECRET?.trim() || null,
     googleRedirectUri: fuente.GOOGLE_REDIRECT_URI?.trim() || null,
+    googleAllowedDomains: (fuente.GOOGLE_ALLOWED_DOMAINS ?? '')
+      .split(',')
+      .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+      .filter(Boolean),
     llmProveedor: (fuente.LLM_PROVIDER ?? '').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'openai',
     llmBaseUrl: fuente.LLM_BASE_URL?.trim() || null,
     llmApiKey: fuente.LLM_API_KEY?.trim() || null,

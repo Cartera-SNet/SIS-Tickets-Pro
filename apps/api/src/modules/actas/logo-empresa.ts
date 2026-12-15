@@ -31,8 +31,9 @@ export function elegirLogo(nombre: string, empresas: EntradaLogo[]): string | nu
 }
 
 function carpetas(): string[] {
+  const upload = resolve(process.env.UPLOAD_DIR ?? './uploads', 'logos-empresas');
   const web = resolve(process.env.WEB_DIST_DIR ?? join(__dirname, '../../../../web/dist'));
-  return [join(web, 'logos-empresas'), resolve(__dirname, '../../../../web/public/logos-empresas')];
+  return [upload, join(web, 'logos-empresas'), resolve(__dirname, '../../../../web/public/logos-empresas')];
 }
 
 /**

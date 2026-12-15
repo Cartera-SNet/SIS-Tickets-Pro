@@ -38,7 +38,7 @@ export function AccesoPage() {
     }
   }, [navigate, token]);
 
-  async function completarGmail(valores: { sedeId: string; areaId: string; correoNotificaciones: string }) {
+  async function completarGmail(valores: { sedeId?: string; areaId: string }) {
     try {
       await api('/api/auth/google/completar', { method: 'POST', body: { token, ...valores } });
       navigate('/acceso');
@@ -86,18 +86,18 @@ export function AccesoPage() {
         <p>Confirma dónde trabajas y cómo te avisamos. Los datos de Esculapio o del catálogo local alimentan la sesión.</p>
         {token && (
           <Form layout="vertical" onFinish={completarGmail}>
-            <Form.Item name="sedeId" label="Sede" rules={[{ required: true, message: 'Elige la sede' }]}>
-              <Select options={(catalogo?.sedes ?? []).map((sede) => ({ value: sede.id, label: sede.nombre }))} />
+            <p style={{ marginTop: 0 }}>
+              Ya confirmamos tu correo con Google. Elige el área; la empresa la indicaste al iniciar.
+            </p>
+            <Form.Item name="sedeId" label="Empresa / sede (opcional si ya la elegiste)">
+              <Select
+                allowClear
+                placeholder="Usar la empresa del ingreso"
+                options={(catalogo?.sedes ?? []).map((sede) => ({ value: sede.id, label: sede.nombre }))}
+              />
             </Form.Item>
             <Form.Item name="areaId" label="Área" rules={[{ required: true, message: 'Elige el área' }]}>
               <Select options={(catalogo?.areas ?? []).map((area) => ({ value: area.id, label: area.nombre }))} />
-            </Form.Item>
-            <Form.Item
-              name="correoNotificaciones"
-              label="Correo de notificaciones"
-              rules={[{ required: true, type: 'email', message: 'Escribe un correo válido' }]}
-            >
-              <Input />
             </Form.Item>
             <Button type="primary" htmlType="submit" block>
               Continuar

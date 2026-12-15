@@ -24,13 +24,13 @@ describe('máquina de estados', () => {
     expect(resultado.ok).toBe(true);
   });
 
-  it('un caso en sitio no se cierra sin acta', () => {
+  it('un caso en sitio puede cerrarse por confirmación sin exigir acta', () => {
     const resultado = puedeTransicionar('RESUELTO', 'CERRADO', {
       ...remoto,
       estuvoEnSitio: true,
       solucionAplicada: 'Cambio de cable.',
     });
-    expect(resultado.ok).toBe(false);
+    expect(resultado.ok).toBe(true);
   });
 
   it('la firma rechazada devuelve el caso al sitio', () => {

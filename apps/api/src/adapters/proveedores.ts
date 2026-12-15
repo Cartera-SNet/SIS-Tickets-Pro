@@ -190,12 +190,13 @@ export class LlmAnthropic implements LlmProvider {
 export class GoogleAuthMock implements GoogleAuthProvider {
   readonly modo = 'mock' as const;
 
-  urlAutorizacion(state: string, codeChallenge: string): string {
+  urlAutorizacion(state: string, codeChallenge: string, loginHint?: string): string {
     const params = new URLSearchParams({
       state,
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
     });
+    if (loginHint?.trim()) params.set('login_hint', loginHint.trim().toLowerCase());
     return `http://localhost/mock-google?${params.toString()}`;
   }
 
@@ -213,7 +214,7 @@ export class GoogleAuthReal implements GoogleAuthProvider {
     private readonly clientSecret: string | null = null,
   ) {}
 
-  urlAutorizacion(state: string, codeChallenge: string): string {
+  urlAutorizacion(state: string, codeChallenge: string, loginHint?: string): string {
     if (!this.clientId || !this.redirectUri) {
       throw new Error('Google OAuth no está configurado.');
     }
@@ -226,6 +227,7 @@ export class GoogleAuthReal implements GoogleAuthProvider {
       code_challenge: codeChallenge,
       code_challenge_method: 'S256',
     });
+    if (loginHint?.trim()) params.set('login_hint', loginHint.trim().toLowerCase());
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
   }
 

@@ -9,6 +9,7 @@ import {
   ConfirmarCelularDto,
   DevLoginDto,
   GoogleCallbackDto,
+  IniciarGoogleDto,
   LoginEsculapioDto,
   NombreDto,
   PerfilDto,
@@ -66,13 +67,32 @@ export class AuthController {
   }
 
   @Post('google/iniciar')
-  iniciarGoogle() {
-    return this.auth.iniciarGoogle();
+  iniciarGoogle(@Body() cuerpo: IniciarGoogleDto) {
+    return this.auth.iniciarGoogle(cuerpo.correo, cuerpo.sedeId);
   }
 
   @Post('google/callback')
-  callbackGoogle(@Body() cuerpo: GoogleCallbackDto) {
-    return this.auth.callbackGoogle(cuerpo.state, cuerpo.code);
+  async callbackGoogle(
+    @Body() cuerpo: GoogleCallbackDto,
+    @Req() peticion: Request,
+    @Res({ passthrough: true }) respuesta: Response,
+  ) {
+    const resultado = await this.auth.callbackGoogle(cuerpo.state, cuerpo.code, {
+      ip: ipDe(peticion),
+      userAgent: peticion.header('user-agent') ?? '',
+    });
+    if (resultado.sesion) {
+      ponerSesion(respuesta, resultado.sesion.token, resultado.sesion.csrf);
+      return { autenticado: true, listo: true, correo: resultado.correo, nombre: resultado.nombre };
+    }
+    return {
+      autenticado: false,
+      listo: false,
+      token: resultado.token,
+      correo: resultado.correo,
+      nombre: resultado.nombre,
+      sedeId: resultado.sedeId,
+    };
   }
 
   @Post('google/completar')
