@@ -29,7 +29,9 @@ export class PanelService {
       where: { fecha: { gte: inicioDia } },
       select: { decisiones: true },
     });
-    const resueltosPorIaHoy = conversacionesHoy.filter((fila) => JSON.stringify(fila.decisiones).includes('resuelto')).length;
+    const resueltosPorIaHoy = conversacionesHoy.filter((fila) =>
+      JSON.stringify(fila.decisiones).includes('resuelto'),
+    ).length;
     const actasPendientes = await this.prisma.acta.count({ where: { estado: 'PENDIENTE_DE_FIRMA' } });
     const programadas = await this.prisma.ordenPreventiva.count({ where: { fechaProgramada: { gte: inicioMes } } });
     const conActa = await this.prisma.ordenPreventiva.count({
@@ -105,6 +107,7 @@ export class PanelService {
           nivel: true,
           fechaCreacion: true,
           responsable: { select: { nombre: true } },
+          asisEstado: true,
         },
       }),
     ]);
@@ -120,6 +123,7 @@ export class PanelService {
         nivel: fila.nivel,
         fechaCreacion: fila.fechaCreacion,
         responsableNombre: fila.responsable?.nombre ?? null,
+        asisEstado: fila.asisEstado,
       })),
       generado: ahora.toISOString(),
     };

@@ -6,6 +6,7 @@ import { subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { capturarEquipoLocal } from '../lib/capturar-equipo';
 import { useAlerta } from '../ui/alerta';
+import { enMayusculas } from '../ui/asis';
 import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 
@@ -28,7 +29,7 @@ export function NuevoTicketPage() {
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
   }, [sesion?.sedeId, alertar]);
 
-  async function enviar(valores: { descripcion: string; areaId?: string }) {
+  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string }) {
     setEnviando(true);
     try {
       // Captura silenciosa para el equipo de soporte (N2/N3); el solicitante no diligencia estos datos.
@@ -40,9 +41,14 @@ export function NuevoTicketPage() {
           areaId: valores.areaId || undefined,
           equipoNombre: local?.nombre || undefined,
           equipoSerial: local?.serial || undefined,
-          titulo: valores.descripcion.trim().slice(0, 120),
+          titulo: valores.titulo.trim(),
         },
       });
+      // Cuando termina de subir las fotos, ASIS lee la solicitud (así también ve las imágenes).
+      const llamarAsis = () =>
+        sesion?.rol === 'SOLICITANTE'
+          ? api(`/api/tickets/${creado.id}/asis/iniciar`, { method: 'POST' }).catch(() => undefined)
+          : Promise.resolve(undefined);
       for (const archivo of evidencias) {
         try {
           await subirEvidenciaBase64(creado.id, archivo);
@@ -52,11 +58,13 @@ export function NuevoTicketPage() {
               ? `${error.message} El caso ${creado.numero} quedó creado; completa las evidencias en el detalle.`
               : `El caso ${creado.numero} se creó, pero no se pudo subir ${archivo.name}. Súbelo en Evidencias.`,
           );
-          navigate(`/tickets/${creado.id}`);
+          await llamarAsis();
+          navigate(`/tickets/${creado.id}?tab=hilo`);
           return;
         }
       }
-      navigate(`/tickets/${creado.id}`);
+      await llamarAsis();
+      navigate(`/tickets/${creado.id}?tab=hilo`);
     } catch (error) {
       alertar(error instanceof ErrorHttp ? error.message : 'No se pudo crear el caso.');
     } finally {
@@ -70,7 +78,7 @@ export function NuevoTicketPage() {
         <div>
           <h1>Nuevo ticket</h1>
           <p>
-            Describe qué está pasando y elige tu área.
+            Ponle un título, cuéntanos qué pasa y elige tu área.
             {sesion?.sedeNombre ? (
               <>
                 {' '}
@@ -88,11 +96,23 @@ export function NuevoTicketPage() {
         onFinishFailed={() => avisarEnVista('Completa los campos obligatorios del formulario.')}
       >
         <Form.Item
+          name="titulo"
+          label="Título"
+          normalize={(valor: string | undefined) => enMayusculas(valor ?? '')}
+          rules={[
+            { required: true, whitespace: true, message: 'Escribe un título corto' },
+            { min: 4, message: 'Escribe un título corto' },
+          ]}
+        >
+          <Input maxLength={60} placeholder="Título corto del problema" className="campo-mayusculas" />
+        </Form.Item>
+
+        <Form.Item
           name="descripcion"
           label="Qué está pasando"
           rules={[{ required: true, min: 8, message: 'Cuéntanos un poco más' }]}
         >
-          <Input.TextArea rows={4} placeholder="Describe el problema o la solicitud…" />
+          <Input.TextArea rows={3} placeholder="Describe el problema o la solicitud…" />
         </Form.Item>
 
         <Form.Item
@@ -103,11 +123,7 @@ export function NuevoTicketPage() {
           <Select
             allowClear={areas.length === 0}
             options={areas.map((item) => ({ value: item.id, label: item.nombre }))}
-            placeholder={
-              areas.length > 0
-                ? 'Elige tu área'
-                : 'Área (opcional)'
-            }
+            placeholder={areas.length > 0 ? 'Elige tu área' : 'Área (opcional)'}
           />
         </Form.Item>
 

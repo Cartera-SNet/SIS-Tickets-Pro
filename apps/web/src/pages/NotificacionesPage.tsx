@@ -4,7 +4,8 @@ import { useAlerta } from '../ui/alerta';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
-import { enlaceDeNotificacion } from '../ui/notificacion-enlace';
+import { enlaceDeNotificacion, etiquetaDeEnlace } from '../ui/notificacion-enlace';
+import { hace } from '../ui/hace';
 
 type Aviso = {
   id: string;
@@ -14,23 +15,6 @@ type Aviso = {
   evento?: string;
   entregas?: { canal: string; estado: string }[];
 };
-
-function hace(fecha: string): string {
-  const ms = Date.now() - new Date(fecha).getTime();
-  if (Number.isNaN(ms) || ms < 0) return 'ahora';
-  const min = Math.round(ms / 60000);
-  if (min < 60) return `hace ${Math.max(1, min)} min`;
-  const h = Math.floor(min / 60);
-  if (h < 48) return `hace ${h} h`;
-  return `hace ${Math.floor(h / 24)} d`;
-}
-
-function claseCanal(estado: string): string {
-  const e = estado.toUpperCase();
-  if (e.includes('FALL') || e.includes('ERROR')) return 'chip chip-peligro';
-  if (e.includes('LEIDO') || e.includes('ENTREG')) return 'chip chip-ok';
-  return 'chip chip-info';
-}
 
 export function NotificacionesPage() {
   const navigate = useNavigate();
@@ -43,7 +27,9 @@ export function NotificacionesPage() {
   function cargar() {
     api<Aviso[]>('/api/notificaciones')
       .then(setAvisos)
-      .catch((fallo: unknown) => alertar(fallo instanceof ErrorHttp ? fallo.message : 'No se cargaron los avisos.', 'error'));
+      .catch((fallo: unknown) =>
+        alertar(fallo instanceof ErrorHttp ? fallo.message : 'No se cargaron los avisos.', 'error'),
+      );
   }
 
   useEffect(() => {
@@ -62,12 +48,7 @@ export function NotificacionesPage() {
   }
 
   async function marcarTodas() {
-    for (const aviso of avisos) {
-      const leida = (aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO');
-      if (!leida) {
-        await api(`/api/notificaciones/${aviso.id}/leida`, { method: 'POST' });
-      }
-    }
+    await api('/api/notificaciones/leidas-todas', { method: 'POST' });
     cargar();
   }
 
@@ -87,7 +68,9 @@ export function NotificacionesPage() {
     return avisos.filter((aviso) => !(aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO'));
   }, [avisos, filtro]);
 
-  const sinLeer = avisos.filter((aviso) => !(aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO')).length;
+  const sinLeer = avisos.filter(
+    (aviso) => !(aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO'),
+  ).length;
 
   return (
     <section>
@@ -129,15 +112,7 @@ export function NotificacionesPage() {
                 <div className="aviso-cuerpo">
                   <strong>{aviso.titulo}</strong>
                   <p>{aviso.cuerpo}</p>
-                  {destino ? <small className="aviso-destino">Abrir conversación</small> : null}
-                </div>
-                <span className="chip">{aviso.evento?.startsWith('msg:') ? 'nuevo_mensaje' : (aviso.evento ?? 'aviso')}</span>
-                <div className="aviso-canales">
-                  {(aviso.entregas ?? [{ canal: 'WEB', estado: 'PENDIENTE' }]).map((entrega) => (
-                    <span key={`${aviso.id}-${entrega.canal}`} className={claseCanal(entrega.estado)}>
-                      {entrega.canal}
-                    </span>
-                  ))}
+                  {destino ? <small className="aviso-destino">{etiquetaDeEnlace(destino)}</small> : null}
                 </div>
                 <span className="aviso-fecha">{hace(aviso.fecha)}</span>
                 {!leida && (

@@ -1,5 +1,6 @@
 import { CheckCircleOutlined, FileTextOutlined } from '@ant-design/icons';
 import { Link, useNavigate } from 'react-router-dom';
+import { quienAtiende } from '../../ui/asis';
 import { claseNivel, etiquetaEstado } from '../../ui/etiquetas';
 import { FilaKpis } from './Kpi';
 import { usePanel } from './usePanel';
@@ -15,6 +16,7 @@ type PanelSolicitante = {
     estado: string;
     nivel: string;
     responsableNombre: string | null;
+    asisEstado?: string | null;
   }[];
 };
 
@@ -64,12 +66,12 @@ export function InicioSolicitante() {
                   <span className="caso-texto">
                     <strong>{caso.numero}</strong> · {caso.titulo}
                   </span>
-                  <span className={ESPERA_CONFIRMACION.has(caso.estado) ? 'caso-estado caso-estado-aviso' : 'caso-estado'}>
+                  <span
+                    className={ESPERA_CONFIRMACION.has(caso.estado) ? 'caso-estado caso-estado-aviso' : 'caso-estado'}
+                  >
                     {ESPERA_CONFIRMACION.has(caso.estado)
                       ? 'Confirma la solución'
-                      : caso.responsableNombre
-                        ? `${etiquetaEstado(caso.estado)} · ${caso.responsableNombre}`
-                        : etiquetaEstado(caso.estado)}
+                      : `${etiquetaEstado(caso.estado)} · ${quienAtiende({ responsable: caso.responsableNombre, asisEstado: caso.asisEstado })}`}
                   </span>
                 </Link>
               </li>

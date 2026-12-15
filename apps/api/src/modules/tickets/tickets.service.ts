@@ -14,6 +14,8 @@ import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
+import { AsisTicketService } from './asis-ticket.service';
+import { descripcionDePersona, tituloEnMayusculas } from './asis-ticket';
 
 const EXTENSIONES = new Set(['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.webp']);
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -61,6 +63,7 @@ export class TicketsService {
     private readonly avisos: AvisosService,
     private readonly tiempo: TiempoRealGateway,
     private readonly configuracion: ConfiguracionService,
+    private readonly asis: AsisTicketService,
   ) {}
 
   async listar(
@@ -110,6 +113,7 @@ export class TicketsService {
           estado: true,
           nivel: true,
           canalOrigen: true,
+          asisEstado: true,
           fechaObjetivoSolucion: true,
           categoria: { select: { nombre: true } },
           responsable: { select: { nombre: true } },
@@ -127,12 +131,13 @@ export class TicketsService {
         nivel: item.nivel,
         canal: item.canalOrigen,
         categoria: item.categoria?.nombre ?? '',
+        asisEstado: item.asisEstado,
         responsableNombre: item.responsable?.nombre ?? null,
         solicitanteNombre: item.solicitante?.nombre ?? null,
         fechaObjetivoSolucion: item.fechaObjetivoSolucion,
         actas: item.actas.map((acta) => acta.numero),
       }));
-      return { items, nextCursor: hayMas ? items.at(-1)?.id ?? null : null, limit: take };
+      return { items, nextCursor: hayMas ? (items.at(-1)?.id ?? null) : null, limit: take };
     } catch (error) {
       const texto = error instanceof Error ? error.message : '';
       if (/Can't reach database|ECONNREFUSED|P1001|P2021/.test(texto)) {
@@ -153,6 +158,10 @@ export class TicketsService {
       subcategoriaIds?: string[];
       observacionCategoria?: string;
       titulo?: string;
+      /** El solicitante escribió el título en el formulario (no lo armó el sistema). */
+      tituloPropio?: boolean;
+      /** ASIS atiende primero el caso (solo para solicitantes). */
+      asisAtiende?: boolean;
       descripcion: string;
       ubicacionId?: string;
       areaId?: string;
@@ -224,13 +233,16 @@ export class TicketsService {
       );
     }
     const descripcion =
-      nombresTipo.length > 0
-        ? `Tipos: ${nombresTipo.join(' · ')}\n\n${descripcionBase}`
-        : descripcionBase;
-    const titulo =
-      entrada.titulo?.trim() ||
-      (nombresTipo[0] ? nombresTipo[0].slice(0, 120) : descripcionBase.slice(0, 80)) ||
-      'Solicitud de mesa de ayuda';
+      nombresTipo.length > 0 ? `Tipos: ${nombresTipo.join(' · ')}\n\n${descripcionBase}` : descripcionBase;
+    const tituloPropio = Boolean(entrada.tituloPropio && entrada.titulo?.trim());
+    const titulo = tituloEnMayusculas(
+      (
+        entrada.titulo?.trim() ||
+        (nombresTipo[0] ? nombresTipo[0].slice(0, 120) : descripcionBase.slice(0, 80)) ||
+        'Solicitud de mesa de ayuda'
+      ).slice(0, 120),
+    );
+    const asisAtiende = Boolean(entrada.asisAtiende);
     const solicitante = await this.prisma.usuario.findFirst({
       where: { id: solicitanteId },
       select: { id: true, nombre: true },
@@ -262,7 +274,10 @@ export class TicketsService {
         }
       }
       if (!ubicacion) {
-        ubicacion = await tx.ubicacion.findFirst({ where: { deletedAt: null, activo: true }, orderBy: { createdAt: 'asc' } });
+        ubicacion = await tx.ubicacion.findFirst({
+          where: { deletedAt: null, activo: true },
+          orderBy: { createdAt: 'asc' },
+        });
       }
       if (!ubicacion) {
         throw new HttpException({ code: 'not_found', message: 'No se encontró la ubicación.' }, HttpStatus.NOT_FOUND);
@@ -275,7 +290,10 @@ export class TicketsService {
       }
       const prioridad = await tx.prioridad.findUnique({ where: { codigo } });
       if (!prioridad) {
-        throw new HttpException({ code: 'not_found', message: 'No hay prioridades configuradas.' }, HttpStatus.NOT_FOUND);
+        throw new HttpException(
+          { code: 'not_found', message: 'No hay prioridades configuradas.' },
+          HttpStatus.NOT_FOUND,
+        );
       }
       const ahora = new Date();
       const equipoNombre = entrada.equipoNombre?.trim() || null;
@@ -289,6 +307,8 @@ export class TicketsService {
           categoriaId,
           subcategoriaId,
           titulo,
+          tituloConfirmado: tituloPropio,
+          asisEstado: asisAtiende ? 'ATENDIENDO' : null,
           descripcion,
           sedeId: ubicacion.sedeId,
           ubicacionId: ubicacion.id,
@@ -306,6 +326,17 @@ export class TicketsService {
             prioridad.primeraRespuestaUnidad as Unidad,
           ),
           fechaObjetivoSolucion: sumarTiempoHabil(ahora, prioridad.solucionValor, prioridad.solucionUnidad as Unidad),
+        },
+      });
+      // Lo que escribió la persona es el primer mensaje de la conversación.
+      await tx.mensaje.create({
+        data: {
+          ticketId: ticket.id,
+          autorTipo: 'USUARIO',
+          autorId: solicitanteId,
+          canal: 'WEB',
+          contenido: descripcionBase,
+          estadoEntrega: 'ENTREGADO',
         },
       });
       await tx.historial.create({
@@ -353,7 +384,8 @@ export class TicketsService {
         enlace: `/tickets/${creado.id}`,
       })
       .catch(() => undefined);
-    if (admins.length) {
+    // Si ASIS atiende primero, los administradores se enteran cuando hace falta un técnico.
+    if (admins.length && !asisAtiende) {
       await this.avisos
         .avisar({
           evento: 'ticket_creado',
@@ -408,9 +440,8 @@ export class TicketsService {
       ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
     const causa = entrada.causa?.trim() || '';
     const solucionBase = entrada.solucionAplicada?.trim() || '';
-    const solucionAplicada = [causa ? `Causa / gestión: ${causa}` : '', solucionBase]
-      .filter(Boolean)
-      .join('\n\n') || ticket.solucionAplicada;
+    const solucionAplicada =
+      [causa ? `Causa / gestión: ${causa}` : '', solucionBase].filter(Boolean).join('\n\n') || ticket.solucionAplicada;
     const decision = puedeTransicionar(ticket.estado, destino, {
       solucionAplicada: solucionAplicada ?? ticket.solucionAplicada,
       motivo: entrada.motivo,
@@ -428,6 +459,8 @@ export class TicketsService {
         solucionAplicada: solucionAplicada || ticket.solucionAplicada,
         motivoDescarte: destino === 'DESCARTADO' ? entrada.motivo?.trim() : ticket.motivoDescarte,
         fechaResolucion: ESTADOS_EN_VALIDACION.has(destino) ? new Date() : ticket.fechaResolucion,
+        // Cuando el equipo gestiona el caso, ASIS deja de atenderlo.
+        asisEstado: ticket.asisEstado && ticket.asisEstado !== 'RESUELTO' ? null : undefined,
       },
     });
     await this.prisma.historial.create({
@@ -533,7 +566,7 @@ export class TicketsService {
         canal: mensaje.canal,
         autorTipo: mensaje.autorTipo,
         autorId: mensaje.autorId ?? null,
-        autor: mensaje.autor?.nombre ?? 'Agente IA',
+        autor: mensaje.autor?.nombre ?? 'ASIS',
         contenido: mensaje.contenido,
         fecha: mensaje.fecha,
         adjuntoId: mensaje.adjuntoId,
@@ -562,7 +595,13 @@ export class TicketsService {
   async comentar(actor: Principal, ticketId: string, contenido: string) {
     const ticket = await this.detalle(actor, ticketId);
     const autorTipo =
-      actor.rol === 'SOLICITANTE' ? 'USUARIO' : actor.rol === 'TECNICO' ? 'TECNICO' : actor.rol === 'ADMINISTRADOR' ? 'TECNICO' : 'USUARIO';
+      actor.rol === 'SOLICITANTE'
+        ? 'USUARIO'
+        : actor.rol === 'TECNICO'
+          ? 'TECNICO'
+          : actor.rol === 'ADMINISTRADOR'
+            ? 'TECNICO'
+            : 'USUARIO';
     const mensaje = await this.prisma.mensaje.create({
       data: {
         ticketId,
@@ -572,7 +611,10 @@ export class TicketsService {
         contenido: contenido.trim(),
         estadoEntrega: 'ENTREGADO',
       },
-      include: { autor: { select: { nombre: true } }, adjunto: { select: { id: true, nombre: true, mime: true, tamano: true } } },
+      include: {
+        autor: { select: { nombre: true } },
+        adjunto: { select: { id: true, nombre: true, mime: true, tamano: true } },
+      },
     });
     const payload = {
       id: mensaje.id,
@@ -601,6 +643,10 @@ export class TicketsService {
         ticketId,
       })
       .catch(() => undefined);
+    // Mientras ASIS atiende el caso, contesta a lo que escribe la persona.
+    if (ticket.asisEstado === 'ATENDIENDO' && actor.id === ticket.solicitante.id) {
+      this.asis.responder(ticketId);
+    }
     return payload;
   }
 
@@ -764,6 +810,10 @@ export class TicketsService {
       .catch(() => undefined);
 
     this.tiempo.emitirTicket(ticketId, 'ticket:adjunto', { ...adjunto, ticketId, accion: 'agregado' });
+    // Una imagen que manda la persona mientras ASIS atiende también la lee ASIS (si ya inició su lectura).
+    if (ticket.asisEstado === 'ATENDIENDO' && ticket.asisIniciadoEn && actor.id === ticket.solicitante.id) {
+      this.asis.responder(ticketId);
+    }
     return { ...adjunto, mensaje: mensajePayload, enviadoEnChat: esEquipo || esSolicitante };
   }
 
@@ -857,7 +907,10 @@ export class TicketsService {
     const esDueno = adjunto.subidoPorId === actor.id || ticket.solicitante.id === actor.id;
     const esEquipo = actor.rol === 'TECNICO' || actor.rol === 'ADMINISTRADOR';
     if (!esDueno && !esEquipo) {
-      throw new HttpException({ code: 'forbidden', message: 'No puedes eliminar esta evidencia.' }, HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        { code: 'forbidden', message: 'No puedes eliminar esta evidencia.' },
+        HttpStatus.FORBIDDEN,
+      );
     }
     const absoluto = resolverArchivoDisco(adjunto.ruta, ticketId);
     if (absoluto) {
@@ -896,7 +949,7 @@ export class TicketsService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    if (!entrada.confirmar && !(entrada.comentario?.trim())) {
+    if (!entrada.confirmar && !entrada.comentario?.trim()) {
       throw new HttpException(
         { code: 'validation_error', message: 'Indica por qué la solicitud aún no está solucionada.' },
         HttpStatus.BAD_REQUEST,
@@ -1067,8 +1120,7 @@ export class TicketsService {
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
     }
-    const observacion =
-      entrada.observacion?.trim() || entrada.motivo?.trim() || entrada.acciones?.trim() || '';
+    const observacion = entrada.observacion?.trim() || entrada.motivo?.trim() || entrada.acciones?.trim() || '';
     const decision = validarEscalamiento({
       nivelActual: ticket.nivel,
       nivelDestino: entrada.nivelDestino,
@@ -1084,10 +1136,7 @@ export class TicketsService {
         id: entrada.responsableId,
         activo: true,
         deletedAt: null,
-        OR: [
-          { rol: 'TECNICO', niveles: { some: { nivel: entrada.nivelDestino } } },
-          { rol: 'ADMINISTRADOR' },
-        ],
+        OR: [{ rol: 'TECNICO', niveles: { some: { nivel: entrada.nivelDestino } } }, { rol: 'ADMINISTRADOR' }],
       },
     });
     if (!responsable) {
@@ -1107,10 +1156,19 @@ export class TicketsService {
       },
     });
     const estado = 'ASIGNADO';
+    const veniaDeAsis = Boolean(ticket.asisEstado && ticket.asisEstado !== 'RESUELTO');
     await this.prisma.ticket.update({
       where: { id: ticketId },
-      data: { nivel: entrada.nivelDestino, estado, responsableId: responsable.id },
+      data: {
+        nivel: entrada.nivelDestino,
+        estado,
+        responsableId: responsable.id,
+        asisEstado: veniaDeAsis ? null : undefined,
+      },
     });
+    if (veniaDeAsis) {
+      await this.asis.traspasar(ticketId, responsable.nombre).catch(() => undefined);
+    }
     await this.prisma.historial.create({
       data: {
         ticketId,
@@ -1146,6 +1204,8 @@ export class TicketsService {
       estado,
       nivel: entrada.nivelDestino,
       responsableId: responsable.id,
+      responsableNombre: responsable.nombre,
+      asisEstado: veniaDeAsis ? null : ticket.asisEstado,
     });
     return { nivel: entrada.nivelDestino, estado, devolucion: false, responsableId: responsable.id };
   }
@@ -1186,7 +1246,15 @@ export class TicketsService {
         estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
         ...(sede ? { sedeId: sede } : {}),
       },
-      select: { id: true, numero: true, titulo: true, nivel: true, estado: true, sede: { select: { nombre: true } } },
+      select: {
+        id: true,
+        numero: true,
+        titulo: true,
+        nivel: true,
+        estado: true,
+        asisEstado: true,
+        sede: { select: { nombre: true } },
+      },
       take: 50,
     });
     const tecnicos = await this.prisma.usuario.findMany({
@@ -1201,7 +1269,10 @@ export class TicketsService {
         rol: true,
         sede: { select: { nombre: true } },
         niveles: true,
-        ticketsAsignados: { where: { deletedAt: null, estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] } }, select: { id: true, nivel: true } },
+        ticketsAsignados: {
+          where: { deletedAt: null, estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] } },
+          select: { id: true, nivel: true },
+        },
       },
     });
     return {
@@ -1211,6 +1282,7 @@ export class TicketsService {
         titulo: ticket.titulo,
         nivel: ticket.nivel,
         estado: ticket.estado,
+        asisEstado: ticket.asisEstado,
         sede: ticket.sede?.nombre ?? '',
       })),
       tecnicos: tecnicos.map((tecnico) => ({
@@ -1222,6 +1294,56 @@ export class TicketsService {
         abiertos: tecnico.ticketsAsignados.length,
       })),
     };
+  }
+
+  /** Tickets propios abiertos cuyo título no lo escribió la persona (se le pide en un aviso). */
+  async sinTitulo(actor: Principal) {
+    const filas = await this.prisma.ticket.findMany({
+      where: {
+        solicitanteId: actor.id,
+        deletedAt: null,
+        tituloConfirmado: false,
+        estado: { notIn: ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] },
+      },
+      orderBy: { fechaCreacion: 'asc' },
+      take: 20,
+      select: { id: true, numero: true, descripcion: true },
+    });
+    return {
+      items: filas.map((fila) => ({
+        id: fila.id,
+        numero: fila.numero,
+        descripcion: descripcionDePersona(fila.descripcion).slice(0, 160),
+      })),
+    };
+  }
+
+  async ponerTitulo(actor: Principal, ticketId: string, titulo: string) {
+    const ticket = await this.prisma.ticket.findFirst({
+      where: { id: ticketId, solicitanteId: actor.id, deletedAt: null },
+      select: { id: true, numero: true, titulo: true },
+    });
+    if (!ticket) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    const nuevo = tituloEnMayusculas(titulo).slice(0, 80);
+    if (nuevo.length < 4) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Escribe un título un poco más largo.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    await this.prisma.ticket.update({ where: { id: ticketId }, data: { titulo: nuevo, tituloConfirmado: true } });
+    await this.prisma.historial.create({
+      data: {
+        ticketId,
+        usuarioId: actor.id,
+        tipo: 'titulo',
+        datosPrevios: { titulo: ticket.titulo },
+        datosNuevos: { titulo: nuevo, numero: ticket.numero },
+      },
+    });
+    return { id: ticketId, titulo: nuevo };
   }
 
   async asignar(actor: Principal, ticketId: string, responsableId: string) {
@@ -1255,10 +1377,13 @@ export class TicketsService {
       throw new HttpException({ code: 'validation_error', message: regla.mensaje }, HttpStatus.BAD_REQUEST);
     }
     const estado =
-      ticket.estado === 'NUEVO' || ticket.estado === 'ESCALADO' || ticket.estado === 'REABIERTO' ? 'ASIGNADO' : ticket.estado;
+      ticket.estado === 'NUEVO' || ticket.estado === 'ESCALADO' || ticket.estado === 'REABIERTO'
+        ? 'ASIGNADO'
+        : ticket.estado;
+    const veniaDeAsis = Boolean(ticket.asisEstado && ticket.asisEstado !== 'RESUELTO');
     await this.prisma.ticket.update({
       where: { id: ticketId },
-      data: { responsableId, estado },
+      data: { responsableId, estado, asisEstado: veniaDeAsis ? null : undefined },
     });
     const actorNombre = await this.prisma.usuario.findFirst({
       where: { id: actor.id },
@@ -1281,17 +1406,34 @@ export class TicketsService {
         },
       },
     });
+    // Quien recibe el caso y quien lo pidió reciben avisos distintos.
     await this.avisos
       .avisar({
         evento: 'ticket_asignado',
-        usuarios: [responsable.id, ticket.solicitanteId],
-        titulo: `${ticket.numero} asignado`,
-        cuerpo: `Responsable: ${responsable.nombre}.`,
+        usuarios: [responsable.id],
+        titulo: `${ticket.numero} te fue asignado`,
+        cuerpo: ticket.titulo,
         clave: (usuarioId) => `asignado:${ticketId}:${responsable.id}:${usuarioId}:${Date.now()}`,
         ticketId,
         enlace: `/tickets/${ticketId}`,
       })
       .catch(() => undefined);
+    if (ticket.solicitanteId !== responsable.id) {
+      await this.avisos
+        .avisar({
+          evento: 'ticket_asignado',
+          usuarios: [ticket.solicitanteId],
+          titulo: `${ticket.numero} ya tiene técnico`,
+          cuerpo: `Tu caso ya está en manos de ${responsable.nombre}.`,
+          clave: (usuarioId) => `asignado:${ticketId}:${responsable.id}:${usuarioId}:${Date.now()}`,
+          ticketId,
+          enlace: `/tickets/${ticketId}`,
+        })
+        .catch(() => undefined);
+    }
+    if (veniaDeAsis) {
+      await this.asis.traspasar(ticketId, responsable.nombre).catch(() => undefined);
+    }
     const payloadAsignado = {
       ticketId,
       numero: ticket.numero,
@@ -1300,7 +1442,13 @@ export class TicketsService {
     };
     this.tiempo.emitir(responsable.id, 'ticket:asignado', { ...payloadAsignado, rolDestino: 'tecnico' });
     this.tiempo.emitir(ticket.solicitanteId, 'ticket:asignado', { ...payloadAsignado, rolDestino: 'solicitante' });
-    this.tiempo.emitirTicket(ticketId, 'ticket:estado', { ticketId, estado, responsableId });
+    this.tiempo.emitirTicket(ticketId, 'ticket:estado', {
+      ticketId,
+      estado,
+      responsableId,
+      responsableNombre: responsable.nombre,
+      asisEstado: veniaDeAsis ? null : ticket.asisEstado,
+    });
     return { id: ticketId, responsableId, estado };
   }
 
@@ -1309,7 +1457,10 @@ export class TicketsService {
       where: { id: ticketId, estado: 'DESCARTADO', ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
     });
     if (!ticket) {
-      throw new HttpException({ code: 'not_found', message: 'No hay un descarte con ese número.' }, HttpStatus.NOT_FOUND);
+      throw new HttpException(
+        { code: 'not_found', message: 'No hay un descarte con ese número.' },
+        HttpStatus.NOT_FOUND,
+      );
     }
     await this.prisma.ticket.update({ where: { id: ticketId }, data: { estado: 'REABIERTO' } });
     await this.prisma.historial.create({

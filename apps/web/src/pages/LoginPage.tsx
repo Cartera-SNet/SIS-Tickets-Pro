@@ -19,8 +19,6 @@ export function LoginPage() {
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
   const [servidor, setServidor] = useState('');
-  /** Si la persona ya es administradora no se le pide servidor: ve todos los suyos. */
-  const [esAdmin, setEsAdmin] = useState(false);
   const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
   const [verPassword, setVerPassword] = useState(false);
@@ -55,26 +53,6 @@ export function LoginPage() {
     void cargarServidores();
   }, [cargarServidores]);
 
-  // Cuando ya hay usuario y contraseña se mira si es administrador; si lo es, se quita el campo «Servidor».
-  const hayClave = password.length > 0;
-  useEffect(() => {
-    setEsAdmin(false);
-    if (!usuario.trim() || !hayClave) return;
-    let vigente = true;
-    const espera = setTimeout(() => {
-      api<{ administrador: boolean }>('/api/auth/esculapio/tipo', {
-        method: 'POST',
-        body: { usuario: usuario.trim() },
-      })
-        .then((respuesta) => vigente && setEsAdmin(respuesta.administrador))
-        .catch(() => undefined);
-    }, 450);
-    return () => {
-      vigente = false;
-      clearTimeout(espera);
-    };
-  }, [usuario, hayClave]);
-
   useEffect(() => {
     api<{ google: boolean }>('/api/auth/opciones')
       .then((opciones) => setGoogleActivo(opciones.google === true))
@@ -99,28 +77,19 @@ export function LoginPage() {
     if (ocupado) return;
     if (!usuario.trim()) return setError('Ingresa tu usuario');
     if (!password) return setError('Ingresa tu contraseña');
-    if (!esAdmin && !servidor) return setError('Selecciona un servidor');
+    if (!servidor) return setError('Selecciona un servidor');
     setError('');
     setOcupado(true);
     try {
-      const cuerpo = await api<{ token: string; empresas: Empresa[]; administrador?: boolean }>(
-        '/api/auth/esculapio/conectar',
-        {
-          method: 'POST',
-          body: {
-            usuario: usuario.trim(),
-            password,
-            ...(esAdmin ? {} : { servidor }),
-          },
+      const cuerpo = await api<{ token: string; empresas: Empresa[] }>('/api/auth/esculapio/conectar', {
+        method: 'POST',
+        body: {
+          usuario: usuario.trim(),
+          password,
+          servidor,
         },
-      );
-      // Administrador: ya está validado, entra directo sin elegir empresa.
-      if (cuerpo.administrador && cuerpo.token) {
-        await api('/api/auth/esculapio/login', { method: 'POST', body: { token: cuerpo.token } });
-        navigate('/');
-        return;
-      }
-      if (!cuerpo.empresas.length || !cuerpo.token) {
+      });
+      if (!cuerpo.empresas?.length || !cuerpo.token) {
         setError('El usuario no tiene empresas asociadas.');
         return;
       }
@@ -129,16 +98,6 @@ export function LoginPage() {
       setToken(cuerpo.token);
       setEmpresas(cuerpo.empresas);
       setEmpresaElegida(cuerpo.empresas.length === 1 ? llave(cuerpo.empresas[0]!) : '');
-      // Los administradores entran directo, sin elegir empresa.
-      if (esAdmin) {
-        try {
-          await api('/api/auth/esculapio/login', { method: 'POST', body: { token: cuerpo.token } });
-          navigate('/');
-          return;
-        } catch {
-          // Si no se pudo entrar así, queda el paso normal de elegir empresa.
-        }
-      }
     } catch (fallo) {
       setError(texto(fallo));
     } finally {
@@ -298,47 +257,43 @@ export function LoginPage() {
                   </button>
                 </div>
               </div>
-              {!esAdmin && (
-                <div className="ing-grupo">
-                  <label className="ing-rotulo" htmlFor="ing-servidor">
-                    <IconoAcceso nombre="servidor" />
-                    Servidor
-                  </label>
-                  <div className="ing-caja">
-                    <IconoAcceso nombre="servidor" className="ing-dentro" />
-                    <select
-                      id="ing-servidor"
-                      className="ing-campo"
-                      value={servidor}
-                      disabled={ocupado || cargandoServidores}
-                      onChange={(evento) => {
-                        setServidor(evento.target.value);
-                        setError('');
-                      }}
-                    >
-                      <option value="">
-                        {cargandoServidores ? 'Cargando servidores…' : '— Selecciona servidor —'}
+              <div className="ing-grupo">
+                <label className="ing-rotulo" htmlFor="ing-servidor">
+                  <IconoAcceso nombre="servidor" />
+                  Servidor
+                </label>
+                <div className="ing-caja">
+                  <IconoAcceso nombre="servidor" className="ing-dentro" />
+                  <select
+                    id="ing-servidor"
+                    className="ing-campo"
+                    value={servidor}
+                    disabled={ocupado || cargandoServidores}
+                    onChange={(evento) => {
+                      setServidor(evento.target.value);
+                      setError('');
+                    }}
+                  >
+                    <option value="">{cargandoServidores ? 'Cargando servidores…' : '— Selecciona servidor —'}</option>
+                    {servidores.map((item) => (
+                      <option key={item.descripcion} value={item.descripcion}>
+                        {item.descripcion}
                       </option>
-                      {servidores.map((item) => (
-                        <option key={item.descripcion} value={item.descripcion}>
-                          {item.descripcion}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                    ))}
+                  </select>
                 </div>
-              )}
-              <button type="submit" className="ing-boton" disabled={ocupado || (!esAdmin && cargandoServidores)}>
+              </div>
+              <button type="submit" className="ing-boton" disabled={ocupado || cargandoServidores}>
                 {ocupado ? (
                   <span className="ing-giro" aria-label="Conectando" />
                 ) : (
                   <>
                     <IconoAcceso nombre="enchufe" />
-                    {esAdmin ? 'Ingresar' : 'Conectar'}
+                    Conectar
                   </>
                 )}
               </button>
-              {!esAdmin && !cargandoServidores && servidores.length === 0 && (
+              {!cargandoServidores && servidores.length === 0 && (
                 <button type="button" className="ing-otro" onClick={() => void cargarServidores()}>
                   Volver a cargar los servidores
                 </button>
@@ -364,7 +319,7 @@ export function LoginPage() {
                 <IconoAcceso nombre="listo" />
                 <span>
                   {usuario.trim()}
-                  {!esAdmin && servidor ? ` @ ${servidor}` : ''}
+                  {servidor ? ` @ ${servidor}` : ''}
                 </span>
               </div>
               <button type="button" className="ing-enlace" onClick={volver} disabled={ocupado}>

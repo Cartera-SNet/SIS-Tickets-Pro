@@ -12,6 +12,8 @@ export type AvisoEnModal = {
   href?: string;
   /** Texto del botón principal (por defecto «Abrir»). */
   accion?: string;
+  /** Se llama al tocar el botón principal (por ejemplo, para marcar el aviso como leído). */
+  alAbrir?: () => void;
 };
 
 type Ctx = { notificar: (aviso: AvisoEnModal) => void };
@@ -87,6 +89,7 @@ export function AvisoModalProvider({ children }: { children: ReactNode }) {
                   type="primary"
                   onClick={() => {
                     const destino = actual.href!;
+                    actual.alAbrir?.();
                     cerrarActual();
                     navigate(destino);
                   }}

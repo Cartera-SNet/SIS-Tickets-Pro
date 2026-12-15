@@ -11,7 +11,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { EmpresaEsculapio, EsculapioClient, GoogleAuthProvider, ServidorEsculapio } from '../../adapters/contratos';
+import type { EmpresaEsculapio, EsculapioClient, GoogleAuthProvider } from '../../adapters/contratos';
 import { ESCULAPIO, GOOGLE_AUTH } from '../../adapters/adaptadores.module';
 import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
@@ -51,6 +51,14 @@ export class AuthService implements OnApplicationBootstrap {
     @Inject(ENTORNO) private readonly entorno: Entorno,
   ) {}
 
+  /** Lo registra el módulo de notificaciones para avisar a los administradores de un usuario nuevo. */
+  alCrearUsuario?: (usuario: {
+    id: string;
+    nombre: string;
+    usuarioEsculapio: string | null;
+    sedeId: string | null;
+  }) => void;
+
   /** Al arrancar: deja con mayúscula inicial los nombres que ya estaban guardados (repetible, no daña nada). */
   async onApplicationBootstrap(): Promise<void> {
     if (!process.env.DATABASE_URL) {
@@ -65,10 +73,14 @@ export class AuthService implements OnApplicationBootstrap {
         });
       }
     } catch (error) {
-      registrar('warn', 'No se pudieron revisar las mayúsculas de los nombres guardados. Se reintenta en el próximo arranque.', {
-        evento: 'nombres_normalizados_fallo',
-        causa: describirError(error),
-      });
+      registrar(
+        'warn',
+        'No se pudieron revisar las mayúsculas de los nombres guardados. Se reintenta en el próximo arranque.',
+        {
+          evento: 'nombres_normalizados_fallo',
+          causa: describirError(error),
+        },
+      );
     }
   }
 
@@ -87,29 +99,6 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  /** ¿Esta persona ya está registrada como administradora? Sirve para no pedirle el servidor. Limitado por IP. */
-  async esAdministradorEsculapio(usuario: string, ip: string): Promise<{ administrador: boolean }> {
-    return this.enBase(async () => {
-      const estado = await this.leerIntentos(ip);
-      if (!evaluarIntento(estado, Date.now()).permitido) {
-        throw new HttpException(
-          { code: 'rate_limited', message: 'Demasiados intentos. Espera un momento.' },
-          HttpStatus.TOO_MANY_REQUESTS,
-        );
-      }
-      const fila = await this.prisma.usuario.findFirst({
-        where: {
-          usuarioEsculapio: { equals: usuario.trim(), mode: 'insensitive' },
-          rol: 'ADMINISTRADOR',
-          estadoAprobacion: 'APROBADO',
-          deletedAt: null,
-        },
-        select: { id: true },
-      });
-      return { administrador: Boolean(fila) };
-    });
-  }
-
   async conectarEsculapio(entrada: { servidor?: string; usuario: string; password: string; ip: string }) {
     return this.enBase(async () => {
       const ahora = Date.now();
@@ -121,12 +110,6 @@ export class AuthService implements OnApplicationBootstrap {
         );
       }
       const servidores = await this.esculapio.obtenerServidores();
-      if (!entrada.servidor) {
-        const admin = await this.buscarAdministrador(entrada.usuario);
-        if (admin) {
-          return this.conectarAdministrador(entrada, servidores, admin.servidorEsculapio, estado, ahora);
-        }
-      }
       let aProbar = servidores;
       if (entrada.servidor) {
         aProbar = servidores.filter((item) => item.Descripcion?.trim() === entrada.servidor);
@@ -135,7 +118,11 @@ export class AuthService implements OnApplicationBootstrap {
         }
       } else {
         const conocidos = await this.prisma.usuario.findMany({
-          where: { usuarioEsculapio: { equals: entrada.usuario, mode: 'insensitive' }, servidorEsculapio: { not: null }, deletedAt: null },
+          where: {
+            usuarioEsculapio: { equals: entrada.usuario, mode: 'insensitive' },
+            servidorEsculapio: { not: null },
+            deletedAt: null,
+          },
           select: { servidorEsculapio: true },
           distinct: ['servidorEsculapio'],
         });
@@ -179,7 +166,8 @@ export class AuthService implements OnApplicationBootstrap {
           continue;
         }
         respondieron += 1;
-        if (respuesta.empresas.length > 0) resultados.push({ servidor: respuesta.nombre, empresas: respuesta.empresas });
+        if (respuesta.empresas.length > 0)
+          resultados.push({ servidor: respuesta.nombre, empresas: respuesta.empresas });
       }
       registrar('info', 'Consulta de ingreso a Esculapio terminada.', {
         evento: 'esculapio_ingreso',
@@ -220,106 +208,8 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  private buscarAdministrador(usuario: string) {
-    return this.prisma.usuario.findFirst({
-      where: {
-        usuarioEsculapio: { equals: usuario.trim(), mode: 'insensitive' },
-        rol: 'ADMINISTRADOR',
-        estadoAprobacion: 'APROBADO',
-        deletedAt: null,
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-  }
-
-  /**
-   * Ingreso rápido de un administrador: solo se comprueba usuario y clave (sin pedir las empresas, que no usa).
-   * Primero se prueba el servidor donde entró la última vez; si no sirve, los demás al mismo tiempo.
-   */
-  private async conectarAdministrador(
-    entrada: { usuario: string; password: string; ip: string },
-    servidores: ServidorEsculapio[],
-    servidorGuardado: string | null,
-    estado: Awaited<ReturnType<AuthService['leerIntentos']>>,
-    ahora: number,
-  ) {
-    const inicio = Date.now();
-    const medidas: { servidor: string; ms: number; ok: boolean }[] = [];
-    let fallo: unknown = null;
-    let respondieron = 0;
-    const primeroValido = (lista: ServidorEsculapio[]) =>
-      new Promise<string | null>((resolver) => {
-        let pendientes = lista.length;
-        if (pendientes === 0) return resolver(null);
-        for (const servidor of lista) {
-          const nombre = servidor.Descripcion.trim();
-          const desde = Date.now();
-          this.esculapio
-            .validarUsuario({
-              ipConexion: servidor.Ip_Conexion,
-              usuario: entrada.usuario,
-              password: entrada.password,
-              puerto: Number(servidor.Puerto ?? 3306),
-            })
-            .then((valido) => {
-              respondieron += 1;
-              medidas.push({ servidor: nombre, ms: Date.now() - desde, ok: true });
-              if (valido) resolver(nombre);
-            })
-            .catch((error: unknown) => {
-              fallo = error;
-              medidas.push({ servidor: nombre, ms: Date.now() - desde, ok: false });
-              registrar('warn', 'Un servidor de Esculapio no respondió al intentar el ingreso.', {
-                evento: 'esculapio_servidor_sin_respuesta',
-                servidor: nombre,
-                causa: describirError(error).mensaje,
-                ms: Date.now() - desde,
-              });
-            })
-            .finally(() => {
-              pendientes -= 1;
-              if (pendientes === 0) resolver(null);
-            });
-        }
-      });
-    const guardados = servidores.filter((servidor) => servidor.Descripcion?.trim() === servidorGuardado);
-    const otros = servidores.filter((servidor) => servidor.Descripcion?.trim() !== servidorGuardado);
-    let servidor = await primeroValido(guardados);
-    if (!servidor) servidor = await primeroValido(otros);
-    registrar('info', 'Consulta de ingreso a Esculapio terminada.', {
-      evento: 'esculapio_ingreso',
-      ruta: 'administrador',
-      servidores: medidas,
-      ms: Date.now() - inicio,
-    });
-    if (!servidor) {
-      if (respondieron === 0 && fallo) throw fallo;
-      const paso = registrarFallo(estado, ahora);
-      await this.guardarIntentos(entrada.ip, paso.siguiente);
-      throw new UnauthorizedException({ code: 'unauthenticated', message: mensajeCredenciales(paso.restantes) });
-    }
-    await this.prisma.intentoAcceso.deleteMany({ where: { ip: entrada.ip } });
-    const token = tokenOpaco();
-    const datos = datosPreauthEsculapio({ usuario: entrada.usuario, servidor, empresas: [] as EmpresaConServidor[] });
-    await this.prisma.preautenticacion.create({
-      data: {
-        tokenHash: hashToken(token),
-        metodo: 'ESCULAPIO',
-        usuarioEsculapio: datos.usuarioEsculapio,
-        servidorEsculapio: datos.servidorEsculapio,
-        nombre: entrada.usuario,
-        empresas: datos.empresas,
-        expira: new Date(ahora + PREAUTH_MS),
-      },
-    });
-    return { token, empresas: [] as EmpresaConServidor[], administrador: true };
-  }
-
-  async entrarEsculapio(entrada: { token: string; empresa?: string; servidor?: string; ip: string; userAgent: string }) {
+  async entrarEsculapio(entrada: { token: string; empresa: string; servidor?: string; ip: string; userAgent: string }) {
     return this.enBase(async () => {
-      if (!entrada.empresa) {
-        return this.entrarAdministradorSinEmpresa(entrada.token, entrada.ip, entrada.userAgent);
-      }
       const previa = await this.tomarPreauth(entrada.token, 'ESCULAPIO');
       const empresas = (previa.empresas ?? []) as EmpresaConServidor[];
       if (!empresaPermitida(empresas, entrada.empresa, entrada.servidor)) {
@@ -328,7 +218,9 @@ export class AuthService implements OnApplicationBootstrap {
           message: 'La empresa no corresponde a la validación.',
         });
       }
-      const elegida = empresas.find((empresa) => empresa.cod === entrada.empresa && (!entrada.servidor || empresa.servidor === entrada.servidor));
+      const elegida = empresas.find(
+        (empresa) => empresa.cod === entrada.empresa && (!entrada.servidor || empresa.servidor === entrada.servidor),
+      );
       const nombreSede = elegida?.nombre?.trim() || elegida?.sede?.trim() || entrada.empresa;
       let sede = await this.prisma.sede.findFirst({
         where: {
@@ -336,7 +228,9 @@ export class AuthService implements OnApplicationBootstrap {
           OR: [
             { codigoEsculapio: entrada.empresa },
             { nombre: { equals: nombreSede, mode: 'insensitive' } },
-            ...(elegida?.sede?.trim() ? [{ nombre: { equals: elegida.sede.trim(), mode: 'insensitive' as const } }] : []),
+            ...(elegida?.sede?.trim()
+              ? [{ nombre: { equals: elegida.sede.trim(), mode: 'insensitive' as const } }]
+              : []),
           ],
         },
       });
@@ -373,30 +267,13 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  /** Un administrador aprobado entra sin elegir empresa: ve todas las sedes y conserva la suya. */
-  private async entrarAdministradorSinEmpresa(token: string, ip: string, userAgent: string) {
-    // Se mira sin gastar la validación: si no es administrador, la persona aún puede elegir su empresa.
-    const previa = await this.prisma.preautenticacion.findUnique({ where: { tokenHash: hashToken(token) } });
-    if (!previa || previa.usado || previa.metodo !== 'ESCULAPIO' || previa.expira < new Date()) {
-      throw new UnauthorizedException({ code: 'unauthenticated', message: 'La validación venció. Vuelve a ingresar.' });
-    }
-    const usuarioEsculapio = previa.usuarioEsculapio ?? '';
-    const admin = usuarioEsculapio ? await this.buscarAdministrador(usuarioEsculapio) : null;
-    if (!admin) {
-      throw new UnauthorizedException({ code: 'unauthenticated', message: 'Elige la empresa para continuar.' });
-    }
-    await this.tomarPreauth(token, 'ESCULAPIO');
-    if (previa.servidorEsculapio && admin.servidorEsculapio !== previa.servidorEsculapio) {
-      // Queda guardado el servidor donde sí sirvió la clave, para que la próxima vez sea más rápido.
-      await this.prisma.usuario.update({ where: { id: admin.id }, data: { servidorEsculapio: previa.servidorEsculapio } });
-    }
-    return this.abrirSesion(admin.id, 'ESCULAPIO', null, admin.sedeId, ip, userAgent);
-  }
-
   /** El ingreso con Google está apagado por defecto (GOOGLE_AUTH_ACTIVO). */
   private exigirGoogleActivo(): void {
     if (!this.entorno.googleActivo) {
-      throw new NotFoundException({ code: 'not_found', message: 'El ingreso con Google no está disponible por ahora.' });
+      throw new NotFoundException({
+        code: 'not_found',
+        message: 'El ingreso con Google no está disponible por ahora.',
+      });
     }
   }
 
@@ -434,16 +311,23 @@ export class AuthService implements OnApplicationBootstrap {
         where: { state, usado: false, metodo: 'GOOGLE', correoGoogle: null, expira: { gt: new Date() } },
       });
       if (!previa) {
-        throw new UnauthorizedException({ code: 'unauthenticated', message: 'El ingreso con Google venció. Intenta de nuevo.' });
+        throw new UnauthorizedException({
+          code: 'unauthenticated',
+          message: 'El ingreso con Google venció. Intenta de nuevo.',
+        });
       }
       let persona: { correo: string; nombre: string | null };
       try {
         persona = await this.google.intercambiarCodigo(codigo, previa.codeVerifier ?? '');
       } catch (error) {
-        registrar('warn', 'Google no confirmó el ingreso. Revisa GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y que GOOGLE_REDIRECT_URI sea idéntica a la registrada en Google Cloud.', {
-          evento: 'google_ingreso_fallido',
-          causa: describirError(error).mensaje,
-        });
+        registrar(
+          'warn',
+          'Google no confirmó el ingreso. Revisa GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET y que GOOGLE_REDIRECT_URI sea idéntica a la registrada en Google Cloud.',
+          {
+            evento: 'google_ingreso_fallido',
+            causa: describirError(error).mensaje,
+          },
+        );
         throw new UnauthorizedException({
           code: 'unauthenticated',
           message: 'No pudimos confirmar tu cuenta de Google. Intenta de nuevo o ingresa con tu usuario de Esculapio.',
@@ -700,7 +584,11 @@ export class AuthService implements OnApplicationBootstrap {
   async catalogo() {
     return this.enBase(async () => {
       const [sedes, areas, ubicaciones] = await Promise.all([
-        this.prisma.sede.findMany({ where: { deletedAt: null, activo: true }, select: { id: true, nombre: true }, take: 100 }),
+        this.prisma.sede.findMany({
+          where: { deletedAt: null, activo: true },
+          select: { id: true, nombre: true },
+          take: 100,
+        }),
         this.prisma.area.findMany({
           where: { deletedAt: null, activo: true },
           select: { id: true, nombre: true, sedeId: true, celularPermitido: true },
@@ -761,8 +649,16 @@ export class AuthService implements OnApplicationBootstrap {
     return previa;
   }
 
-  private async buscarOCrearEsculapio(entrada: { usuario: string; servidor: string; nombre: string; sedeId: string | null }) {
-    const correo = entrada.usuario.trim().toLowerCase().replace(/^mailto:/, '');
+  private async buscarOCrearEsculapio(entrada: {
+    usuario: string;
+    servidor: string;
+    nombre: string;
+    sedeId: string | null;
+  }) {
+    const correo = entrada.usuario
+      .trim()
+      .toLowerCase()
+      .replace(/^mailto:/, '');
     const porCorreo = correo.includes('@')
       ? await this.prisma.usuario.findFirst({
           where: {
@@ -784,7 +680,7 @@ export class AuthService implements OnApplicationBootstrap {
       return this.cargarExistente(existente, entrada);
     }
     try {
-      return await this.prisma.usuario.create({
+      const creado = await this.prisma.usuario.create({
         data: {
           nombre: normalizarNombre(entrada.nombre),
           usuarioEsculapio: alias,
@@ -795,6 +691,17 @@ export class AuthService implements OnApplicationBootstrap {
           sedeId: entrada.sedeId,
         },
       });
+      try {
+        this.alCrearUsuario?.({
+          id: creado.id,
+          nombre: creado.nombre,
+          usuarioEsculapio: creado.usuarioEsculapio,
+          sedeId: creado.sedeId,
+        });
+      } catch {
+        // El aviso a los administradores nunca debe impedir el ingreso.
+      }
+      return creado;
     } catch (fallo) {
       // Dos ingresos al mismo tiempo: la base de datos rechaza el segundo y se usa el que ya quedó creado.
       if ((fallo as { code?: string }).code === 'P2002') {
@@ -823,9 +730,12 @@ export class AuthService implements OnApplicationBootstrap {
       });
     }
     const cambios: { servidorEsculapio?: string; sedeId?: string } = {};
-    if (entrada.servidor && existente.servidorEsculapio !== entrada.servidor) cambios.servidorEsculapio = entrada.servidor;
+    if (entrada.servidor && existente.servidorEsculapio !== entrada.servidor)
+      cambios.servidorEsculapio = entrada.servidor;
     if (entrada.sedeId && existente.sedeId !== entrada.sedeId) cambios.sedeId = entrada.sedeId;
-    return Object.keys(cambios).length ? this.prisma.usuario.update({ where: { id: existente.id }, data: cambios }) : existente;
+    return Object.keys(cambios).length
+      ? this.prisma.usuario.update({ where: { id: existente.id }, data: cambios })
+      : existente;
   }
 
   private async tipoPorDefecto(): Promise<string> {

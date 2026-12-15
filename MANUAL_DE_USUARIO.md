@@ -19,20 +19,20 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
 ### Ingresar
 
-- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
 ### Inicio
 
 - Es su resumen: cuántos tickets tiene abiertos, cuántos esperan su confirmación y sus últimos tickets con el estado de cada uno.
-- Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo o preguntarle a ASIS.
+- Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo.
 
 ### Crear un ticket
 
-- Entre a «Nuevo ticket» y cuente qué está pasando: qué falló y en qué equipo o lugar.
+- Entre a «Nuevo ticket». Escriba un título corto (sale siempre en mayúsculas) y cuente qué está pasando: qué falló y en qué equipo o lugar.
 - Elija su área. Si quiere, adjunte fotos, capturas o un PDF (hasta 5 archivos).
-- Toque «Enviar caso». Le damos un número de ticket y el caso aparece en su lista al instante.
+- Toque «Enviar caso». Le damos un número de ticket y ASIS empieza a atenderlo en la conversación.
 - El nombre y el serial del equipo se llenan solos cuando el computador tiene instalado el script de SIS; si no, puede continuar igual.
 
 ![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
@@ -42,7 +42,8 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
 - En «Tickets» ve todos sus casos. La lista se actualiza sola cuando algo cambia.
 - Abra un ticket para conversar con el técnico. Sus mensajes salen a la derecha y los del técnico a la izquierda. Puede escribir, subir evidencias o las dos cosas.
-- La barra de buscar, arriba, encuentra sus tickets por número o por asunto.
+- La barra de buscar, arriba, encuentra sus tickets por número o por título.
+- Si tiene tickets anteriores sin título, al ingresar le pedimos uno para cada uno.
 
 ![Chat del ticket con burbujas](docs/manual/chat-whatsapp.svg) 
 *La conversación con el técnico, en vivo*
@@ -66,16 +67,17 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
 - Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
 - Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- Si al ingresar tiene avisos sin leer, salen juntos en una sola ventana. «Cerrar» los deja sin leer; «Marcar todas como leídas» los despeja; «Ver todas» abre el centro de notificaciones.
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.
 
-### ASIS, su asistente de TI
+### ASIS en su ticket
 
-- Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
-- Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
-- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
-- «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
+- Apenas crea un ticket, ASIS lo lee y es el primero en atenderlo. En «Quién atiende» verá «Asistente de IA».
+- Si es algo sencillo, ASIS le da unos pasos fáciles por la conversación del ticket. Puede responderle, enviarle fotos o pegar una captura con Ctrl+V.
+- Si ya quedó, toque «Ya quedó» y cerramos su solicitud. Si no, toque «Pedir un técnico»: avisamos a la mesa de ayuda.
+- Si el caso necesita a un técnico, ASIS se lo dice y no intenta resolverlo. Cuando un técnico lo toma, le avisamos quién es.
 - Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.
 
 ### Modo claro y modo oscuro
@@ -91,7 +93,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 ### Ingresar
 
-- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
@@ -153,6 +155,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 - Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
 - Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- Si al ingresar tiene avisos sin leer, salen juntos en una sola ventana. «Cerrar» los deja sin leer; «Marcar todas como leídas» los despeja; «Ver todas» abre el centro de notificaciones.
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.
@@ -178,7 +181,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 ### Ingresar
 
-- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Si usted es administrador, no se le pide servidor ni empresa: al escribir usuario y contraseña el campo desaparece, el botón dice «Ingresar» y entra directo, con acceso a todas las sedes.
+- Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.
 - Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 
@@ -246,7 +249,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 ### Configuración
 
 - Catálogos: sedes, áreas, categorías, prioridades y demás listas.
-- Usuarios, áreas y roles: apruebe personas, cambie su rol, asigne niveles de atención y marque jefes de área.
+- Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, filtre «Sin rol asignado», elija su rol y asigne niveles de atención. Las personas nuevas salen marcadas.
 - Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.
 - Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.
 - El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.
@@ -261,6 +264,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 - Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.
 - Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.
+- Si al ingresar tiene avisos sin leer, salen juntos en una sola ventana. «Cerrar» los deja sin leer; «Marcar todas como leídas» los despeja; «Ver todas» abre el centro de notificaciones.
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.

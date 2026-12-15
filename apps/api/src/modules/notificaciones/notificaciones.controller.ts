@@ -26,6 +26,30 @@ export class NotificacionesController {
     });
   }
 
+  /** Marca como leídas todas las notificaciones sin leer de la persona. */
+  @Post('leidas-todas')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  async leidasTodas(@Req() peticion: Request) {
+    const usuarioId = peticion.usuario!.id;
+    const pendientes = await this.prisma.notificacion.findMany({
+      where: { usuarioId, lecturas: { none: { usuarioId } } },
+      select: { id: true },
+    });
+    if (pendientes.length === 0) {
+      return { marcadas: 0 };
+    }
+    const ids = pendientes.map((fila) => fila.id);
+    await this.prisma.lecturaNotificacion.createMany({
+      data: ids.map((notificacionId) => ({ notificacionId, usuarioId })),
+      skipDuplicates: true,
+    });
+    await this.prisma.notificacionEntrega.updateMany({
+      where: { notificacionId: { in: ids }, canal: 'WEB' },
+      data: { estado: 'LEIDO' },
+    });
+    return { marcadas: ids.length };
+  }
+
   @Post(':id/leida')
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
   async leida(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {

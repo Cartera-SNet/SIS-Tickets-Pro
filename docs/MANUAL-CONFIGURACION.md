@@ -91,10 +91,14 @@ Pantalla **Configuración**:
 | Área | Qué controla |
 |---|---|
 | Sedes / categorías / prioridades | Catálogos del formulario de ticket |
-| Usuarios y roles | Quién ve qué en el menú |
-| Matriz de notificaciones | Quién recibe avisos por evento |
+| Usuarios y roles | Quién ve qué en el menú. Las personas nuevas entran como Solicitante «sin rol asignado» y el administrador recibe el aviso `usuario_nuevo`; allí busca, filtra y asigna el rol |
+| Matriz de notificaciones | Quién recibe avisos por evento (incluye `tecnico_solicitado` y `usuario_nuevo`) |
 | Agente IA | Comportamiento y supervisión WhatsApp |
 | Plantillas | Textos de actas / mensajes |
+
+### ASIS en los tickets de solicitantes
+
+Cuando un solicitante crea un ticket, ASIS lo lee primero («Quién atiende: Asistente de IA»). Decide: si es algo sencillo da 3 pasos como máximo, sin comandos ni herramientas técnicas; si requiere técnico, avisa a la mesa y no intenta resolver. El solicitante puede tocar «Pedir un técnico» (el administrador recibe el aviso `tecnico_solicitado`) o «Ya quedó» (cierra el caso). Al asignarse un técnico, ASIS se retira y el solicitante recibe el aviso con su nombre. Sin modelo configurado (`LLM_*`), ASIS solo usa los artículos de la base de conocimiento; si no hay uno que sirva, el caso pasa a un técnico. Respeta los topes `tope_diario_agente` y `tope_mensual_agente`. Los tickets sin título (anteriores a este cambio) piden un título al solicitante al ingresar.
 
 Cambios de catálogo afectan el próximo ticket creado; no reescriben historial.
 
@@ -192,20 +196,15 @@ No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local prev
 - **Límites:** el detalle trae hasta 20 000 solicitudes (las más recientes). Cada descarga queda en el log como `informe_excel_generado` (cantidad de filas y tamaño), sin datos personales.
 - **Colores:** verde azulado y lima del logo para la estructura; verde, ámbar y rojo solo como semáforo; grises de apoyo.
 
-## 13. Ingreso: servidor y administradores
+## 13. Ingreso: servidor y empresa
 
-- **Personas normales:** la pantalla pide usuario, contraseña y servidor, y el botón dice «Conectar». Solo se prueba en el servidor elegido.
-- **Administradores:** al escribir usuario y contraseña, la pantalla consulta `POST /api/auth/esculapio/tipo` (solo responde `{ administrador: true|false }`, limitado por IP). Si el usuario ya está registrado y aprobado como administrador, el campo «Servidor» desaparece y el botón pasa a «Ingresar». Se prueba en todos los servidores donde esa persona ya existe y entra directo, sin elegir empresa (`POST /api/auth/esculapio/login` sin `empresa`): la sesión conserva la sede que ya tenía guardada y ve todas las sedes por su rol. Si por algún motivo no se reconoce como administrador, la pantalla muestra el paso normal de elegir empresa.
-- `POST /api/auth/esculapio/conectar` acepta `servidor` como dato opcional; sin él, el sistema usa los servidores donde la persona ya está registrada (y, si es nueva, todos).
+- **Todas las personas, administradores incluidos,** ven usuario, contraseña y servidor, con el botón «Conectar»; después eligen la empresa y pulsan «Ingresar». Solo se consulta el servidor elegido.
+- `POST /api/auth/esculapio/conectar` acepta `servidor` como dato opcional; la pantalla siempre lo envía. Sin él, el sistema usa los servidores donde la persona ya está registrada (y, si es nueva, todos).
+- Cuando hay que consultar varios servidores se hace al mismo tiempo: tarda lo que tarde el más lento.
+- Cada consulta deja en el log un evento `esculapio_ingreso` con los milisegundos totales y por servidor (ver `docs/railway.md`). Si ingresar tarda, esa línea dice si la demora es de Esculapio.
 - Un fallo de contraseña cuenta como un solo intento aunque se hayan probado varios servidores. Si un servidor está caído se registra `esculapio_servidor_sin_respuesta` y se sigue con los demás.
 - La empresa elegida define el servidor del usuario; dos servidores con el mismo código de empresa no se confunden.
-- El rol de administrador se asigna en la pantalla de usuarios de la aplicación. La primera vez que alguien entra no es administrador y debe elegir servidor.
-
-### Ingreso rápido del administrador
-
-- Al administrador solo se le comprueba usuario y contraseña (una consulta a Esculapio) y no se le piden las empresas, que no usa. Se prueba primero el servidor guardado; si la clave no sirve allí, se prueban los demás al mismo tiempo, y queda guardado el que sirvió.
-- Para el resto de personas, cuando hay que consultar varios servidores se hace al mismo tiempo: tarda lo que tarde el más lento.
-- Cada consulta deja en el log un evento `esculapio_ingreso` con los milisegundos totales y por servidor (ver `docs/railway.md`). Si ingresar sigue tardando, esa línea dice si la demora es de Esculapio.
+- El rol de administrador se asigna en Configuración, «Usuarios y roles». La primera vez que alguien entra es solicitante.
 
 ### Usuarios únicos
 

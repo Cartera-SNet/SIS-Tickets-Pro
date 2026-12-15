@@ -5,6 +5,7 @@ import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase6
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAlerta } from '../ui/alerta';
 import { useTiempoReal } from '../api/tiempo-real';
+import { quienAtiende } from '../ui/asis';
 import { claseAns, claseEstado, claseNivel, restanteAns } from '../ui/etiquetas';
 import { detalleEventoTrazabilidad, etiquetaEventoTrazabilidad } from '../ui/trazabilidad';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -56,6 +57,8 @@ type Detalle = {
   equipoNombre?: string | null;
   equipoSerial?: string | null;
   responsable?: { id?: string; nombre: string } | null;
+  asisEstado?: string | null;
+  asisIniciadoEn?: string | null;
   mensajes: Mensaje[];
   adjuntos: Adjunto[];
   historial: { id: string; tipo: string; fecha: string; datosNuevos: unknown }[];
@@ -112,6 +115,11 @@ export function TicketDetallePage() {
   const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'VALIDACION'>('VALIDACION');
   const [gestionObservacion, setGestionObservacion] = useState('');
   const [guardandoGestion, setGuardandoGestion] = useState(false);
+  const [arrastrando, setArrastrando] = useState(false);
+  const [asisPensando, setAsisPensando] = useState(false);
+  const [confirmaResuelto, setConfirmaResuelto] = useState(false);
+  const [enviandoAsis, setEnviandoAsis] = useState(false);
+  const asisArrancado = useRef(false);
   pestanaRef.current = pestana;
 
   function cargar() {
@@ -179,6 +187,9 @@ export function TicketDetallePage() {
         }
         return { ...actual, mensajes: [...actual.mensajes, normalizado] };
       });
+      if (normalizado.autorTipo === 'AGENTE_IA') {
+        setAsisPensando(false);
+      }
       if (normalizado.adjunto) {
         miniaturasPedidas.current.delete(normalizado.adjunto.id);
       }
@@ -187,57 +198,68 @@ export function TicketDetallePage() {
         setPestana('hilo');
       }
     }) as (...args: never[]) => void);
-    const offAdjunto = on(
-      'ticket:adjunto',
-      ((evento: Adjunto & { ticketId?: string; accion: 'agregado' | 'eliminado' }) => {
-        if (evento.ticketId && evento.ticketId !== id) {
-          return;
+    const offAdjunto = on('ticket:adjunto', ((
+      evento: Adjunto & { ticketId?: string; accion: 'agregado' | 'eliminado' },
+    ) => {
+      if (evento.ticketId && evento.ticketId !== id) {
+        return;
+      }
+      setTicket((actual) => {
+        if (!actual) {
+          return actual;
         }
-        setTicket((actual) => {
-          if (!actual) {
-            return actual;
-          }
-          if (evento.accion === 'eliminado') {
-            return { ...actual, adjuntos: actual.adjuntos.filter((item) => item.id !== evento.id) };
-          }
-          if (actual.adjuntos.some((item) => item.id === evento.id)) {
-            return actual;
-          }
-          return {
-            ...actual,
-            adjuntos: [
-              ...actual.adjuntos,
-              {
-                id: evento.id,
-                nombre: evento.nombre,
-                tamano: evento.tamano,
-                mime: evento.mime,
-                subidoPorId: evento.subidoPorId,
-              },
-            ],
-          };
-        });
-      }) as (...args: never[]) => void,
-    );
-    const offEstado = on(
-      'ticket:estado',
-      ((evento: { ticketId?: string; estado?: string; estadoNombre?: string; nivel?: string }) => {
-        if (evento.ticketId && evento.ticketId !== id) {
-          return;
+        if (evento.accion === 'eliminado') {
+          return { ...actual, adjuntos: actual.adjuntos.filter((item) => item.id !== evento.id) };
         }
-        setTicket((actual) => {
-          if (!actual) {
-            return actual;
-          }
-          return {
-            ...actual,
-            estado: evento.estado ?? actual.estado,
-            estadoNombre: evento.estadoNombre ?? actual.estadoNombre,
-            nivel: evento.nivel ?? actual.nivel,
-          };
-        });
-      }) as (...args: never[]) => void,
-    );
+        if (actual.adjuntos.some((item) => item.id === evento.id)) {
+          return actual;
+        }
+        return {
+          ...actual,
+          adjuntos: [
+            ...actual.adjuntos,
+            {
+              id: evento.id,
+              nombre: evento.nombre,
+              tamano: evento.tamano,
+              mime: evento.mime,
+              subidoPorId: evento.subidoPorId,
+            },
+          ],
+        };
+      });
+    }) as (...args: never[]) => void);
+    const offEstado = on('ticket:estado', ((evento: {
+      ticketId?: string;
+      estado?: string;
+      estadoNombre?: string;
+      nivel?: string;
+      asisEstado?: string | null;
+      responsableId?: string | null;
+      responsableNombre?: string | null;
+    }) => {
+      if (evento.ticketId && evento.ticketId !== id) {
+        return;
+      }
+      setTicket((actual) => {
+        if (!actual) {
+          return actual;
+        }
+        return {
+          ...actual,
+          estado: evento.estado ?? actual.estado,
+          estadoNombre: evento.estadoNombre ?? actual.estadoNombre,
+          nivel: evento.nivel ?? actual.nivel,
+          asisEstado: evento.asisEstado === undefined ? actual.asisEstado : evento.asisEstado,
+          responsable:
+            evento.responsableNombre === undefined
+              ? actual.responsable
+              : evento.responsableNombre
+                ? { id: evento.responsableId ?? undefined, nombre: evento.responsableNombre }
+                : null,
+        };
+      });
+    }) as (...args: never[]) => void);
     return () => {
       offEscribiendo();
       offMensaje();
@@ -318,9 +340,7 @@ export function TicketDetallePage() {
     let cancelado = false;
     const delChat =
       pestana === 'hilo'
-        ? ticket.mensajes
-            .map((mensaje) => mensaje.adjunto)
-            .filter((adjunto): adjunto is Adjunto => Boolean(adjunto))
+        ? ticket.mensajes.map((mensaje) => mensaje.adjunto).filter((adjunto): adjunto is Adjunto => Boolean(adjunto))
         : [];
     const fuente = pestana === 'hilo' ? [...ticket.adjuntos, ...delChat] : ticket.adjuntos;
     const vistos = new Set<string>();
@@ -360,6 +380,22 @@ export function TicketDetallePage() {
     };
   }, [idsAdjuntos, pestana, ticket]);
 
+  // Si el caso quedó con ASIS pero no alcanzó a arrancar (por ejemplo, se cerró la página), arranca al abrirlo.
+  useEffect(() => {
+    if (!ticket || asisArrancado.current) return;
+    if (ticket.asisEstado === 'ATENDIENDO' && !ticket.asisIniciadoEn && sesion?.id === ticket.solicitante.id) {
+      asisArrancado.current = true;
+      setAsisPensando(true);
+      void api(`/api/tickets/${ticket.id}/asis/iniciar`, { method: 'POST' }).catch(() => setAsisPensando(false));
+    }
+  }, [ticket, sesion?.id]);
+
+  useEffect(() => {
+    if (!asisPensando) return undefined;
+    const espera = window.setTimeout(() => setAsisPensando(false), 60000);
+    return () => window.clearTimeout(espera);
+  }, [asisPensando]);
+
   function incorporarMensajeConAdjunto(cuerpo: Adjunto & { mensaje?: Mensaje }) {
     setTicket((actual) => {
       if (!actual) {
@@ -386,6 +422,60 @@ export function TicketDetallePage() {
     miniaturasPedidas.current.delete(cuerpo.id);
   }
 
+  function esMioSolicitante() {
+    return Boolean(ticket && sesion?.id === ticket.solicitante.id);
+  }
+
+  async function pedirTecnico() {
+    setEnviandoAsis(true);
+    try {
+      await api(`/api/tickets/${id}/asis/pedir-tecnico`, { method: 'POST' });
+      setAsisPensando(false);
+      cargar();
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo enviar la solicitud.');
+    } finally {
+      setEnviandoAsis(false);
+    }
+  }
+
+  async function marcarResuelto() {
+    setEnviandoAsis(true);
+    try {
+      await api(`/api/tickets/${id}/asis/resuelto`, { method: 'POST' });
+      setConfirmaResuelto(false);
+      setAsisPensando(false);
+      cargar();
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cerrar el caso.');
+    } finally {
+      setEnviandoAsis(false);
+    }
+  }
+
+  /** Foto pegada (Ctrl+V) o arrastrada: queda lista para enviar en el chat. */
+  function recibirArchivosChat(archivos: File[]) {
+    const archivo = archivos.find(
+      (item) => /^image\/(png|jpe?g|webp)$/.test(item.type) || /\.(pdf|txt)$/i.test(item.name),
+    );
+    if (!archivo) {
+      alertar('Solo se pueden enviar imágenes (PNG, JPG o WEBP), PDF o TXT.');
+      return;
+    }
+    if (archivo.size > 5 * 1024 * 1024) {
+      alertar('El archivo pesa más de 5 MB.');
+      return;
+    }
+    if (/^image\//.test(archivo.type) && (!archivo.name || /^image\.\w+$/i.test(archivo.name))) {
+      const ahora = new Date();
+      const hora = `${String(ahora.getHours()).padStart(2, '0')}${String(ahora.getMinutes()).padStart(2, '0')}`;
+      const extension = archivo.type === 'image/jpeg' ? 'jpg' : archivo.type.split('/')[1];
+      elegirArchivoChat(new File([archivo], `captura-${hora}.${extension}`, { type: archivo.type }));
+      return;
+    }
+    elegirArchivoChat(archivo);
+  }
+
   async function enviarMensaje() {
     const contenido = texto.trim();
     const archivo = archivoRespuesta;
@@ -396,6 +486,9 @@ export function TicketDetallePage() {
       return;
     }
     setEnviandoChat(true);
+    if (ticket?.asisEstado === 'ATENDIENDO' && esMioSolicitante()) {
+      setAsisPensando(true);
+    }
     setTexto('');
     setArchivoRespuesta(null);
     setPreviewAdjunto('');
@@ -492,17 +585,23 @@ export function TicketDetallePage() {
     }
   }
 
-  async function asignarResponsable() {
-    if (!asignarResponsableId) {
+  async function asignarResponsable(directo?: string) {
+    const responsableId = directo || asignarResponsableId;
+    if (!responsableId) {
       avisarEnVista('Elige el técnico o administrador responsable.', 'asignar-responsable');
       return;
     }
     try {
       await api(`/api/tickets/${id}/asignar`, {
         method: 'POST',
-        body: { responsableId: asignarResponsableId },
+        body: { responsableId },
       });
-      avisarEnVista('Ticket asignado. El solicitante recibe una alerta.');
+      setAsignarResponsableId('');
+      avisarEnVista(
+        directo
+          ? 'Tomaste el caso. El solicitante recibe una alerta.'
+          : 'Ticket asignado. El solicitante recibe una alerta.',
+      );
       cargar();
     } catch (error) {
       avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo asignar.');
@@ -544,9 +643,7 @@ export function TicketDetallePage() {
         body: {
           estado: destino,
           solucionAplicada:
-            destino === 'VALIDACION'
-              ? observacion || 'Gestión registrada por el técnico.'
-              : observacion || undefined,
+            destino === 'VALIDACION' ? observacion || 'Gestión registrada por el técnico.' : observacion || undefined,
         },
       });
       if (observacion) {
@@ -599,14 +696,10 @@ export function TicketDetallePage() {
     const diagnostico = (actaDiagnostico || escalaObservacion || ticket.descripcion).trim();
     const actividades = (actaActividades || ticket.solucionAplicada || '').trim();
     if (diagnostico.length < 4 || actividades.length < 4) {
-      const ancla =
-        diagnostico.length < 4 ? 'acta-diagnostico' : 'acta-acciones';
+      const ancla = diagnostico.length < 4 ? 'acta-diagnostico' : 'acta-acciones';
       setPestana('seguimiento');
       window.setTimeout(() => {
-        avisarEnVista(
-          'Completa motivo/diagnóstico y acciones realizadas antes de generar el acta.',
-          ancla,
-        );
+        avisarEnVista('Completa motivo/diagnóstico y acciones realizadas antes de generar el acta.', ancla);
       }, 40);
       return;
     }
@@ -670,6 +763,9 @@ export function TicketDetallePage() {
   const tecnicosFiltrados = tecnicos.filter(
     (tecnico) => tecnico.niveles.includes(nivelEscalaEfectivo) || tecnico.nombre.includes('(Admin)'),
   );
+  // Quien administra o atiende también puede tomar el caso: se muestra aparte de la lista de otras personas.
+  const puedeTomar = tecnicos.some((tecnico) => tecnico.id === sesion?.id) && ticket.responsable?.id !== sesion?.id;
+  const otrosTecnicos = tecnicos.filter((tecnico) => tecnico.id !== sesion?.id);
   const prioridadAlta =
     (ticket.prioridad?.nombre ?? '').toLowerCase().includes('alta') ||
     (ticket.prioridad?.nombre ?? '').toLowerCase().includes('crítica') ||
@@ -683,7 +779,7 @@ export function TicketDetallePage() {
 
   function etiquetaAutor(mensaje: Mensaje) {
     if (mensaje.autorTipo === 'AGENTE_IA') {
-      return 'Agente IA';
+      return 'ASIS';
     }
     if (mensaje.autorTipo === 'TECNICO' || mensaje.autorTipo === 'SISTEMA') {
       return `Soporte · ${mensaje.autor}`;
@@ -709,7 +805,12 @@ export function TicketDetallePage() {
       <div className={`wa-burbuja ${esMioMensaje ? 'mia' : 'suya'}`} key={mensaje.id}>
         {!esMioMensaje ? <div className="wa-autor">{etiquetaAutor(mensaje)}</div> : null}
         {adjunto && esImagenArchivo(adjunto) && miniaturas[adjunto.id] ? (
-          <button type="button" className="hilo-media" onClick={() => setVisor(adjunto)} aria-label={`Ver ${adjunto.nombre}`}>
+          <button
+            type="button"
+            className="hilo-media"
+            onClick={() => setVisor(adjunto)}
+            aria-label={`Ver ${adjunto.nombre}`}
+          >
             <img src={miniaturas[adjunto.id]} alt={adjunto.nombre} />
           </button>
         ) : null}
@@ -738,7 +839,27 @@ export function TicketDetallePage() {
     const puedeAdjuntarChat = puedeAdjuntarRespuesta || esMio;
     const puedeEnviar = Boolean(texto.trim() || archivoRespuesta) && !enviandoChat;
     return (
-      <div className={`hilo-composer ${puedeAdjuntarChat ? 'hilo-composer-equipo' : ''}`}>
+      <div
+        className={`hilo-composer ${puedeAdjuntarChat ? 'hilo-composer-equipo' : ''} ${arrastrando ? 'arrastrando' : ''}`}
+        onDragOver={
+          puedeAdjuntarChat
+            ? (evento) => {
+                evento.preventDefault();
+                setArrastrando(true);
+              }
+            : undefined
+        }
+        onDragLeave={() => setArrastrando(false)}
+        onDrop={
+          puedeAdjuntarChat
+            ? (evento) => {
+                evento.preventDefault();
+                setArrastrando(false);
+                recibirArchivosChat(Array.from(evento.dataTransfer.files));
+              }
+            : undefined
+        }
+      >
         {archivoRespuesta && (
           <div className="hilo-adjunto-pendiente">
             {previewAdjunto ? (
@@ -789,6 +910,17 @@ export function TicketDetallePage() {
               }
             }}
             rows={2}
+            onPaste={
+              puedeAdjuntarChat
+                ? (evento) => {
+                    const pegados = Array.from(evento.clipboardData.files);
+                    if (pegados.length > 0) {
+                      evento.preventDefault();
+                      recibirArchivosChat(pegados);
+                    }
+                  }
+                : undefined
+            }
             placeholder={
               archivoRespuesta
                 ? 'Añade un mensaje (opcional) y envía la evidencia…'
@@ -804,8 +936,8 @@ export function TicketDetallePage() {
         {puedeAdjuntarChat ? (
           <p className="hilo-composer-ayuda">
             {esMio
-              ? 'Como WhatsApp: adjunta una foto o PDF y envíala (el texto es opcional). Soporte la ve al instante.'
-              : 'Como WhatsApp: adjunta una evidencia y envíala al solicitante (el texto es opcional). Llega al chat al instante.'}
+              ? 'Adjunta, arrastra o pega (Ctrl+V) una foto.'
+              : 'Adjunta una evidencia para el solicitante; el texto es opcional.'}
           </p>
         ) : null}
       </div>
@@ -822,7 +954,9 @@ export function TicketDetallePage() {
         <h2>{esMio ? 'Seguimiento de tu caso' : 'Seguimiento'}</h2>
         <div className="dato-fila">
           <span>Quién atiende</span>
-          <span>{ticketActual.responsable?.nombre ?? 'Aún sin asignar'}</span>
+          <span>
+            {quienAtiende({ responsable: ticketActual.responsable?.nombre, asisEstado: ticketActual.asisEstado })}
+          </span>
         </div>
         <div className="dato-fila">
           <span>Estado</span>
@@ -831,10 +965,10 @@ export function TicketDetallePage() {
           </span>
         </div>
         <div className="dato-fila">
-          <span>Última respuesta de soporte</span>
-          <span>
+          <span>Última respuesta</span>
+          <span className="dato-recortado">
             {ultimoSoporte
-              ? `${ultimoSoporte.autor}: ${ultimoSoporte.contenido}`
+              ? `${ultimoSoporte.autorTipo === 'AGENTE_IA' ? 'ASIS' : ultimoSoporte.autor}: ${ultimoSoporte.contenido}`
               : 'Soporte aún no ha respondido en el chat'}
           </span>
         </div>
@@ -882,20 +1016,16 @@ export function TicketDetallePage() {
           </div>
         </div>
         <div className="detalle-acciones">
-          {sesion?.permisos.includes('tickets.asignar') && (
-            <Button onClick={() => setPestana('info')}>Asignar</Button>
-          )}
-          {sesion?.permisos.includes('tickets.escalar') && (
-            <Button onClick={() => setPestana('info')}>Escalar</Button>
-          )}
+          {sesion?.permisos.includes('tickets.asignar') && <Button onClick={() => setPestana('info')}>Asignar</Button>}
+          {sesion?.permisos.includes('tickets.escalar') && <Button onClick={() => setPestana('info')}>Escalar</Button>}
           {sesion?.permisos.includes('tickets.resolver') &&
             ticket.estado !== 'VALIDACION' &&
             ticket.estado !== 'RESUELTO' &&
             ticket.estado !== 'CERRADO' && (
-            <Button type="primary" onClick={() => setPestana('info')}>
-              Gestión de solución
-            </Button>
-          )}
+              <Button type="primary" onClick={() => setPestana('info')}>
+                Gestión de solución
+              </Button>
+            )}
         </div>
       </div>
 
@@ -928,7 +1058,11 @@ export function TicketDetallePage() {
               <div className="dato-fila">
                 <span>Ubicación</span>
                 <span>
-                  {[ticket.sede?.nombre, ticket.ubicacion?.piso ? `Piso ${ticket.ubicacion.piso}` : null, ticket.ubicacion?.nombre]
+                  {[
+                    ticket.sede?.nombre,
+                    ticket.ubicacion?.piso ? `Piso ${ticket.ubicacion.piso}` : null,
+                    ticket.ubicacion?.nombre,
+                  ]
                     .filter(Boolean)
                     .join(' · ') || '—'}
                 </span>
@@ -945,7 +1079,7 @@ export function TicketDetallePage() {
               </div>
               <div className="dato-fila">
                 <span>Responsable</span>
-                <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
+                <span>{quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })}</span>
               </div>
               <div className="dato-fila">
                 <span>Canal de origen</span>
@@ -968,23 +1102,27 @@ export function TicketDetallePage() {
             ticket.estado !== 'VALIDACION' &&
             ticket.estado !== 'RESUELTO' &&
             ticket.estado !== 'CERRADO' && (
-              <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+              <article className="panel-tarjeta asignar-tarjeta" style={{ gridColumn: '1 / -1' }}>
                 <h2>Asignar responsable</h2>
-                <p>Asigna el caso a un técnico o al administrador. No se pide motivo.</p>
-                <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
+                <div className="asignar-fila">
+                  {puedeTomar && (
+                    <Button type="primary" onClick={() => void asignarResponsable(sesion?.id)}>
+                      Tomar el caso
+                    </Button>
+                  )}
                   <Select
                     id="asignar-responsable"
-                    aria-label="Asignar a"
-                    style={{ minWidth: 260, flex: 1 }}
+                    aria-label="Asignar a otra persona"
+                    className="asignar-select"
                     value={asignarResponsableId || undefined}
                     onChange={setAsignarResponsableId}
-                    placeholder="Técnico o administrador"
-                    options={tecnicos.map((tecnico) => ({
+                    placeholder={puedeTomar ? 'O asígnalo a otra persona' : 'Técnico o administrador'}
+                    options={otrosTecnicos.map((tecnico) => ({
                       value: tecnico.id,
                       label: `${tecnico.nombre} · ${tecnico.niveles.join(', ')}`,
                     }))}
                   />
-                  <Button type="primary" onClick={() => void asignarResponsable()}>
+                  <Button type={puedeTomar ? 'default' : 'primary'} onClick={() => void asignarResponsable()}>
                     Asignar
                   </Button>
                 </div>
@@ -1088,7 +1226,12 @@ export function TicketDetallePage() {
                   : 'El técnico dejó tu caso en validación. Confirma la solución; el cierre formal queda vinculado al acta de firma N2/N3. Si aún tienes inconvenientes, indícalo para reabrir el caso.'}
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
-                <InputNumber min={1} max={5} value={calificacion} onChange={(valor) => setCalificacion(Number(valor ?? 5))} />
+                <InputNumber
+                  min={1}
+                  max={5}
+                  value={calificacion}
+                  onChange={(valor) => setCalificacion(Number(valor ?? 5))}
+                />
                 <Button type="primary" onClick={() => void confirmar(true)}>
                   Confirmar solución
                 </Button>
@@ -1113,17 +1256,42 @@ export function TicketDetallePage() {
         <article className="panel-tarjeta wa-panel">
           <header className="wa-cabeza">
             <span className="wa-avatar" aria-hidden="true">
-              {(esMio ? ticket.responsable?.nombre ?? 'SO' : ticket.solicitante.nombre)
-                .split(' ')
-                .slice(0, 2)
-                .map((p) => p[0])
-                .join('')
-                .toUpperCase()}
+              {(() => {
+                const quien = esMio
+                  ? quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })
+                  : ticket.solicitante.nombre;
+                if (quien === 'Asistente de IA') return 'IA';
+                return quien
+                  .split(' ')
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join('')
+                  .toUpperCase();
+              })()}
             </span>
             <div>
-              <strong>{esMio ? ticket.responsable?.nombre ?? 'Mesa de ayuda' : ticket.solicitante.nombre}</strong>
-              <small>{esMio ? 'Soporte TI' : 'Solicitante'} · {ticket.numero}</small>
+              <strong>
+                {esMio
+                  ? quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })
+                  : ticket.solicitante.nombre}
+              </strong>
+              <small>
+                {esMio ? 'Soporte TI' : 'Solicitante'} · {ticket.numero}
+              </small>
             </div>
+            {esMio && ticket.asisEstado === 'ATENDIENDO' && (
+              <div className="asis-acciones">
+                <Button size="small" onClick={() => setConfirmaResuelto(true)}>
+                  Ya quedó
+                </Button>
+                <Button size="small" type="primary" loading={enviandoAsis} onClick={() => void pedirTecnico()}>
+                  Pedir un técnico
+                </Button>
+              </div>
+            )}
+            {esMio && (ticket.asisEstado === 'TECNICO_SOLICITADO' || ticket.asisEstado === 'DERIVADO') && (
+              <span className="chip chip-info">Esperando técnico</span>
+            )}
           </header>
           <div className="wa-hilo" ref={hiloRef}>
             {[...ticket.mensajes]
@@ -1131,6 +1299,16 @@ export function TicketDetallePage() {
               .map(burbuja)}
             {ticket.mensajes.length === 0 && <p className="wa-vacio">Sin mensajes todavía. Escribe el primero.</p>}
             {escribiendo && <p className="hilo-escribiendo">Escribiendo…</p>}
+            {asisPensando && ticket.asisEstado === 'ATENDIENDO' && (
+              <div className="wa-burbuja suya asis-pensando" aria-live="polite">
+                <div className="wa-autor">ASIS</div>
+                <span className="puntos-escribiendo" aria-label="ASIS está escribiendo">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </div>
+            )}
           </div>
           <div className="wa-composer">{composer()}</div>
         </article>
@@ -1362,6 +1540,24 @@ export function TicketDetallePage() {
             .
           </p>
         )}
+      </Modal>
+
+      <Modal
+        open={confirmaResuelto}
+        centered
+        width={400}
+        title="¿Ya quedó solucionado?"
+        onCancel={() => setConfirmaResuelto(false)}
+        footer={[
+          <Button key="no" onClick={() => setConfirmaResuelto(false)}>
+            Todavía no
+          </Button>,
+          <Button key="si" type="primary" loading={enviandoAsis} onClick={() => void marcarResuelto()}>
+            Sí, ya quedó
+          </Button>,
+        ]}
+      >
+        <p style={{ margin: 0 }}>Si ya quedó, cerramos tu solicitud.</p>
       </Modal>
     </section>
   );

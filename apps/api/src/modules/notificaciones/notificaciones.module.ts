@@ -4,6 +4,7 @@ import type { Request } from 'express';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import { AvisoUsuarioNuevo } from './aviso-usuario-nuevo';
 import { AvisosService } from './avisos.service';
 import { matrizValida } from './matriz';
 import { NotificacionesController } from './notificaciones.controller';
@@ -36,7 +37,7 @@ export class MatrizController {
 @Module({
   imports: [AuthModule],
   controllers: [NotificacionesController, MatrizController],
-  providers: [TiempoRealGateway, AvisosService],
+  providers: [TiempoRealGateway, AvisosService, AvisoUsuarioNuevo],
   exports: [AvisosService, TiempoRealGateway],
 })
 export class NotificacionesModule {}

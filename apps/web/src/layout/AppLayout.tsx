@@ -19,12 +19,13 @@ import {
   UnorderedListOutlined,
 } from '@ant-design/icons';
 import { Avatar, Badge, Button, Input, Layout, Menu } from 'antd';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate, useOutletContext } from 'react-router-dom';
 import { api, obtenerJson, type Sesion } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { MarcaSis } from '../components/MarcaSis';
 import { ChatAsistente } from '../components/ChatAsistente';
+import { ModalTitulos, type TicketSinTitulo } from '../components/ModalTitulos';
 import { IconoAsistente } from '../components/IconoAsistente';
 import { SaludoAsistente } from '../components/SaludoAsistente';
 import { px, useEscala } from '../ui/escala';
@@ -32,6 +33,8 @@ import { cambiarTema, useTemaColor } from '../ui/tema-color';
 import { useLogoEmpresa } from '../lib/logo-empresa';
 import { menuVisible, rutaPermitida } from '../navigation';
 import { useAvisoModal } from '../ui/AvisoModal';
+import { AvisosIngreso, type AvisoPendiente } from '../ui/AvisosIngreso';
+import { enlaceDeNotificacion, etiquetaDeEnlace } from '../ui/notificacion-enlace';
 import { cambiarSonido, useSonido } from '../ui/sonido';
 import { tocarTimbreNotificacion } from '../ui/timbre';
 
@@ -57,6 +60,8 @@ const ETIQUETA_ROL: Record<string, string> = {
   ADMINISTRADOR: 'Administrador',
 };
 
+const CLAVE_AVISOS_INGRESO = 'sis:avisos-ingreso:';
+
 export function AppLayout() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -70,6 +75,12 @@ export function AppLayout() {
   const [colapsado, setColapsado] = useState(false);
   const [esMovil, setEsMovil] = useState(false);
   const [noLeidas, setNoLeidas] = useState(0);
+  // Avisos sin leer que llegan al ingresar: esperan su turno (nombre, títulos) y salen juntos en una sola ventana.
+  const [pendientesIngreso, setPendientesIngreso] = useState<AvisoPendiente[] | null>(null);
+  const [listaIngreso, setListaIngreso] = useState<AvisoPendiente[] | null>(null);
+  const [sinTitulo, setSinTitulo] = useState<TicketSinTitulo[]>([]);
+  const [tituloRevisado, setTituloRevisado] = useState(false);
+  const [recarga, setRecarga] = useState(0);
   const chatAbiertoRef = useRef(false);
   const chatEnFocoRef = useRef<string | null>(null);
   const rutaRef = useRef(location.pathname);
@@ -99,6 +110,8 @@ export function AppLayout() {
     .join('')
     .toUpperCase();
   const esMesa = sesion?.rol === 'TECNICO' || sesion?.rol === 'ADMINISTRADOR';
+  // Los solicitantes no abren a ASIS por su cuenta: ASIS los atiende dentro de su ticket.
+  const esSolicitante = sesion?.rol === 'SOLICITANTE';
 
   useEffect(() => {
     let activo = true;
@@ -132,50 +145,121 @@ export function AppLayout() {
       return;
     }
     // Cada notificación del servidor (la misma que llega a la campana) sale en un modal con timbre.
-    const offNotificacion = on(
-      'notificacion',
-      ((payload: { id?: string; titulo?: string; cuerpo?: string; enlace?: string; ticketId?: string }) => {
-        setNoLeidas((n) => n + 1);
-        if (sesionRef.current?.faltaNombre) {
-          return;
+    const offNotificacion = on('notificacion', ((payload: {
+      id?: string;
+      titulo?: string;
+      cuerpo?: string;
+      enlace?: string;
+      ticketId?: string;
+    }) => {
+      setNoLeidas((n) => n + 1);
+      if (sesionRef.current?.faltaNombre) {
+        return;
+      }
+      // Los mensajes y evidencias abren el chat del ticket; lo demás abre el ticket.
+      const esMensaje = /^(Mensaje|Evidencia) /i.test(payload.titulo ?? '');
+      const href = payload.ticketId
+        ? esMensaje
+          ? `/tickets/${payload.ticketId}?tab=hilo`
+          : `/tickets/${payload.ticketId}`
+        : (payload.enlace ?? '/notificaciones');
+      // Si ya estás mirando el chat de ese ticket, no hace falta interrumpirte.
+      if (
+        esMensaje &&
+        document.visibilityState === 'visible' &&
+        (chatAbiertoRef.current || (payload.ticketId && chatEnFocoRef.current === payload.ticketId))
+      ) {
+        return;
+      }
+      notificar({
+        id: payload.id ? `n-${payload.id}` : undefined,
+        titulo: payload.titulo ?? 'Notificación',
+        cuerpo: payload.cuerpo,
+        href,
+        accion: esMensaje
+          ? 'Responder'
+          : payload.ticketId
+            ? 'Abrir ticket'
+            : href.startsWith('/configuracion/usuarios')
+              ? 'Asignar rol'
+              : 'Abrir',
+      });
+    }) as (...args: never[]) => void);
+    const offPendientes = on('pendientes', ((lista: AvisoPendiente[]) => {
+      if (Array.isArray(lista) && lista.length) {
+        setNoLeidas((n) => Math.max(n, lista.length));
+        // Una vez por sesión: al recargar o reconectar no se vuelve a mostrar.
+        try {
+          if (window.sessionStorage.getItem(`${CLAVE_AVISOS_INGRESO}${sesionRef.current?.id}`)) {
+            return;
+          }
+        } catch {
+          // Sin almacenamiento: se muestra igual.
         }
-        // Los mensajes y evidencias abren el chat del ticket; lo demás abre el ticket.
-        const esMensaje = /^(Mensaje|Evidencia) /i.test(payload.titulo ?? '');
-        const href = payload.ticketId
-          ? esMensaje
-            ? `/tickets/${payload.ticketId}?tab=hilo`
-            : `/tickets/${payload.ticketId}`
-          : (payload.enlace ?? '/notificaciones');
-        // Si ya estás mirando el chat de ese ticket, no hace falta interrumpirte.
-        if (
-          esMensaje &&
-          document.visibilityState === 'visible' &&
-          (chatAbiertoRef.current || (payload.ticketId && chatEnFocoRef.current === payload.ticketId))
-        ) {
-          return;
-        }
-        notificar({
-          id: payload.id ? `n-${payload.id}` : undefined,
-          titulo: payload.titulo ?? 'Notificación',
-          cuerpo: payload.cuerpo,
-          href,
-          accion: esMensaje ? 'Responder' : payload.ticketId ? 'Abrir ticket' : 'Abrir',
-        });
-      }) as (...args: never[]) => void,
-    );
-    const offPendientes = on(
-      'pendientes',
-      ((lista: { id: string }[]) => {
-        if (Array.isArray(lista) && lista.length) {
-          setNoLeidas((n) => Math.max(n, lista.length));
-        }
-      }) as (...args: never[]) => void,
-    );
+        setPendientesIngreso(lista);
+      }
+    }) as (...args: never[]) => void);
     return () => {
       offNotificacion();
       offPendientes();
     };
   }, [sesion?.id, notificar, on]);
+
+  const revisarTitulos = useCallback(() => {
+    return api<{ items: TicketSinTitulo[] }>('/api/tickets/sin-titulo')
+      .then((cuerpo) => setSinTitulo(cuerpo.items ?? []))
+      .catch(() => undefined)
+      .finally(() => setTituloRevisado(true));
+  }, []);
+
+  // A quien tiene tickets sin título se le pide uno, aunque ya tenga la sesión abierta.
+  useEffect(() => {
+    if (!sesion?.id || sesion.faltaNombre) {
+      return undefined;
+    }
+    if (sesion.rol !== 'SOLICITANTE') {
+      setTituloRevisado(true);
+      return undefined;
+    }
+    void revisarTitulos();
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') void revisarTitulos();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    return () => document.removeEventListener('visibilitychange', alVolver);
+  }, [sesion?.id, sesion?.faltaNombre, sesion?.rol, revisarTitulos]);
+
+  function marcarLeida(id: string) {
+    void api(`/api/notificaciones/${id}/leida`, { method: 'POST' }).catch(() => undefined);
+    setNoLeidas((n) => Math.max(0, n - 1));
+  }
+
+  // Sale primero el nombre, luego los títulos y al final los avisos que quedaron sin leer.
+  useEffect(() => {
+    if (!pendientesIngreso || !sesion?.id || sesion.faltaNombre || !tituloRevisado || sinTitulo.length > 0) {
+      return;
+    }
+    try {
+      window.sessionStorage.setItem(`${CLAVE_AVISOS_INGRESO}${sesion.id}`, '1');
+    } catch {
+      // Sin almacenamiento: se muestra igual.
+    }
+    if (pendientesIngreso.length === 1) {
+      const aviso = pendientesIngreso[0]!;
+      const href = enlaceDeNotificacion(aviso) ?? '/notificaciones';
+      notificar({
+        id: `n-${aviso.id}`,
+        titulo: aviso.titulo,
+        cuerpo: aviso.cuerpo,
+        href,
+        accion: etiquetaDeEnlace(href),
+        alAbrir: () => marcarLeida(aviso.id),
+      });
+    } else {
+      setListaIngreso(pendientesIngreso);
+    }
+    setPendientesIngreso(null);
+  }, [pendientesIngreso, sesion?.id, sesion?.faltaNombre, tituloRevisado, sinTitulo.length, notificar]);
 
   const permisosSesion = sesion?.permisos ?? [];
   const textoBuscar = permisosSesion.includes('kb.aprobar')
@@ -287,15 +371,23 @@ export function AppLayout() {
               className="cabecera-icono"
               aria-label={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
               title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-              icon={tema === 'claro' ? <MoonOutlined style={{ fontSize: 18 }} /> : <SunOutlined style={{ fontSize: 18 }} />}
+              icon={
+                tema === 'claro' ? <MoonOutlined style={{ fontSize: 18 }} /> : <SunOutlined style={{ fontSize: 18 }} />
+              }
               onClick={() => cambiarTema(tema === 'claro' ? 'oscuro' : 'claro')}
             />
             <Button
               type="text"
               className="cabecera-icono"
               aria-label={sonido ? 'Silenciar el sonido de los avisos' : 'Activar el sonido de los avisos'}
-              title={sonido ? 'Sonido de avisos activado (clic para silenciar)' : 'Sonido de avisos silenciado (clic para activar)'}
-              icon={sonido ? <SoundOutlined style={{ fontSize: 18 }} /> : <AudioMutedOutlined style={{ fontSize: 18 }} />}
+              title={
+                sonido
+                  ? 'Sonido de avisos activado (clic para silenciar)'
+                  : 'Sonido de avisos silenciado (clic para activar)'
+              }
+              icon={
+                sonido ? <SoundOutlined style={{ fontSize: 18 }} /> : <AudioMutedOutlined style={{ fontSize: 18 }} />
+              }
               onClick={() => {
                 cambiarSonido(!sonido);
                 if (!sonido) {
@@ -316,7 +408,11 @@ export function AppLayout() {
               />
             </Badge>
             {logoEmpresa && (
-              <img className="cabecera-logo-empresa" src={logoEmpresa} alt={`Logo de ${sesion?.sedeNombre ?? 'la empresa'}`} />
+              <img
+                className="cabecera-logo-empresa"
+                src={logoEmpresa}
+                alt={`Logo de ${sesion?.sedeNombre ?? 'la empresa'}`}
+              />
             )}
             <div className="quien-chip">
               <Avatar style={{ background: '#14a3a3' }}>{iniciales}</Avatar>
@@ -332,6 +428,13 @@ export function AppLayout() {
             <Button
               type="text"
               onClick={() => {
+                try {
+                  for (const clave of Object.keys(window.sessionStorage)) {
+                    if (clave.startsWith(CLAVE_AVISOS_INGRESO)) window.sessionStorage.removeItem(clave);
+                  }
+                } catch {
+                  // Sin almacenamiento: no hay nada que limpiar.
+                }
                 void api('/api/auth/logout', { method: 'POST' }).finally(() => navigate('/login'));
               }}
             >
@@ -343,12 +446,45 @@ export function AppLayout() {
           {sesion && !rutaPermitida(location.pathname, sesion.permisos) ? (
             <p>Esta pantalla no está en tu rol. Tus solicitudes están en Tickets.</p>
           ) : (
-            <Outlet context={sesion} />
+            <Outlet context={sesion} key={recarga} />
           )}
         </Content>
       </Layout>
 
-      {sesion && (
+      {esSolicitante && !sesion?.faltaNombre && sinTitulo.length > 0 && (
+        <ModalTitulos
+          tickets={sinTitulo}
+          alGuardar={(id) => {
+            const quedan = sinTitulo.filter((ticket) => ticket.id !== id);
+            setSinTitulo(quedan);
+            // Al terminar, la pantalla abierta se vuelve a cargar para mostrar los títulos nuevos.
+            if (quedan.length === 0) setRecarga((n) => n + 1);
+          }}
+        />
+      )}
+
+      {listaIngreso && (
+        <AvisosIngreso
+          avisos={listaIngreso}
+          alCerrar={() => setListaIngreso(null)}
+          alVerTodas={() => {
+            setListaIngreso(null);
+            navigate('/notificaciones');
+          }}
+          alMarcarTodas={() => {
+            setListaIngreso(null);
+            setNoLeidas(0);
+            void api('/api/notificaciones/leidas-todas', { method: 'POST' }).catch(() => undefined);
+          }}
+          alAbrir={(aviso) => {
+            marcarLeida(aviso.id);
+            setListaIngreso(null);
+            navigate(enlaceDeNotificacion(aviso) ?? '/notificaciones');
+          }}
+        />
+      )}
+
+      {sesion && !esSolicitante && (
         <ChatAsistente
           visible={chatAbierto && location.pathname !== '/agente'}
           esMesa={esMesa}
@@ -357,7 +493,7 @@ export function AppLayout() {
         />
       )}
 
-      {sesion && location.pathname !== '/agente' && (
+      {sesion && !esSolicitante && location.pathname !== '/agente' && (
         <>
           <SaludoAsistente permitido={!chatAbierto && !sesion.faltaNombre} onAbrir={() => setChatAbierto(true)} />
           <button

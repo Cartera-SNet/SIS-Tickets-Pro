@@ -4,14 +4,8 @@ import { useAlerta } from '../ui/alerta';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
-import {
-  ETIQUETA_ESTADO,
-  claseAns,
-  claseEstado,
-  claseNivel,
-  etiquetaEstado,
-  restanteAns,
-} from '../ui/etiquetas';
+import { ETIQUETA_ESTADO, claseAns, claseEstado, claseNivel, etiquetaEstado, restanteAns } from '../ui/etiquetas';
+import { quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
 
 type Ticket = {
@@ -24,17 +18,12 @@ type Ticket = {
   canal: string;
   categoria: string;
   responsableNombre?: string | null;
+  asisEstado?: string | null;
   fechaObjetivoSolucion: string | null;
   actas?: string[];
 };
 
-const CERRADOS = new Set([
-  'CERRADO',
-  'CERRADO_CON_ACTA',
-  'CERRADO_SIN_FIRMA',
-  'DESCARTADO',
-  'CANCELADO',
-]);
+const CERRADOS = new Set(['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'DESCARTADO', 'CANCELADO']);
 
 export function TicketsPage() {
   const sesion = useOutletContext<Sesion | null>();
@@ -80,36 +69,34 @@ export function TicketsPage() {
     if (!veBandejaMesa) {
       return;
     }
-    return on(
-      'ticket:creado',
-      ((payload: Ticket & { id: string; numero: string; titulo?: string }) => {
-        setTickets((actual) => {
-          if (actual.some((item) => item.id === payload.id)) {
-            return actual;
-          }
-          return [
-            {
-              id: payload.id,
-              numero: payload.numero,
-              titulo: payload.titulo ?? 'Nuevo caso',
-              estado: payload.estado ?? 'NUEVO',
-              estadoNombre: payload.estadoNombre,
-              nivel: payload.nivel ?? 'N1',
-              canal: payload.canal ?? 'WEB',
-              categoria: payload.categoria ?? '',
-              responsableNombre: payload.responsableNombre ?? null,
-              fechaObjetivoSolucion: payload.fechaObjetivoSolucion ?? null,
-            },
-            ...actual,
-          ];
-        });
-        mostrar({
-          titulo: `Nuevo ticket ${payload.numero}`,
-          cuerpo: payload.titulo ?? 'Caso creado',
-          href: `/tickets/${payload.id}`,
-        });
-      }) as (...args: never[]) => void,
-    );
+    return on('ticket:creado', ((payload: Ticket & { id: string; numero: string; titulo?: string }) => {
+      setTickets((actual) => {
+        if (actual.some((item) => item.id === payload.id)) {
+          return actual;
+        }
+        return [
+          {
+            id: payload.id,
+            numero: payload.numero,
+            titulo: payload.titulo ?? 'Nuevo caso',
+            estado: payload.estado ?? 'NUEVO',
+            estadoNombre: payload.estadoNombre,
+            nivel: payload.nivel ?? 'N1',
+            canal: payload.canal ?? 'WEB',
+            categoria: payload.categoria ?? '',
+            responsableNombre: payload.responsableNombre ?? null,
+            asisEstado: payload.asisEstado ?? null,
+            fechaObjetivoSolucion: payload.fechaObjetivoSolucion ?? null,
+          },
+          ...actual,
+        ];
+      });
+      mostrar({
+        titulo: `Nuevo ticket ${payload.numero}`,
+        cuerpo: payload.titulo ?? 'Caso creado',
+        href: `/tickets/${payload.id}`,
+      });
+    }) as (...args: never[]) => void);
   }, [veBandejaMesa, mostrar, on]);
 
   const visibles = useMemo(() => {
@@ -120,6 +107,9 @@ export function TicketsPage() {
         ticket.numero.toLowerCase().includes(q) ||
         ticket.titulo.toLowerCase().includes(q) ||
         (ticket.categoria ?? '').toLowerCase().includes(q) ||
+        quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })
+          .toLowerCase()
+          .includes(q) ||
         (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
         (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
     );
@@ -221,11 +211,7 @@ export function TicketsPage() {
               </thead>
               <tbody>
                 {visibles.map((ticket) => (
-                  <tr
-                    key={ticket.id}
-                    className="fila-click"
-                    onClick={() => navigate(`/tickets/${ticket.id}`)}
-                  >
+                  <tr key={ticket.id} className="fila-click" onClick={() => navigate(`/tickets/${ticket.id}`)}>
                     <td>
                       <Link to={`/tickets/${ticket.id}`} onClick={(e) => e.stopPropagation()}>
                         {ticket.numero}
@@ -248,7 +234,7 @@ export function TicketsPage() {
                         {ticket.canal === 'WHATSAPP' ? 'WhatsApp' : 'Web'}
                       </span>
                     </td>
-                    <td>{ticket.responsableNombre || 'Sin asignar'}</td>
+                    <td>{quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })}</td>
                     <td className={claseAns(ticket.fechaObjetivoSolucion)}>
                       {restanteAns(ticket.fechaObjetivoSolucion)}
                     </td>

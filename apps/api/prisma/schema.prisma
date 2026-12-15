@@ -100,6 +100,14 @@ enum AutorMensaje {
   AGENTE_IA
 }
 
+/// Cómo va la atención de ASIS en un ticket que abrió un solicitante.
+enum EstadoAsis {
+  ATENDIENDO
+  TECNICO_SOLICITADO
+  DERIVADO
+  RESUELTO
+}
+
 enum EstadoEntrega {
   PENDIENTE
   ENVIADO
@@ -313,6 +321,8 @@ model Usuario {
   consentimientoDatosVersion String?              @map("consentimiento_datos_version")
   consentimientoDatosFecha   DateTime?            @map("consentimiento_datos_fecha") @db.Timestamptz(6)
   activo                     Boolean              @default(true)
+  /// Nulo hasta que un administrador le asigna (o confirma) el rol.
+  rolAsignadoEn              DateTime?            @map("rol_asignado_en") @db.Timestamptz(6)
   deletedAt                  DateTime?            @map("deleted_at") @db.Timestamptz(6)
   createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -477,6 +487,8 @@ model Ticket {
   subcategoriaId                  String?        @map("subcategoria_id") @db.Uuid
   subcategoria                    Subcategoria?  @relation(fields: [subcategoriaId], references: [id], onDelete: Restrict)
   titulo                          String
+  /// Falso mientras el título lo generó el sistema; verdadero cuando lo escribió el solicitante.
+  tituloConfirmado                Boolean        @default(false) @map("titulo_confirmado")
   descripcion                     String         @db.Text
   sedeId                          String?        @map("sede_id") @db.Uuid
   sede                            Sede?          @relation(fields: [sedeId], references: [id], onDelete: Restrict)
@@ -500,6 +512,9 @@ model Ticket {
   motivoDescarte                  String?        @map("motivo_descarte") @db.Text
   reglaDescarte                   String?        @map("regla_descarte")
   mensajeRedireccion              String?        @map("mensaje_redireccion") @db.Text
+  /// Nulo si ASIS no participa (o si ya lo tiene un técnico).
+  asisEstado                      EstadoAsis?    @map("asis_estado")
+  asisIniciadoEn                  DateTime?      @map("asis_iniciado_en") @db.Timestamptz(6)
   estado                          EstadoTicket   @default(NUEVO)
   fechaCreacion                   DateTime       @default(now()) @map("fecha_creacion") @db.Timestamptz(6)
   fechaResolucion                 DateTime?      @map("fecha_resolucion") @db.Timestamptz(6)

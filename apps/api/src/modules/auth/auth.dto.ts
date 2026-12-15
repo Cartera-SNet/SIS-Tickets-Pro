@@ -1,12 +1,5 @@
 import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 
-export class TipoUsuarioDto {
-  @IsString()
-  @MinLength(1)
-  @MaxLength(80)
-  usuario!: string;
-}
-
 export class ConectarEsculapioDto {
   /** Opcional: si no llega, el sistema busca solo en qué servidor está la persona. */
   @IsOptional()
@@ -30,12 +23,10 @@ export class LoginEsculapioDto {
   @MinLength(10)
   token!: string;
 
-  /** Los administradores entran sin elegir empresa. */
-  @IsOptional()
   @IsString()
   @MinLength(1)
   @MaxLength(40)
-  empresa?: string;
+  empresa!: string;
 
   /** Servidor de la empresa elegida (cuando la persona tiene empresas en más de un servidor). */
   @IsOptional()

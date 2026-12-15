@@ -25,10 +25,12 @@ export const MATRIZ_DEFECTO: FilaMatriz[] = [
   { evento: 'orden_vencida', web: 'si', whatsapp: 'no', correo: 'si' },
   { evento: 'whatsapp_fallo', web: 'si', whatsapp: 'no', correo: 'si' },
   { evento: 'firma_rechazada', web: 'si', whatsapp: 'no', correo: 'no' },
+  { evento: 'tecnico_solicitado', web: 'si', whatsapp: 'no', correo: 'no' },
+  { evento: 'usuario_nuevo', web: 'si', whatsapp: 'no', correo: 'no' },
 ];
 
 /** Eventos agregados después de la primera versión: una matriz guardada sin ellos sigue siendo válida. */
-const EVENTOS_NUEVOS = new Set(['firma_rechazada']);
+const EVENTOS_NUEVOS = new Set(['firma_rechazada', 'tecnico_solicitado', 'usuario_nuevo']);
 
 /** Completa una matriz guardada con los eventos nuevos (con su valor por defecto). */
 export function completarMatriz(filas: FilaMatriz[]): FilaMatriz[] {

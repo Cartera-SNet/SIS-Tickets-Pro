@@ -71,7 +71,7 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
       where: { usuarioId: usuario.id, lecturas: { none: { usuarioId: usuario.id } } },
       orderBy: { fecha: 'desc' },
       take: 20,
-      select: { id: true, titulo: true, cuerpo: true, fecha: true },
+      select: { id: true, titulo: true, cuerpo: true, fecha: true, evento: true },
     });
     for (const aviso of pendientes) {
       await this.marcarCanal(aviso.id, 'ENTREGADO');

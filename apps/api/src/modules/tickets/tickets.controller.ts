@@ -15,13 +15,25 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { IsArray, IsBoolean, IsInt, IsOptional, IsString, IsUUID, Max, MaxLength, Min, MinLength } from 'class-validator';
+import {
+  IsArray,
+  IsBoolean,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import type { Request } from 'express';
 import { memoryStorage } from 'multer';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import type { RolAcceso } from '../auth/reglas-acceso';
 import type { EstadoTicket } from './maquina-estados';
+import { AsisTicketService } from './asis-ticket.service';
 import { TicketsService } from './tickets.service';
 
 class CrearTicketDto {
@@ -106,6 +118,13 @@ class ConfirmarDto {
   comentario?: string;
 }
 
+class TituloDto {
+  @IsString()
+  @MinLength(4)
+  @MaxLength(80)
+  titulo!: string;
+}
+
 class MensajeDto {
   @IsString()
   @MinLength(1)
@@ -133,7 +152,10 @@ class EstadoDto {
 @Controller('api/tickets')
 @UseGuards(SesionGuard, PermisoGuard)
 export class TicketsController {
-  constructor(private readonly tickets: TicketsService) {}
+  constructor(
+    private readonly tickets: TicketsService,
+    private readonly asis: AsisTicketService,
+  ) {}
 
   @Get()
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
@@ -155,6 +177,13 @@ export class TicketsController {
     return this.tickets.revisarPlazos();
   }
 
+  /** Tickets propios abiertos que todavía no tienen un título escrito por la persona. */
+  @Get('sin-titulo')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  sinTitulo(@Req() peticion: Request) {
+    return this.tickets.sinTitulo(principalDe(peticion));
+  }
+
   @Get('asignacion/carga')
   @CualquierPermiso('tickets.asignar', 'tickets.escalar')
   carga(@Req() peticion: Request) {
@@ -165,6 +194,31 @@ export class TicketsController {
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
   detalle(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
     return this.tickets.detalle(principalDe(peticion), id);
+  }
+
+  @Post(':id/titulo')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  ponerTitulo(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: TituloDto) {
+    return this.tickets.ponerTitulo(principalDe(peticion), id, cuerpo.titulo);
+  }
+
+  /** ASIS lee el caso que acaba de abrir el solicitante (una sola vez). */
+  @Post(':id/asis/iniciar')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisIniciar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.iniciar(peticion.usuario!.id, id);
+  }
+
+  @Post(':id/asis/pedir-tecnico')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisPedirTecnico(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.pedirTecnico(peticion.usuario!.id, id);
+  }
+
+  @Post(':id/asis/resuelto')
+  @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
+  asisResuelto(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.asis.resuelto(peticion.usuario!.id, id);
   }
 
   @Post(':id/mensajes')
@@ -305,7 +359,12 @@ export class TicketsController {
   @Post()
   @CualquierPermiso('tickets.crear')
   crear(@Req() peticion: Request, @Body() cuerpo: CrearTicketDto) {
-    return this.tickets.crear(peticion.usuario!.id, cuerpo);
+    return this.tickets.crear(peticion.usuario!.id, {
+      ...cuerpo,
+      tituloPropio: Boolean(cuerpo.titulo?.trim()),
+      // ASIS atiende primero los casos que abren los solicitantes.
+      asisAtiende: peticion.usuario!.rol === 'SOLICITANTE',
+    });
   }
 
   @Post(':id/estado')

@@ -27,10 +27,6 @@ export class EsculapioMock implements EsculapioClient {
     }
     return [{ cod: '01', nombre: 'Clínica Ejemplo', sede: 'Sede Norte' }];
   }
-
-  async validarUsuario(credenciales: CredencialesEsculapio): Promise<boolean> {
-    return Boolean(credenciales.password) && credenciales.password !== 'invalida';
-  }
 }
 
 export class EsculapioReal implements EsculapioClient {
@@ -61,10 +57,6 @@ export class EsculapioReal implements EsculapioClient {
       }
       throw error;
     }
-  }
-
-  async validarUsuario(credenciales: CredencialesEsculapio): Promise<boolean> {
-    return Boolean(await this.obtenerToken(credenciales));
   }
 
   async obtenerEmpresas(credenciales: CredencialesEsculapio): Promise<EmpresaEsculapio[]> {

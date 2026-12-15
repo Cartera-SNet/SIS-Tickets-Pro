@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
@@ -43,15 +43,31 @@ export class UsuariosController {
     return this.auth.cambiarAprobacion(id, cuerpo.estado);
   }
 
+  /** Los que no tienen rol asignado van primero y, después, los más recientes. */
   @Get()
   @CualquierPermiso('usuarios.administrar')
-  listar() {
+  listar(@Query('q') q?: string, @Query('sinRol') sinRol?: string) {
+    const texto = typeof q === 'string' ? q.trim().slice(0, 60) : '';
     return this.prisma.usuario.findMany({
-      where: { deletedAt: null },
-      orderBy: { nombre: 'asc' },
-      take: 100,
+      where: {
+        deletedAt: null,
+        ...(sinRol === '1' ? { rolAsignadoEn: null } : {}),
+        ...(texto
+          ? {
+              OR: [
+                { nombre: { contains: texto, mode: 'insensitive' } },
+                { usuarioEsculapio: { contains: texto, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ rolAsignadoEn: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }],
+      take: 200,
       select: {
         id: true,
+        createdAt: true,
+        rolAsignadoEn: true,
+        usuarioEsculapio: true,
         nombre: true,
         rol: true,
         activo: true,
@@ -69,12 +85,25 @@ export class UsuariosController {
   @CualquierPermiso('usuarios.administrar')
   async editar(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() cuerpo: { rol?: 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR'; sedeId?: string; areaId?: string; activo?: boolean; esJefeArea?: boolean; niveles?: string[] },
+    @Body()
+    cuerpo: {
+      rol?: 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR';
+      sedeId?: string;
+      areaId?: string;
+      activo?: boolean;
+      esJefeArea?: boolean;
+      niveles?: string[];
+    },
     @Req() peticion: Request,
   ) {
-    const previo = await this.prisma.usuario.findUnique({ where: { id }, select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true } });
+    const previo = await this.prisma.usuario.findUnique({
+      where: { id },
+      select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true },
+    });
     if (Array.isArray(cuerpo.niveles)) {
-      const validos = [...new Set(cuerpo.niveles.filter((nivel): nivel is 'N1' | 'N2' | 'N3' => ['N1', 'N2', 'N3'].includes(nivel)))];
+      const validos = [
+        ...new Set(cuerpo.niveles.filter((nivel): nivel is 'N1' | 'N2' | 'N3' => ['N1', 'N2', 'N3'].includes(nivel))),
+      ];
       await this.prisma.$transaction([
         this.prisma.usuarioNivelAtencion.deleteMany({ where: { usuarioId: id } }),
         this.prisma.usuarioNivelAtencion.createMany({ data: validos.map((nivel) => ({ usuarioId: id, nivel })) }),
@@ -84,6 +113,8 @@ export class UsuariosController {
       where: { id },
       data: {
         rol: cuerpo.rol,
+        // Elegir un rol (aunque sea el mismo) deja al usuario como revisado.
+        rolAsignadoEn: cuerpo.rol ? new Date() : undefined,
         sedeId: cuerpo.sedeId,
         areaId: cuerpo.areaId,
         activo: cuerpo.activo,

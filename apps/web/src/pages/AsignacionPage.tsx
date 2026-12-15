@@ -7,7 +7,15 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { claseNivel } from '../ui/etiquetas';
 
 type Carga = {
-  pendientes: { id: string; numero: string; titulo: string; nivel: string; estado: string; sede?: string }[];
+  pendientes: {
+    id: string;
+    numero: string;
+    titulo: string;
+    nivel: string;
+    estado: string;
+    sede?: string;
+    asisEstado?: string | null;
+  }[];
   tecnicos: { id: string; nombre: string; esAdmin?: boolean; sede: string; niveles: string[]; abiertos: number }[];
 };
 
@@ -48,7 +56,10 @@ export function AsignacionPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Asignación</h1>
-          <p>Asigna cada caso a un técnico de su mismo nivel (un ticket N2 va a un técnico N2) o a un administrador. No se pide motivo: solo el responsable.</p>
+          <p>
+            Asigna cada caso a un técnico de su mismo nivel (un ticket N2 va a un técnico N2) o a un administrador. No
+            se pide motivo: solo el responsable.
+          </p>
         </div>
         <Button onClick={cargar}>Actualizar</Button>
       </div>
@@ -80,7 +91,17 @@ export function AsignacionPage() {
                     <td>
                       <Link to={`/tickets/${ticket.id}`}>{ticket.numero}</Link>
                     </td>
-                    <td>{ticket.titulo}</td>
+                    <td>
+                      {ticket.titulo}
+                      {ticket.asisEstado === 'ATENDIENDO' && (
+                        <span className="chip chip-info chip-aparte">ASIS atendiendo</span>
+                      )}
+                      {(ticket.asisEstado === 'TECNICO_SOLICITADO' || ticket.asisEstado === 'DERIVADO') && (
+                        <span className="chip chip-peligro chip-aparte">
+                          {ticket.asisEstado === 'TECNICO_SOLICITADO' ? 'Pidió técnico' : 'Necesita técnico'}
+                        </span>
+                      )}
+                    </td>
                     <td>{ticket.sede || '—'}</td>
                     <td>
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>
@@ -128,7 +149,17 @@ export function AsignacionPage() {
                 <tr key={tecnico.id}>
                   <td>{tecnico.nombre}</td>
                   <td>{tecnico.sede || '—'}</td>
-                  <td>{tecnico.niveles.length > 0 ? tecnico.niveles.map((nivel) => <span key={nivel} className={claseNivel(nivel)} style={{ marginRight: 4 }}>{nivel}</span>) : <span className="chip chip-peligro">Sin nivel</span>}</td>
+                  <td>
+                    {tecnico.niveles.length > 0 ? (
+                      tecnico.niveles.map((nivel) => (
+                        <span key={nivel} className={claseNivel(nivel)} style={{ marginRight: 4 }}>
+                          {nivel}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="chip chip-peligro">Sin nivel</span>
+                    )}
+                  </td>
                   <td>{tecnico.abiertos}</td>
                 </tr>
               ))}

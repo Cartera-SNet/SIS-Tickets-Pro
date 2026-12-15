@@ -39,9 +39,6 @@ export function InicioPage() {
         <div className="hero-acciones">
           {puedeAsignar && <Button onClick={() => navigate('/tickets/asignacion')}>Asignar tickets</Button>}
           {puedeReportes && <Button onClick={() => navigate('/reportes')}>Ver reportes</Button>}
-          {sesion.rol === 'SOLICITANTE' && (
-            <Button onClick={() => window.dispatchEvent(new Event(EVENTO_ABRIR_ASIS))}>Preguntar a ASIS</Button>
-          )}
           {puedeCrear && (
             <Button type="primary" onClick={() => navigate('/tickets/nuevo')}>
               Nuevo ticket
