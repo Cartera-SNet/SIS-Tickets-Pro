@@ -212,7 +212,7 @@ export function TicketsPage() {
               <tbody>
                 {visibles.map((ticket) => (
                   <tr key={ticket.id} className="fila-click" onClick={() => navigate(`/tickets/${ticket.id}`)}>
-                    <td>
+                    <td style={{ whiteSpace: 'nowrap' }}>
                       <Link to={`/tickets/${ticket.id}`} onClick={(e) => e.stopPropagation()}>
                         {ticket.numero}
                       </Link>

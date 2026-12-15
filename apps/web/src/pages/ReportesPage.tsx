@@ -138,7 +138,13 @@ function DescargaExcel() {
         <span>Todas las solicitudes y mantenimientos del periodo, listos para analizar.</span>
       </div>
       <div className="descarga-controles">
-        <Select<Periodo> value={periodo} onChange={setPeriodo} options={OPCIONES_PERIODO} style={{ minWidth: 180 }} aria-label="Periodo del informe" />
+        <Select<Periodo>
+          value={periodo}
+          onChange={setPeriodo}
+          options={OPCIONES_PERIODO}
+          style={{ minWidth: 180 }}
+          aria-label="Periodo del informe"
+        />
         {periodo === 'elegir' && (
           <DatePicker.RangePicker
             format="YYYY-MM-DD"
@@ -169,7 +175,9 @@ export function ReportesPage() {
   useEffect(() => {
     api<Resumen>('/api/reportes/servicio')
       .then(setResumen)
-      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los reportes.'));
+      .catch((error: unknown) =>
+        alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los reportes.'),
+      );
   }, []);
 
   useEffect(() => {
@@ -185,7 +193,9 @@ export function ReportesPage() {
           setCatalogoTecnicos(cuerpo.items);
         }
       })
-      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el reporte por técnico.'))
+      .catch((error: unknown) =>
+        alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el reporte por técnico.'),
+      )
       .finally(() => setCargandoTecnicos(false));
   }, [vista, tecnicoId]);
 
@@ -224,7 +234,9 @@ export function ReportesPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Reportes de servicio</h1>
-          <p>Indicadores, trazabilidad por número de ticket y casos solucionados por técnico con niveles de atención.</p>
+          <p>
+            Indicadores, trazabilidad por número de ticket y casos solucionados por técnico con niveles de atención.
+          </p>
         </div>
       </div>
 
@@ -248,7 +260,7 @@ export function ReportesPage() {
             <p>Cargando indicadores…</p>
           ) : (
             <>
-              <div className="kpis" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+              <div className="kpis kpis-cuatro">
                 <article className="kpi morado">
                   <span>Resueltos por IA</span>
                   <strong>{resumen.resueltosPorIa}</strong>
@@ -342,7 +354,8 @@ export function ReportesPage() {
               <div className="dato-fila">
                 <span>Estado / nivel</span>
                 <span>
-                  {trazabilidad.ticket.estadoNombre} · <span className={claseNivel(trazabilidad.ticket.nivel)}>{trazabilidad.ticket.nivel}</span>
+                  {trazabilidad.ticket.estadoNombre} ·{' '}
+                  <span className={claseNivel(trazabilidad.ticket.nivel)}>{trazabilidad.ticket.nivel}</span>
                 </span>
               </div>
               <div className="dato-fila">
@@ -356,7 +369,10 @@ export function ReportesPage() {
               <div className="dato-fila">
                 <span>Equipo</span>
                 <span>
-                  {[trazabilidad.ticket.equipoNombre, trazabilidad.ticket.equipoSerial ? `Serial: ${trazabilidad.ticket.equipoSerial}` : '']
+                  {[
+                    trazabilidad.ticket.equipoNombre,
+                    trazabilidad.ticket.equipoSerial ? `Serial: ${trazabilidad.ticket.equipoSerial}` : '',
+                  ]
                     .filter(Boolean)
                     .join(' · ') || '—'}
                 </span>
@@ -447,7 +463,11 @@ export function ReportesPage() {
                               )}
                               {ticket.respuestas.length > 0 && (
                                 <div className="dona-nota">
-                                  Respuestas: {ticket.respuestas.slice(-2).map((fila) => fila.contenido).join(' · ')}
+                                  Respuestas:{' '}
+                                  {ticket.respuestas
+                                    .slice(-2)
+                                    .map((fila) => fila.contenido)
+                                    .join(' · ')}
                                 </div>
                               )}
                             </td>
@@ -456,9 +476,7 @@ export function ReportesPage() {
                             </td>
                             <td>{ticket.estadoNombre}</td>
                             <td>{ticket.solicitante}</td>
-                            <td>
-                              {[ticket.equipoNombre, ticket.equipoSerial].filter(Boolean).join(' · ') || '—'}
-                            </td>
+                            <td>{[ticket.equipoNombre, ticket.equipoSerial].filter(Boolean).join(' · ') || '—'}</td>
                             <td>{ticket.solucionAplicada || '—'}</td>
                             <td>
                               {ticket.fechaCierre

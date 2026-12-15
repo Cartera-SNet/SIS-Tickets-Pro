@@ -745,7 +745,7 @@ button:focus-visible,
 
 .barra-cat {
   display: grid;
-  grid-template-columns: minmax(7.3333rem, 10.6667rem) 1fr auto;
+  grid-template-columns: 10.6667rem minmax(0, 1fr) 2rem;
   gap: 0.6667rem;
   align-items: center;
   margin-bottom: 0.6667rem;
@@ -753,10 +753,17 @@ button:focus-visible,
 }
 
 .barra-cat span:first-child {
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .barra-cat strong {
+  text-align: right;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -3750,7 +3757,7 @@ a.caso-fila:hover {
   }
 
   .barra-cat {
-    grid-template-columns: minmax(4rem, 7rem) 1fr auto;
+    grid-template-columns: 7rem minmax(0, 1fr) 1.6rem;
     gap: 0.5333rem;
   }
 

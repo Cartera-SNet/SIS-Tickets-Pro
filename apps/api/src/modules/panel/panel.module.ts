@@ -181,10 +181,15 @@ export class PanelService {
 
   private async paraAdministrador(ahora: Date) {
     const abiertos = { deletedAt: null, estado: { notIn: [...CERRADOS_PANEL] } };
+    // Sin asignar = sin responsable y que ASIS no esté atendiendo todavía.
+    const sinAtendedor = {
+      responsableId: null,
+      OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' as const } }],
+    };
     const [sinAsignar, sinAsignarLista, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] = await Promise.all([
-      this.prisma.ticket.count({ where: { ...abiertos, responsableId: null } }),
+      this.prisma.ticket.count({ where: { ...abiertos, ...sinAtendedor } }),
       this.prisma.ticket.findMany({
-        where: { ...abiertos, responsableId: null },
+        where: { ...abiertos, ...sinAtendedor },
         orderBy: [{ nivel: 'desc' }, { fechaCreacion: 'asc' }],
         take: 6,
         select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
@@ -192,11 +197,11 @@ export class PanelService {
       this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
       this.prisma.ticket.count({ where: { deletedAt: null, estado: 'FIRMA_RECHAZADA' } }),
       this.prisma.usuario.findMany({
-        where: { rol: 'TECNICO', activo: true },
+        where: { rol: 'TECNICO', activo: true, deletedAt: null },
         select: { id: true, nombre: true },
         orderBy: { nombre: 'asc' },
       }),
-      this.prisma.usuario.count({ where: { rol: 'TECNICO', activo: true, niveles: { none: {} } } }),
+      this.prisma.usuario.count({ where: { rol: 'TECNICO', activo: true, deletedAt: null, niveles: { none: {} } } }),
     ]);
     const cargas = await this.prisma.ticket.groupBy({
       by: ['responsableId'],

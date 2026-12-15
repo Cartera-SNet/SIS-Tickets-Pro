@@ -766,6 +766,8 @@ export function TicketDetallePage() {
   // Quien administra o atiende también puede tomar el caso: se muestra aparte de la lista de otras personas.
   const puedeTomar = tecnicos.some((tecnico) => tecnico.id === sesion?.id) && ticket.responsable?.id !== sesion?.id;
   const otrosTecnicos = tecnicos.filter((tecnico) => tecnico.id !== sesion?.id);
+  // «Pedir un técnico» aparece cuando ASIS ya respondió dos veces: primero se intenta resolver con ASIS.
+  const respuestasDeAsis = ticket.mensajes.filter((mensaje) => mensaje.autorTipo === 'AGENTE_IA').length;
   const prioridadAlta =
     (ticket.prioridad?.nombre ?? '').toLowerCase().includes('alta') ||
     (ticket.prioridad?.nombre ?? '').toLowerCase().includes('crítica') ||
@@ -1279,14 +1281,16 @@ export function TicketDetallePage() {
                 {esMio ? 'Soporte TI' : 'Solicitante'} · {ticket.numero}
               </small>
             </div>
-            {esMio && ticket.asisEstado === 'ATENDIENDO' && (
+            {esMio && ticket.asisEstado === 'ATENDIENDO' && respuestasDeAsis >= 1 && (
               <div className="asis-acciones">
                 <Button size="small" onClick={() => setConfirmaResuelto(true)}>
                   Ya quedó
                 </Button>
-                <Button size="small" type="primary" loading={enviandoAsis} onClick={() => void pedirTecnico()}>
-                  Pedir un técnico
-                </Button>
+                {respuestasDeAsis >= 2 && (
+                  <Button size="small" type="primary" loading={enviandoAsis} onClick={() => void pedirTecnico()}>
+                    Pedir un técnico
+                  </Button>
+                )}
               </div>
             )}
             {esMio && (ticket.asisEstado === 'TECNICO_SOLICITADO' || ticket.asisEstado === 'DERIVADO') && (

@@ -91,14 +91,14 @@ Pantalla **Configuración**:
 | Área | Qué controla |
 |---|---|
 | Sedes / categorías / prioridades | Catálogos del formulario de ticket |
-| Usuarios y roles | Quién ve qué en el menú. Las personas nuevas entran como Solicitante «sin rol asignado» y el administrador recibe el aviso `usuario_nuevo`; allí busca, filtra y asigna el rol |
+| Usuarios y roles | Quién ve qué en el menú. Las personas nuevas entran como Solicitante «sin rol asignado» y el administrador recibe el aviso `usuario_nuevo`; allí busca, filtra y asigna el rol. Al pasar a alguien a Técnico empieza con N1, N2 y N3 y el administrador le quita los que no apliquen |
 | Matriz de notificaciones | Quién recibe avisos por evento (incluye `tecnico_solicitado` y `usuario_nuevo`) |
 | Agente IA | Comportamiento y supervisión WhatsApp |
 | Plantillas | Textos de actas / mensajes |
 
 ### ASIS en los tickets de solicitantes
 
-Cuando un solicitante crea un ticket, ASIS lo lee primero («Quién atiende: Asistente de IA»). Decide: si es algo sencillo da 3 pasos como máximo, sin comandos ni herramientas técnicas; si requiere técnico, avisa a la mesa y no intenta resolver. El solicitante puede tocar «Pedir un técnico» (el administrador recibe el aviso `tecnico_solicitado`) o «Ya quedó» (cierra el caso). Al asignarse un técnico, ASIS se retira y el solicitante recibe el aviso con su nombre. Sin modelo configurado (`LLM_*`), ASIS solo usa los artículos de la base de conocimiento; si no hay uno que sirva, el caso pasa a un técnico. Respeta los topes `tope_diario_agente` y `tope_mensual_agente`. Los tickets sin título (anteriores a este cambio) piden un título al solicitante al ingresar.
+Cuando un solicitante crea un ticket, ASIS lo lee primero («Quién atiende: Asistente de IA»). Decide: si es algo sencillo da 3 pasos como máximo, sin comandos ni herramientas técnicas; si requiere técnico, avisa a la mesa y no intenta resolver. ASIS siempre se presenta en su primer mensaje. El solicitante puede tocar «Ya quedó» (cierra el caso) desde la primera respuesta, y «Pedir un técnico» aparece después de la segunda respuesta de ASIS (el administrador recibe el aviso `tecnico_solicitado`). Mientras no haya técnico asignado, «Quién atiende» muestra «Asistente de IA». Al asignarse un técnico, ASIS se retira y el solicitante recibe el aviso con su nombre. Sin modelo configurado (`LLM_*`), ASIS solo usa los artículos de la base de conocimiento; si no hay uno que sirva, el caso pasa a un técnico. Respeta los topes `tope_diario_agente` y `tope_mensual_agente`. Los tickets sin título (anteriores a este cambio) piden un título al solicitante al ingresar.
 
 Cambios de catálogo afectan el próximo ticket creado; no reescriben historial.
 

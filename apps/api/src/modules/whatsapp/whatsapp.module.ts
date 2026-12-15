@@ -1,4 +1,15 @@
-import { Controller, Get, HttpException, HttpStatus, Injectable, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -17,7 +28,8 @@ import { AgenteIaModule } from '../agente-ia/agente-ia.module';
 import { AgenteService } from '../agente-ia/agente.service';
 import { POLITICA_REINTENTO } from '../auth/reglas-acceso';
 
-const INSTRUCCIONES = 'Para reportar por WhatsApp verifica tu celular en la mesa de ayuda web y autoriza el uso de tus datos.';
+const INSTRUCCIONES =
+  'Para reportar por WhatsApp verifica tu celular en la mesa de ayuda web y autoriza el uso de tus datos.';
 
 @Injectable()
 export class WhatsappService {
@@ -37,10 +49,20 @@ export class WhatsappService {
       );
     }
     if (!firmaMetaValida(raw, firma, secreto)) {
-      throw new HttpException({ code: 'forbidden', message: 'La firma del webhook no es válida.' }, HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        { code: 'forbidden', message: 'La firma del webhook no es válida.' },
+        HttpStatus.FORBIDDEN,
+      );
     }
     const cuerpo = JSON.parse(raw.toString('utf8')) as {
-      entry?: { changes?: { value?: { messages?: { id: string; from: string; type: string; text?: { body: string } }[]; statuses?: { id: string; status: string }[] } }[] }[];
+      entry?: {
+        changes?: {
+          value?: {
+            messages?: { id: string; from: string; type: string; text?: { body: string } }[];
+            statuses?: { id: string; status: string }[];
+          };
+        }[];
+      }[];
     };
     let duplicados = 0;
     let atendidos = 0;
@@ -83,12 +105,23 @@ export class WhatsappService {
     try {
       const envio = await this.whatsapp.enviarTexto(telefono, plantilla ? `plantilla:${plantilla}` : texto);
       await this.prisma.envioWhatsapp.create({
-        data: { idMeta: envio.id, telefono, tipo: plantilla ? 'plantilla' : 'texto', plantilla: plantilla ?? null, estado: 'ENVIADO' },
+        data: {
+          idMeta: envio.id,
+          telefono,
+          tipo: plantilla ? 'plantilla' : 'texto',
+          plantilla: plantilla ?? null,
+          estado: 'ENVIADO',
+        },
       });
       return envio;
     } catch (error) {
-      await this.cola.encolar('whatsapp', { destino: telefono, texto, plantilla, fallo: false }, POLITICA_REINTENTO).catch(() => undefined);
-      const admins = await this.prisma.usuario.findMany({ where: { rol: 'ADMINISTRADOR', activo: true }, select: { id: true } });
+      await this.cola
+        .encolar('whatsapp', { destino: telefono, texto, plantilla, fallo: false }, POLITICA_REINTENTO)
+        .catch(() => undefined);
+      const admins = await this.prisma.usuario.findMany({
+        where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
+        select: { id: true },
+      });
       await this.avisos.avisar({
         evento: 'whatsapp_fallo',
         usuarios: admins.map((admin) => admin.id),
@@ -101,7 +134,10 @@ export class WhatsappService {
 
   async ejecutarHerramienta(usuarioId: string, nombre: string, entrada: Record<string, unknown>) {
     if (!esHerramientaCerrada(nombre)) {
-      throw new HttpException({ code: 'forbidden', message: 'Esa función no está permitida para el agente.' }, HttpStatus.FORBIDDEN);
+      throw new HttpException(
+        { code: 'forbidden', message: 'Esa función no está permitida para el agente.' },
+        HttpStatus.FORBIDDEN,
+      );
     }
     let resultado: unknown = { registrado: true };
     if (nombre === 'buscar_articulo_kb') {
@@ -111,7 +147,12 @@ export class WhatsappService {
           deletedAt: null,
           ...(typeof entrada.categoriaId === 'string' ? { categoriaId: entrada.categoriaId } : {}),
           ...(typeof entrada.texto === 'string'
-            ? { OR: [{ titulo: { contains: entrada.texto, mode: 'insensitive' } }, { pasos: { contains: entrada.texto, mode: 'insensitive' } }] }
+            ? {
+                OR: [
+                  { titulo: { contains: entrada.texto, mode: 'insensitive' } },
+                  { pasos: { contains: entrada.texto, mode: 'insensitive' } },
+                ],
+              }
             : {}),
         },
         take: 5,

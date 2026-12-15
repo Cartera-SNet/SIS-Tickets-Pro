@@ -1,4 +1,6 @@
 import {
+  indicacionDeTurno,
+  saludoDeAsis,
   descripcionDePersona,
   leerDecisionAsis,
   quienAtiende,
@@ -68,13 +70,24 @@ describe('título y quién atiende', () => {
 
   it('muestra al asistente mientras atiende y la espera de técnico después', () => {
     expect(quienAtiende({ asisEstado: 'ATENDIENDO' })).toBe('Asistente de IA');
-    expect(quienAtiende({ asisEstado: 'TECNICO_SOLICITADO' })).toBe('En espera de un técnico');
-    expect(quienAtiende({ asisEstado: 'DERIVADO' })).toBe('En espera de un técnico');
+    expect(quienAtiende({ asisEstado: 'TECNICO_SOLICITADO' })).toBe('Asistente de IA');
+    expect(quienAtiende({ asisEstado: 'DERIVADO' })).toBe('Asistente de IA');
     expect(quienAtiende({})).toBe('Aún sin asignar');
   });
 
   it('separa lo que escribió la persona del texto del sistema', () => {
     expect(descripcionDePersona('Tipos: Hardware · Otros\n\nNo prende el monitor')).toBe('No prende el monitor');
     expect(descripcionDePersona('No prende el monitor')).toBe('No prende el monitor');
+  });
+});
+
+describe('saludo y turnos de ASIS', () => {
+  it('se presenta con el primer nombre', () => {
+    expect(saludoDeAsis('Victor Franco')).toBe('Hola Victor, soy ASIS, el asistente de TI de la mesa de ayuda.');
+    expect(saludoDeAsis(null)).toBe('Hola, soy ASIS, el asistente de TI de la mesa de ayuda.');
+  });
+  it('el primer turno no menciona botones y los siguientes sí pueden', () => {
+    expect(indicacionDeTurno(0)).not.toContain('Pedir un técnico');
+    expect(indicacionDeTurno(1)).toContain('Pedir un técnico');
   });
 });

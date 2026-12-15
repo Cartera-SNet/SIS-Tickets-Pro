@@ -1243,6 +1243,8 @@ export class TicketsService {
       where: {
         deletedAt: null,
         responsableId: null,
+        // Mientras ASIS atiende el caso no hace falta asignarlo.
+        OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }],
         estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
         ...(sede ? { sedeId: sede } : {}),
       },

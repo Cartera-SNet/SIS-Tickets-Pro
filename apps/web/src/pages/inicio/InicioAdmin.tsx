@@ -130,6 +130,22 @@ export function InicioAdmin() {
   ];
 
   const avisos: { clave: string; texto: string; ruta: string; accion: string }[] = [];
+  if (mio.vencidos > 0) {
+    avisos.push({
+      clave: 'vencidos',
+      texto: plural(mio.vencidos, 'ticket vencido', 'tickets vencidos'),
+      ruta: '/tickets',
+      accion: 'Ver tickets',
+    });
+  }
+  if (mio.sinAsignar > 0) {
+    avisos.push({
+      clave: 'sin-asignar',
+      texto: plural(mio.sinAsignar, 'ticket sin asignar', 'tickets sin asignar'),
+      ruta: '/tickets/asignacion',
+      accion: 'Asignar',
+    });
+  }
   if (mio.firmasRechazadas > 0) {
     avisos.push({
       clave: 'firmas',
@@ -196,7 +212,7 @@ export function InicioAdmin() {
           ) : (
             mio.carga.map((fila) => (
               <div className="barra-cat" key={fila.nombre}>
-                <span>{fila.nombre}</span>
+                <span title={fila.nombre}>{fila.nombre}</span>
                 <div className="barra-pista" aria-hidden="true">
                   <div className="barra-lleno" style={{ width: `${(fila.abiertos / maxCarga) * 100}%` }} />
                 </div>
@@ -274,7 +290,7 @@ export function InicioAdmin() {
           {mesa.porCategoria.length === 0 && <p className="vacio-suave">Sin datos en el periodo.</p>}
           {mesa.porCategoria.map((fila) => (
             <div className="barra-cat" key={fila.categoria}>
-              <span>{fila.categoria}</span>
+              <span title={fila.categoria}>{fila.categoria}</span>
               <div className="barra-pista" aria-hidden="true">
                 <div className="barra-lleno" style={{ width: `${(fila.total / maxCategoria) * 100}%` }} />
               </div>

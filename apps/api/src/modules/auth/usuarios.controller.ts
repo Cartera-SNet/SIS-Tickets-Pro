@@ -5,6 +5,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AprobarDto } from './auth.dto';
 import { AuthService } from './auth.service';
+import { nivelesAlCambiarRol } from './niveles-por-defecto';
 import { CualquierPermiso, PermisoGuard } from './permiso.guard';
 import { SesionGuard } from './sesion.guard';
 
@@ -100,6 +101,15 @@ export class UsuariosController {
       where: { id },
       select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true },
     });
+    const nivelesIniciales = nivelesAlCambiarRol(previo?.rol, cuerpo.rol, cuerpo.niveles);
+    if (nivelesIniciales) {
+      await this.prisma.$transaction([
+        this.prisma.usuarioNivelAtencion.deleteMany({ where: { usuarioId: id } }),
+        this.prisma.usuarioNivelAtencion.createMany({
+          data: nivelesIniciales.map((nivel) => ({ usuarioId: id, nivel: nivel as 'N1' | 'N2' | 'N3' })),
+        }),
+      ]);
+    }
     if (Array.isArray(cuerpo.niveles)) {
       const validos = [
         ...new Set(cuerpo.niveles.filter((nivel): nivel is 'N1' | 'N2' | 'N3' => ['N1', 'N2', 'N3'].includes(nivel))),

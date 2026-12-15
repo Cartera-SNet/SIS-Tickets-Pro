@@ -4,16 +4,8 @@ export type EstadoAsis = 'ATENDIENDO' | 'TECNICO_SOLICITADO' | 'DERIVADO' | 'RES
 /** Texto de «Quién atiende»: el técnico si ya hay uno; si no, ASIS o la espera de un técnico. */
 export function quienAtiende(entrada: { responsable?: string | null; asisEstado?: string | null }): string {
   if (entrada.responsable) return entrada.responsable;
-  switch (entrada.asisEstado) {
-    case 'ATENDIENDO':
-    case 'RESUELTO':
-      return 'Asistente de IA';
-    case 'TECNICO_SOLICITADO':
-    case 'DERIVADO':
-      return 'En espera de un técnico';
-    default:
-      return 'Aún sin asignar';
-  }
+  // Mientras no haya un técnico a cargo, quien atiende es ASIS (aunque ya se haya pedido un técnico).
+  return entrada.asisEstado ? 'Asistente de IA' : 'Aún sin asignar';
 }
 
 export function enMayusculas(texto: string): string {

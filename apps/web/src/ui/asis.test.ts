@@ -9,9 +9,9 @@ describe('quienAtiende', () => {
   it('muestra al Asistente de IA mientras ASIS atiende', () => {
     expect(quienAtiende({ responsable: null, asisEstado: 'ATENDIENDO' })).toBe('Asistente de IA');
   });
-  it('muestra la espera de un técnico', () => {
-    expect(quienAtiende({ asisEstado: 'TECNICO_SOLICITADO' })).toBe('En espera de un técnico');
-    expect(quienAtiende({ asisEstado: 'DERIVADO' })).toBe('En espera de un técnico');
+  it('sigue mostrando al Asistente de IA aunque ya se haya pedido un técnico', () => {
+    expect(quienAtiende({ asisEstado: 'TECNICO_SOLICITADO' })).toBe('Asistente de IA');
+    expect(quienAtiende({ asisEstado: 'DERIVADO' })).toBe('Asistente de IA');
   });
   it('sin ASIS y sin técnico queda sin asignar', () => {
     expect(quienAtiende({})).toBe('Aún sin asignar');

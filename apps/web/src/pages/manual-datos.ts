@@ -54,7 +54,8 @@ const ASIS_SOLICITANTE: Seccion = {
   pasos: [
     'Apenas crea un ticket, ASIS lo lee y es el primero en atenderlo. En «Quién atiende» verá «Asistente de IA».',
     'Si es algo sencillo, ASIS le da unos pasos fáciles por la conversación del ticket. Puede responderle, enviarle fotos o pegar una captura con Ctrl+V.',
-    'Si ya quedó, toque «Ya quedó» y cerramos su solicitud. Si no, toque «Pedir un técnico»: avisamos a la mesa de ayuda.',
+    'ASIS siempre se presenta en su primer mensaje. Si ya quedó, toque «Ya quedó» y cerramos su solicitud.',
+    'Si no se resuelve, cuéntele a ASIS cómo le fue. Cuando ASIS le responde por segunda vez aparece «Pedir un técnico»: avisamos a la mesa de ayuda.',
     'Si el caso necesita a un técnico, ASIS se lo dice y no intenta resolverlo. Cuando un técnico lo toma, le avisamos quién es.',
     'Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.',
   ],
@@ -228,7 +229,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.',
         '«Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.',
-        '«Requiere atención» avisa de firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo.',
+        '«Requiere atención» avisa de tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón para resolverlo. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas.',
         'Más abajo, los tickets por categoría de los últimos 30 días y la distribución por nivel.',
       ],
     },
@@ -308,7 +309,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Configuración',
       pasos: [
         'Catálogos: sedes, áreas, categorías, prioridades y demás listas.',
-        'Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, filtre «Sin rol asignado», elija su rol y asigne niveles de atención. Las personas nuevas salen marcadas.',
+        'Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, filtre «Sin rol asignado», elija su rol y asigne niveles de atención. Las personas nuevas salen marcadas. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan.',
         'Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.',
         'Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.',
         'El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',

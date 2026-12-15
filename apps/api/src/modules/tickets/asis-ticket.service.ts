@@ -9,6 +9,8 @@ import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
 import {
   PROMPT_ASIS_TICKET,
+  indicacionDeTurno,
+  saludoDeAsis,
   TEXTO_CREDENCIAL,
   TEXTO_DERIVADO,
   TEXTO_PACIENTE,
@@ -146,8 +148,18 @@ export class AsisTicketService {
   /** Mensaje de ASIS en el chat del ticket (se guarda y se envía en vivo). */
   async publicar(
     ticket: Pick<TicketAsis, 'id' | 'numero' | 'solicitanteId' | 'responsableId'>,
-    texto: string,
+    textoBase: string,
   ): Promise<void> {
+    // El primer mensaje de ASIS en el ticket siempre empieza presentándose, sea cual sea el motivo.
+    const previos = await this.prisma.mensaje.count({ where: { ticketId: ticket.id, autorTipo: 'AGENTE_IA' } });
+    let texto = textoBase;
+    if (previos === 0) {
+      const persona = await this.prisma.usuario.findUnique({
+        where: { id: ticket.solicitanteId },
+        select: { nombres: true, nombre: true },
+      });
+      texto = `${saludoDeAsis(persona?.nombres || persona?.nombre)}\n\n${textoBase}`;
+    }
     const mensaje = await this.prisma.mensaje.create({
       data: {
         ticketId: ticket.id,
@@ -278,7 +290,7 @@ export class AsisTicketService {
       return;
     }
     await this.prisma.baseConocimiento.update({ where: { id: articulo.id }, data: { usos: { increment: 1 } } });
-    await this.publicar(ticket, limpiarMensajeAsis(`${articulo.pasos} ¿Te funcionó? Si no, toca «Pedir un técnico».`));
+    await this.publicar(ticket, limpiarMensajeAsis(`${articulo.pasos} ¿Te funcionó? Cuéntame cómo te fue.`));
   }
 
   private async derivar(ticket: TicketAsis, motivo: string, texto = TEXTO_DERIVADO): Promise<void> {
@@ -338,7 +350,8 @@ export class AsisTicketService {
     if (turnos.at(-1)?.role === 'assistant' || turnos.length === 0) {
       turnos.push({ role: 'user', content: 'Revisa mi caso.' });
     }
-    const caso = `Caso ${ticket.numero}. Título: ${ticket.titulo}. Descripción: ${textoSinSecretos(descripcionDePersona(ticket.descripcion))}`;
+    const previos = hilo.filter((fila) => fila.autorTipo === 'AGENTE_IA').length;
+    const caso = `Caso ${ticket.numero}. Título: ${ticket.titulo}. Descripción: ${textoSinSecretos(descripcionDePersona(ticket.descripcion))}\n${indicacionDeTurno(previos)}`;
     return [{ role: 'system', content: `${PROMPT_ASIS_TICKET}\n\n${caso}` }, ...turnos];
   }
 

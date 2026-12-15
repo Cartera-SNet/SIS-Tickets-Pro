@@ -96,7 +96,7 @@ export function NotificacionesPage() {
       </div>
 
       <article className="tabla-caja">
-        {visibles.length === 0 && <p>No tienes avisos.</p>}
+        {visibles.length === 0 && <p className="vacio-suave">No tienes avisos.</p>}
         <div className="lista-avisos">
           {visibles.map((aviso) => {
             const leida = (aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO');

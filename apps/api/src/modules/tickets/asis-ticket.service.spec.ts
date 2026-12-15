@@ -20,6 +20,8 @@ function montar(
     falla?: boolean;
     ticket?: Partial<typeof ticketBase>;
     mensajes?: unknown[];
+    /** Mensajes de ASIS que el ticket ya tiene (si es 0, el siguiente lleva el saludo). */
+    previosAsis?: number;
   } = {},
 ) {
   const ticket = { ...ticketBase, ...opciones.ticket };
@@ -39,7 +41,9 @@ function montar(
       update: jest.fn(async () => ticket),
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
+    usuario: { findUnique: jest.fn(async () => ({ nombres: 'Ana', nombre: 'Ana Pérez' })) },
     mensaje: {
+      count: jest.fn(async () => opciones.previosAsis ?? 0),
       findMany: jest.fn(
         async () => opciones.mensajes ?? [{ autorTipo: 'USUARIO', contenido: ticket.descripcion, adjunto: null }],
       ),
@@ -208,5 +212,27 @@ describe('pedir técnico y «ya quedó»', () => {
   it('no cierra un caso que ya tiene técnico', async () => {
     const { servicio } = montar({ ticket: { asisEstado: null, responsableId: 'x' as never } });
     await expect(servicio.resuelto('u1', 't1')).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('ASIS se presenta', () => {
+  it('el primer mensaje empieza con el saludo, incluso cuando el caso va directo a un técnico', async () => {
+    const { servicio, mensajesCreados } = montar({ ticket: { descripcion: 'Necesito mantenimiento del equipo' } });
+    await servicio.iniciar('u1', 't1');
+    await esperar();
+    await esperar();
+    expect(mensajesCreados[0]?.contenido.startsWith('Hola Ana, soy ASIS, el asistente de TI')).toBe(true);
+    expect(mensajesCreados[0]?.contenido).toContain('ya fue enviada a un técnico');
+  });
+
+  it('los mensajes siguientes no repiten el saludo', async () => {
+    const { servicio, mensajesCreados } = montar({
+      previosAsis: 1,
+      respuesta: 'DECISION: AYUDAR\n1. Recarga la página.\n¿Te funcionó?',
+    });
+    await servicio.responder('t1');
+    await esperar();
+    await esperar();
+    expect(mensajesCreados[0]?.contenido.startsWith('Hola')).toBe(false);
   });
 });
