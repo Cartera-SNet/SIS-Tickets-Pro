@@ -94,9 +94,9 @@ El ingreso con correo está **apagado por defecto**: el botón no aparece y sus 
 | `GOOGLE_CLIENT_ID` | el ID de cliente de Google |
 | `GOOGLE_CLIENT_SECRET` | el secreto de cliente (solo en Railway, nunca en el código ni en el chat) |
 | `GOOGLE_REDIRECT_URI` | `https://<tu-dominio>/auth/google/callback`, idéntica a la del paso 2 |
-| `GOOGLE_ALLOWED_DOMAINS` | opcional: dominios corporativos separados por coma (ej. `empresa.com,grupo.com`). Sin esta lista solo entran correos ya registrados en el sistema |
+| `GOOGLE_ALLOWED_DOMAINS` | **ya no se usa.** Los dominios permitidos se administran en la app: Configuración → Dominios permitidos (guardados en la base de datos) |
 
-4. Redeploy y prueba: Ingreso → **Continuar con correo** → correo + empresa → Google → vuelve a la mesa. Si el usuario ya tiene perfil, entra directo; si es el primer ingreso autorizado, completa el área.
+4. Redeploy y prueba: Ingreso → **Continuar con correo** → correo de un dominio permitido → Google → vuelve a la mesa. Si el usuario ya tiene perfil, entra directo; si es el primer ingreso, elige empresa (si el dominio no la fija) y área. Un correo de otro dominio (por ejemplo @gmail.com) recibe el aviso «Este correo no tiene acceso».
 
 Si la pantalla de consentimiento está en modo *Pruebas*, solo entran los correos agregados como *usuarios de prueba*; para abrirlo a todos hay que publicarla.
 
@@ -170,10 +170,15 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `esculapio_ingreso` | (info) Una consulta de ingreso a Esculapio terminó. Trae `ruta`, `ms` en total y, por servidor, cuántos milisegundos tardó y si respondió. Sirve para saber si la lentitud al ingresar viene de Esculapio. |
 | `esculapio_servidor_sin_respuesta` | (warn) Un servidor de Esculapio no respondió durante el ingreso; el campo `servidor` dice cuál y `causa` el motivo. Si otro servidor acepta la clave, la persona entra igual. |
 | `google_ingreso_fallido` | Aviso: Google no confirmó el ingreso. `causa` trae lo que respondió Google: `invalid_grant` (código vencido o repetido, normalmente un reintento), `invalid_client` (`GOOGLE_CLIENT_ID` o `GOOGLE_CLIENT_SECRET` mal puestos) o `redirect_uri_mismatch` (la URI de Railway no es idéntica a la de Google Cloud). La persona ve «No pudimos confirmar tu cuenta de Google». |
+| `google_dominio_rechazado` | Info: alguien intentó ingresar con Google con un correo cuyo dominio no está permitido (por ejemplo `gmail.com`). Trae `dominio`, nunca el correo. Si es una persona del grupo, agrega su dominio en Configuración → Dominios permitidos. |
+| `dominio_agregado` / `dominio_cambiado` / `dominio_quitado` | Info: un administrador cambió la lista de dominios permitidos. Trae `dominio` y `actor` (id de quien lo hizo). |
+| `accesos_esculapio_cambiados` | Info: un administrador cambió los servidores o empresas de Esculapio de una persona. Trae `usuarioId`, `actor`, y cuántos servidores y empresas quedaron. |
+| `catalogo_empresas_error` | Aviso: no se pudo guardar la lista de empresas que devolvió Esculapio. El ingreso sigue; revisa la base (`causa`). |
 | `agente_ia_sin_respuesta` | Aviso: el asistente no pudo consultar el modelo. `causa` trae lo que respondió el proveedor (clave mala, sin saldo, modelo que no existe o no acepta imágenes). Revisa `LLM_PROVIDER`, `LLM_API_KEY` y `LLM_MODEL` (y `LLM_BASE_URL` si no usas Anthropic). |
 | `asis_ticket_sin_respuesta` | (warn) ASIS no pudo consultar el modelo al atender un ticket de un solicitante; el caso pasa a un técnico. `causa` trae lo que respondió el proveedor. Revisa `LLM_*`. |
 | `asis_ticket_error` | (error) Falló la atención de ASIS en un ticket. Trae `ticketId` y la causa; el caso queda para un técnico. |
 | `aviso_usuario_nuevo_fallo` | (warn) No se pudo avisar a los administradores que entró un usuario nuevo. La persona entra igual. `causa` trae el motivo. |
+| `tickets_borrados` | Informativo: un administrador borró `cantidad` tickets (`numeros`). Quedan guardados en la base con quién los borró. |
 | `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |
 | `nombres_normalizados_fallo` | Aviso: no se pudo revisar los nombres al arrancar (normalmente la base aún no respondía). No afecta el servicio; se reintenta en el próximo arranque. `causa` trae el motivo. |
 | `acta_logo_no_disponible` | Aviso: no se pudo leer el logo de la empresa para el acta. El acta se genera igual, con el nombre escrito. Revisa `apps/web/public/logos-empresas/empresas.json`. |

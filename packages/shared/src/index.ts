@@ -58,6 +58,8 @@ export const PERMISOS = [
   "tickets.escalar",
   "tickets.resolver",
   "tickets.calificar",
+  /** Borrar tickets (queda guardado en la base): solo administradores. */
+  "tickets.borrar",
   "descartes.revisar",
   "kb.aprobar",
   "actas.firmar",

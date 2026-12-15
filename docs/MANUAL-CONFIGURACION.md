@@ -221,9 +221,48 @@ No commits con `.env`, contraseñas ni cadenas de conexión. Respaldo local prev
 Las empresas que no están en la API de Esculapio se crean en **Configuración → Empresas externas**.
 
 - Cada empresa externa es una fila de `sedes` con `es_externa = true` (más `nit` y `contacto`). Su nombre siempre se guarda en MAYÚSCULAS y no se repite.
-- Sus personas son usuarios con `externa = true`, siempre **solicitantes** y de su propia empresa. Entran por la pestaña «Empresa externa» del ingreso, con **correo o usuario y clave propia**. Nunca pasan por Esculapio, y las cuentas del grupo no entran por ese formulario.
+- Sus personas son usuarios con `externa = true`, de su propia empresa (no se pueden cambiar de empresa). Nacen como solicitantes, pero en **Usuarios, áreas y roles** se les puede dar cualquier rol (solicitante, técnico con sus niveles, o administrador): lo único distinto es el acceso. Entran por la pestaña «Empresa externa» del ingreso, con **correo o usuario y clave propia**. Nunca pasan por Esculapio ni usan servidores, y las cuentas del grupo no entran por ese formulario.
 - La clave se guarda solo como huella (scrypt). El administrador nunca la ve. Dos formas de dar acceso: **enlace** de un solo uso que vence a las 48 horas (`/crear-clave?token=…`) o **clave temporal** que la persona cambia al entrar. El enlace se copia a mano: el sistema todavía no envía correos.
 - «¿No puedes entrar?» en el ingreso avisa a los administradores (aviso «Pidieron un enlace nuevo»); ellos generan un enlace o clave nueva.
 - Límite de intentos: 5 fallos en 10 minutos bloquean 15 minutos, por IP y por cuenta.
 - El equipo técnico ve y atiende los casos de las empresas externas aunque sean de otra sede. La lista pública de empresas del ingreso no muestra las externas.
 - Migración: `20261215190000_empresas_externas` (usa `IF NOT EXISTS`, se puede repetir sin daño).
+
+## 15. Ingreso con Google por dominios
+
+El ingreso con Google solo funciona para correos de los **dominios permitidos**. La lista está en la base de datos (tabla `dominios_permitidos`) y la administra quien tenga el permiso de administrar usuarios, en **Configuración → Dominios permitidos**.
+
+- **Dominios iniciales:** `@clinicacampbell.com` y `@clinicacampbell.com.co` (la persona elige su empresa del grupo) y `@salud-net.com` (empresa externa SALUD NET DE COLOMBIA SAS).
+- **Empresa por dominio:** si un dominio tiene empresa, quien se registra con ese correo queda en ella. Si no la tiene, la persona elige entre las empresas del grupo. Una empresa externa no se puede elegir.
+- **Rol:** quien se registra por primera vez es siempre solicitante. Si `gmail_requiere_aprobacion` no es `false` (por defecto, sí lo requiere), queda pendiente hasta que un administrador lo apruebe.
+- **Correos no permitidos** (por ejemplo @gmail.com): no pueden ingresar ni registrarse, aunque ya estuvieran registrados con ese correo. La pantalla muestra «Este correo no tiene acceso».
+- **Correos públicos** (Gmail, Outlook, Hotmail, Yahoo, iCloud…) no se pueden agregar a la lista.
+- **Una cuenta por correo:** quien ya tiene cuenta de empresa externa con clave entra con Google a la misma cuenta; la clave sigue sirviendo. Un correo de una persona del grupo no puede usarse en una empresa externa (y al revés).
+- **Seguridad:** el dominio se revisa dos veces (al iniciar y al volver de Google, con el correo que Google confirma); solo se aceptan correos verificados por Google; las personas desactivadas no entran; tras 5 correos rechazados desde la misma IP se bloquea 15 minutos; quien ya tiene empresa no puede cambiarla desde este ingreso.
+- **Variables en Railway:** `GOOGLE_AUTH_ACTIVO=si`, `GOOGLE_AUTH_MODE=real`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI` (idéntica a la registrada en Google Cloud). `GOOGLE_ALLOWED_DOMAINS` ya no se usa.
+
+## 16. Servidores y empresas de Esculapio por persona
+
+En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y **Empresa** definen a cuáles de Esculapio puede entrar cada persona.
+
+- **Sin nada asignado** (la tabla dice «Todos» / «Todas»): entra a cualquier servidor y empresa, como antes.
+- **Con servidores:** solo esos servidores y todas las empresas de ellos. **Con empresas:** solo esas (primero se elige el servidor; las empresas disponibles son las de los servidores elegidos). Pueden ser varios de cada uno.
+- **No aplica** a administradores ni a personas de empresas externas (la tabla muestra «—»).
+- **En el ingreso:** al escribir el usuario, la lista de servidores se acorta (`GET /api/auth/servidores?usuario=`). Al conectar, la clave solo se prueba en los servidores permitidos; un servidor no permitido responde «Tu usuario no tiene acceso a ese servidor» y sin empresas permitidas, «Tu usuario no tiene empresas asignadas». Se vuelve a revisar al elegir la empresa.
+- **Origen de las empresas:** Esculapio solo entrega las empresas a quien ingresa con su clave, así que cada ingreso guarda las empresas que devolvió en la tabla `empresas_esculapio`, y de ahí elige el administrador. Una empresa aparece en la lista cuando alguien con acceso a ella ya ingresó una vez (el administrador que ve todo las llena al ingresar).
+- **Tablas:** `usuarios_servidores`, `usuarios_empresas_esculapio` y `empresas_esculapio`; migración `20261215210000_accesos_esculapio` (usa `IF NOT EXISTS`, se puede repetir sin daño). Cada cambio queda en el historial y en el log (`accesos_esculapio_cambiados`).
+- **Sesiones abiertas:** un cambio vale desde el próximo ingreso; no cierra la sesión que la persona ya tiene.
+
+## 17. Tabla de usuarios: activar, desactivar y filtros
+
+- La tabla muestra: nombre (con «Grupo» o «Externo» debajo), estado, rol, niveles, servidor, empresa y el **lápiz**. El área y la sede ya no se ven en la fila; siguen guardadas en la base y se leen en la ventana del lápiz.
+- **Lápiz:** abre la ventana de la persona con «Activo» (interruptor) y «Jefe de área». Desactivar guarda `activo = false` y `deleted_at` (la persona no puede entrar y sus sesiones dejan de servir); activar quita ambos. Cambiar solo el rol **no** reactiva a nadie. Un administrador no puede desactivarse a sí mismo (403).
+- **Filtros:** `GET /api/usuarios?estado=activos|inactivos|todos` (por defecto `activos`) y `sinRol=1`. Una persona con `deleted_at` se devuelve siempre como inactiva. La lista trae hasta 500 personas y la pantalla las pagina de 10 en 10.
+
+## 18. Borrar tickets, asignar solo a técnicos y entrenamiento de ASIS
+
+- **Borrar tickets:** permiso nuevo `tickets.borrar` (solo ADMINISTRADOR). `POST /api/tickets/borrar` con `{ ids, confirmacion }`; la confirmación debe ser «Confirmar» (sin importar mayúsculas). Es un borrado lógico: `deleted_at` y el nuevo `deleted_by_id` (quién lo borró); además se añade una fila `ticket_borrado` al historial con los datos previos, y el log trae `tickets_borrados` (actor, cantidad, números). Migración `20261215220000_tickets_borrado_por` (idempotente, se aplica sola al desplegar).
+- **Asignación:** los tickets solo se asignan o escalan a técnicos activos (`rol = TECNICO`); la lista de la pantalla solo trae el nombre. «Carga del equipo» tampoco incluye administradores. Los tickets que ya estaban asignados a un administrador no se tocan.
+- **Entrenamiento de ASIS:** `apps/api/src/modules/agente-ia/conocimiento-ti.ts` guarda guías cortas (impresoras, Wi-Fi/DNS, Outlook, lentitud, pantalla azul, OneDrive, Teams, VPN, cuentas, phishing, conceptos ITIL) y la guía de tono con frases de atención. En cada consulta solo se agregan los 1–2 temas que se parecen al texto de la persona. A quien no es técnico solo se le dan pasos sin comandos. Para ampliar: añade un tema a `TEMAS` (palabras, pasos sencillos, pasos técnicos). El modelo no navega en vivo: el conocimiento se carga aquí. Fuentes (paráfrasis, no copia): soporte de Microsoft (cola de impresión, Wi-Fi, Outlook, rendimiento, pantalla azul, OneDrive), guías de DNS y ITIL 4 (mesa de servicio, incidentes).
+- Las búsquedas en la base de conocimiento publicada ahora usan hasta 4 palabras de la consulta, no solo la primera.
+

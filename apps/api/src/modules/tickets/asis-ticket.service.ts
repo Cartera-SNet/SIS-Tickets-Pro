@@ -4,6 +4,7 @@ import { LLM } from '../../adapters/adaptadores.module';
 import { describirError, registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { inicioDeDiaYMes } from '../agente-ia/agente-experto';
+import { GUIA_DE_ATENCION_CASO, buscarTemas, textoDeConocimiento } from '../agente-ia/conocimiento-ti';
 import { contieneDatoSensible, textoSinSecretos } from '../agente-ia/agente-turno';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
@@ -360,7 +361,12 @@ export class AsisTicketService {
     }
     const previos = hilo.filter((fila) => fila.autorTipo === 'AGENTE_IA').length;
     const caso = `Caso ${ticket.numero}. Título: ${ticket.titulo}. Descripción: ${textoSinSecretos(descripcionDePersona(ticket.descripcion))}\n${indicacionDeTurno(previos)}`;
-    return [{ role: 'system', content: `${PROMPT_ASIS_TICKET}\n\n${caso}` }, ...turnos];
+    const apoyo = textoDeConocimiento(
+      buscarTemas(`${ticket.titulo} ${descripcionDePersona(ticket.descripcion)}`),
+      false,
+    );
+    const sistema = [PROMPT_ASIS_TICKET, GUIA_DE_ATENCION_CASO, apoyo, caso].filter(Boolean).join('\n\n');
+    return [{ role: 'system', content: sistema }, ...turnos];
   }
 
   private esImagenLeible(adjunto: { mime: string; tamano: number }): boolean {

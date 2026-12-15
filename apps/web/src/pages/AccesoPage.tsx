@@ -15,6 +15,9 @@ export function AccesoPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const token = params.get('token');
+  /** Si el dominio del correo ya define la empresa, no se pregunta. El servidor lo confirma de todos modos. */
+  const sedeFija = params.get('sede');
+  const [formularioGmail] = Form.useForm();
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [catalogo, setCatalogo] = useState<Catalogo | null>(null);
   const alertar = useAlerta();
@@ -40,7 +43,10 @@ export function AccesoPage() {
 
   async function completarGmail(valores: { sedeId?: string; areaId: string }) {
     try {
-      await api('/api/auth/google/completar', { method: 'POST', body: { token, ...valores } });
+      await api('/api/auth/google/completar', {
+        method: 'POST',
+        body: { token, areaId: valores.areaId, ...(sedeFija ? {} : { sedeId: valores.sedeId }) },
+      });
       navigate('/acceso');
     } catch (error) {
       alertar(mensaje(error));
@@ -85,19 +91,33 @@ export function AccesoPage() {
         <h1>Empresa, sede y contacto</h1>
         <p>Confirma dónde trabajas y cómo te avisamos. Los datos de Esculapio o del catálogo local alimentan la sesión.</p>
         {token && (
-          <Form layout="vertical" onFinish={completarGmail}>
-            <p style={{ marginTop: 0 }}>
-              Ya confirmamos tu correo con Google. Elige el área; la empresa la indicaste al iniciar.
-            </p>
-            <Form.Item name="sedeId" label="Empresa / sede (opcional si ya la elegiste)">
-              <Select
-                allowClear
-                placeholder="Usar la empresa del ingreso"
-                options={(catalogo?.sedes ?? []).map((sede) => ({ value: sede.id, label: sede.nombre }))}
-              />
-            </Form.Item>
-            <Form.Item name="areaId" label="Área" rules={[{ required: true, message: 'Elige el área' }]}>
-              <Select options={(catalogo?.areas ?? []).map((area) => ({ value: area.id, label: area.nombre }))} />
+          <Form
+            form={formularioGmail}
+            layout="vertical"
+            onFinish={completarGmail}
+            onValuesChange={(cambio) => {
+              if ('sedeId' in cambio) formularioGmail.setFieldValue('areaId', undefined);
+            }}
+          >
+            <p style={{ marginTop: 0 }}>{sedeFija ? 'Elige tu área.' : 'Elige tu empresa y tu área.'}</p>
+            {!sedeFija && (
+              <Form.Item name="sedeId" label="Empresa" rules={[{ required: true, message: 'Elige tu empresa' }]}>
+                <Select options={(catalogo?.sedes ?? []).map((sede) => ({ value: sede.id, label: sede.nombre }))} />
+              </Form.Item>
+            )}
+            <Form.Item noStyle shouldUpdate={(antes, ahora) => antes.sedeId !== ahora.sedeId}>
+              {({ getFieldValue }) => {
+                const sede = sedeFija ?? (getFieldValue('sedeId') as string | undefined);
+                const areas = (catalogo?.areas ?? []).filter((area) => !area.sedeId || area.sedeId === sede);
+                return (
+                  <Form.Item name="areaId" label="Área" rules={[{ required: true, message: 'Elige el área' }]}>
+                    <Select
+                      disabled={!sede}
+                      options={areas.map((area) => ({ value: area.id, label: area.nombre }))}
+                    />
+                  </Form.Item>
+                );
+              }}
             </Form.Item>
             <Button type="primary" htmlType="submit" block>
               Continuar

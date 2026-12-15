@@ -21,7 +21,7 @@ export function NotificacionesPage() {
   const { on, conectado } = useTiempoReal();
   const [avisos, setAvisos] = useState<Aviso[]>([]);
   const alertar = useAlerta();
-  const [filtro, setFiltro] = useState<'todas' | 'sin-leer'>('todas');
+  const [filtro, setFiltro] = useState<'todas' | 'sin-leer'>('sin-leer');
   const enVivo = conectado;
 
   function cargar() {
@@ -87,16 +87,18 @@ export function NotificacionesPage() {
       </div>
 
       <div className="pestanas">
+        <Button type={filtro === 'sin-leer' ? 'primary' : 'default'} onClick={() => setFiltro('sin-leer')}>
+          Sin leer{sinLeer > 0 ? ` (${sinLeer})` : ''}
+        </Button>
         <Button type={filtro === 'todas' ? 'primary' : 'default'} onClick={() => setFiltro('todas')}>
           Todas
-        </Button>
-        <Button type={filtro === 'sin-leer' ? 'primary' : 'default'} onClick={() => setFiltro('sin-leer')}>
-          Sin leer
         </Button>
       </div>
 
       <article className="tabla-caja">
-        {visibles.length === 0 && <p className="vacio-suave">No tienes avisos.</p>}
+        {visibles.length === 0 && (
+          <p className="vacio-suave">{filtro === 'sin-leer' ? 'No tienes avisos sin leer.' : 'No tienes avisos.'}</p>
+        )}
         <div className="lista-avisos">
           {visibles.map((aviso) => {
             const leida = (aviso.entregas ?? []).some((e) => e.canal === 'WEB' && e.estado === 'LEIDO');

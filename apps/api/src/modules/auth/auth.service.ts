@@ -22,6 +22,14 @@ import { ColaService } from '../cola/cola.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { codigoSeis, crearPkce, hashToken, tokenOpaco } from './cripto';
 import {
+  filtrarEmpresas,
+  MENSAJES_ACCESO,
+  servidorPermitido,
+  tieneLimites,
+  type Asignaciones,
+} from './accesos-esculapio';
+import { dominioDeCorreo, esDominioPublico, MENSAJES_GOOGLE, motivoSinAcceso, type ReglaDominio } from './dominios';
+import {
   celularEstaPermitido,
   datosPreauthEsculapio,
   empresaPermitida,
@@ -87,11 +95,19 @@ export class AuthService implements OnApplicationBootstrap {
     }
   }
 
-  async servidores(): Promise<{ id: string; descripcion: string; ip: string; puerto: number; usuario: string }[]> {
+  /**
+   * Servidores del ingreso. Si ya se escribió el usuario y el administrador le definió servidores,
+   * salen solo los suyos.
+   */
+  async servidores(
+    usuario?: string,
+  ): Promise<{ id: string; descripcion: string; ip: string; puerto: number; usuario: string }[]> {
     return this.enBase(async () => {
       const lista = await this.esculapio.obtenerServidores();
+      const limites = usuario?.trim() ? await this.asignacionesDe(usuario) : null;
       return lista
         .filter((servidor) => servidor.Descripcion?.trim())
+        .filter((servidor) => servidorPermitido(servidor.Descripcion.trim(), limites))
         .map((servidor) => ({
           id: String(servidor.$id ?? ''),
           descripcion: servidor.Descripcion.trim(),
@@ -112,11 +128,18 @@ export class AuthService implements OnApplicationBootstrap {
           HttpStatus.TOO_MANY_REQUESTS,
         );
       }
-      const servidores = await this.esculapio.obtenerServidores();
+      const todosLosServidores = await this.esculapio.obtenerServidores();
+      // Quien tiene servidores o empresas asignados solo entra a esos (administradores y externos, a todo).
+      const limites = await this.asignacionesDe(entrada.usuario);
+      const servidores = todosLosServidores.filter((item) =>
+        servidorPermitido(item.Descripcion?.trim() ?? '', limites),
+      );
       let aProbar = servidores;
       if (entrada.servidor) {
         aProbar = servidores.filter((item) => item.Descripcion?.trim() === entrada.servidor);
         if (aProbar.length === 0) {
+          const existe = todosLosServidores.some((item) => item.Descripcion?.trim() === entrada.servidor);
+          if (existe) throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_ACCESO.servidor });
           throw new NotFoundException({ code: 'not_found', message: 'No se encontró el servidor.' });
         }
       } else {
@@ -189,11 +212,16 @@ export class AuthService implements OnApplicationBootstrap {
         });
       }
       await this.prisma.intentoAcceso.deleteMany({ where: { ip: entrada.ip } });
-      const empresas = unirEmpresas(resultados);
+      const todas = unirEmpresas(resultados);
+      await this.guardarCatalogo(todas);
+      const empresas = filtrarEmpresas(todas, limites);
+      if (empresas.length === 0) {
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_ACCESO.sinEmpresas });
+      }
       const token = tokenOpaco();
       const datos = datosPreauthEsculapio({
         usuario: entrada.usuario,
-        servidor: resultados[0]!.servidor,
+        servidor: empresas[0]!.servidor,
         empresas,
       });
       await this.prisma.preautenticacion.create({
@@ -214,7 +242,9 @@ export class AuthService implements OnApplicationBootstrap {
   async entrarEsculapio(entrada: { token: string; empresa: string; servidor?: string; ip: string; userAgent: string }) {
     return this.enBase(async () => {
       const previa = await this.tomarPreauth(entrada.token, 'ESCULAPIO');
-      const empresas = (previa.empresas ?? []) as EmpresaConServidor[];
+      // Si el administrador cambió sus accesos mientras elegía, vale lo último.
+      const limites = await this.asignacionesDe(previa.usuarioEsculapio ?? '');
+      const empresas = filtrarEmpresas((previa.empresas ?? []) as EmpresaConServidor[], limites);
       if (!empresaPermitida(empresas, entrada.empresa, entrada.servidor)) {
         throw new UnauthorizedException({
           code: 'unauthenticated',
@@ -271,6 +301,61 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
+  /**
+   * Servidores y empresas que el administrador le asignó a una persona de Esculapio.
+   * Nulo = sin límites: aún no se le definió nada, o es administrador, o no la conocemos todavía.
+   */
+  private async asignacionesDe(usuarioEsculapio: string): Promise<Asignaciones | null> {
+    const nombre = usuarioEsculapio.trim();
+    if (!nombre) return null;
+    const fila = await this.prisma.usuario.findFirst({
+      where: { usuarioEsculapio: { equals: nombre, mode: 'insensitive' }, externa: false, deletedAt: null },
+      select: {
+        rol: true,
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+      },
+    });
+    if (!fila || fila.rol === 'ADMINISTRADOR') return null;
+    const asignaciones: Asignaciones = {
+      servidores: fila.servidoresAsignados.map((item) => item.servidor),
+      empresas: fila.empresasAsignadas.map((item) => ({ servidor: item.servidor, cod: item.empresaCod })),
+    };
+    return tieneLimites(asignaciones) ? asignaciones : null;
+  }
+
+  /** Guarda las empresas que Esculapio devolvió, para que el administrador las pueda elegir. */
+  private async guardarCatalogo(empresas: EmpresaConServidor[]): Promise<void> {
+    const validas = empresas.filter((empresa) => empresa.cod?.trim() && empresa.servidor?.trim());
+    if (validas.length === 0) return;
+    try {
+      await this.prisma.$transaction(
+        validas.map((empresa) =>
+          this.prisma.catalogoEmpresaEsculapio.upsert({
+            where: { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } },
+            update: {
+              nombre: empresa.nombre?.trim() || empresa.cod,
+              sede: empresa.sede?.trim() || null,
+              vistoEn: new Date(),
+            },
+            create: {
+              servidor: empresa.servidor,
+              cod: empresa.cod,
+              nombre: empresa.nombre?.trim() || empresa.cod,
+              sede: empresa.sede?.trim() || null,
+            },
+          }),
+        ),
+      );
+    } catch (error) {
+      // No debe impedir el ingreso: solo se avisa.
+      registrar('warn', 'No se pudo guardar la lista de empresas de Esculapio.', {
+        evento: 'catalogo_empresas_error',
+        causa: describirError(error).mensaje,
+      });
+    }
+  }
+
   /** El ingreso con Google está apagado por defecto (GOOGLE_AUTH_ACTIVO). */
   private exigirGoogleActivo(): void {
     if (!this.entorno.googleActivo) {
@@ -285,29 +370,39 @@ export class AuthService implements OnApplicationBootstrap {
     return { google: this.entorno.googleActivo };
   }
 
-  async iniciarGoogle(correo: string, sedeId: string) {
+  async iniciarGoogle(correo: string, ip: string) {
     this.exigirGoogleActivo();
     return this.enBase(async () => {
-      const correoLimpio = correo.trim().toLowerCase();
-      this.validarCorreoGoogle(correoLimpio);
-      const sede = await this.prisma.sede.findFirst({
-        where: { id: sedeId, deletedAt: null, activo: true, esExterna: false },
-        select: { id: true, nombre: true },
-      });
-      if (!sede) {
+      const llave = `goo:${ip}`;
+      const ahora = Date.now();
+      const estado = await this.leerIntentos(llave);
+      if (!evaluarIntento(estado, ahora).permitido) {
         throw new HttpException(
-          { code: 'validation_error', message: 'Elige la empresa / sede a la que perteneces.' },
+          { code: 'rate_limited', message: 'Demasiados intentos. Espera un momento.' },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      const correoLimpio = correo.trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoLimpio)) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Escribe un correo válido.' },
           HttpStatus.BAD_REQUEST,
         );
       }
-      const autorizado = await this.correoGoogleAutorizado(correoLimpio);
-      if (!autorizado) {
-        throw new ForbiddenException({
-          code: 'forbidden',
-          message:
-            'Este correo no está autorizado. Usa Esculapio o pide a un administrador que te habilite el acceso por correo.',
+      const regla = await this.reglaDeDominio(correoLimpio);
+      if (!regla) {
+        // Solo se cuentan los correos rechazados: quien prueba muchos dominios se bloquea un rato.
+        await this.guardarIntentos(llave, registrarFallo(estado, ahora).siguiente);
+        registrar('info', 'Ingreso con Google rechazado: el dominio del correo no está permitido.', {
+          evento: 'google_dominio_rechazado',
+          dominio: dominioDeCorreo(correoLimpio) || 'invalido',
         });
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
       }
+      await this.exigirCorreoCompatible(correoLimpio, regla);
+      const sede = regla.sedeId
+        ? await this.prisma.sede.findFirst({ where: { id: regla.sedeId }, select: { id: true, nombre: true } })
+        : null;
       const { verifier, challenge } = crearPkce();
       const state = tokenOpaco();
       await this.prisma.preautenticacion.create({
@@ -316,7 +411,7 @@ export class AuthService implements OnApplicationBootstrap {
           metodo: 'GOOGLE',
           state,
           codeVerifier: verifier,
-          empresas: { correoEsperado: correoLimpio, sedeId: sede.id, sedeNombre: sede.nombre },
+          empresas: { correoEsperado: correoLimpio, sedeId: sede?.id, sedeNombre: sede?.nombre },
           expira: new Date(Date.now() + PREAUTH_MS),
         },
       });
@@ -328,11 +423,7 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async callbackGoogle(
-    state: string,
-    codigo: string | undefined,
-    contexto: { ip: string; userAgent: string },
-  ) {
+  async callbackGoogle(state: string, codigo: string | undefined, contexto: { ip: string; userAgent: string }) {
     this.exigirGoogleActivo();
     return this.enBase(async () => {
       const previa = await this.prisma.preautenticacion.findFirst({
@@ -367,63 +458,80 @@ export class AuthService implements OnApplicationBootstrap {
         persona = { correo: meta.correoEsperado, nombre: persona.nombre ?? meta.correoEsperado };
       }
       const correoGoogle = persona.correo.trim().toLowerCase();
-      if (meta.correoEsperado && correoGoogle !== meta.correoEsperado) {
+      if (!meta.correoEsperado || correoGoogle !== meta.correoEsperado) {
         throw new ForbiddenException({
           code: 'forbidden',
           message: 'El correo de Google no coincide con el que escribiste. Intenta de nuevo.',
         });
       }
+      // Se vuelve a revisar con el correo que confirmó Google: el dominio pudo quitarse mientras tanto.
+      const regla = await this.reglaDeDominio(correoGoogle);
+      if (!regla) {
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
+      }
+      await this.exigirCorreoCompatible(correoGoogle, regla);
       await this.prisma.preautenticacion.update({
         where: { id: previa.id },
         data: { correoGoogle, nombre: persona.nombre ?? correoGoogle },
       });
       const existente = await this.prisma.usuario.findFirst({
-        where: {
-          deletedAt: null,
-          activo: true,
-          OR: [
-            { correoGoogle: { equals: correoGoogle, mode: 'insensitive' } },
-            { correoNotificaciones: { equals: correoGoogle, mode: 'insensitive' } },
-          ],
-        },
+        where: { deletedAt: null, activo: true, OR: this.porCorreo(correoGoogle) },
       });
-      // Si ya tiene perfil (área), entra directo; si no, completa empresa/área en /acceso.
-      if (existente?.areaId) {
+      if (existente) {
         if (!existente.correoGoogle) {
-          await this.prisma.usuario.update({
-            where: { id: existente.id },
-            data: { correoGoogle },
-          });
+          await this.prisma.usuario.update({ where: { id: existente.id }, data: { correoGoogle } });
         }
-        if (meta.sedeId && existente.sedeId !== meta.sedeId) {
-          await this.prisma.usuario.update({
-            where: { id: existente.id },
-            data: { sedeId: meta.sedeId },
-          });
+        // Una persona de empresa externa no tiene área: entra directo a su misma cuenta.
+        // Una del grupo entra directo si ya tiene área; si no, la elige en /acceso.
+        if (existente.externa || existente.areaId) {
+          await this.prisma.preautenticacion.update({ where: { id: previa.id }, data: { usado: true } });
+          const sesion = await this.abrirSesion(
+            existente.id,
+            'GOOGLE',
+            null,
+            existente.sedeId,
+            contexto.ip,
+            contexto.userAgent,
+          );
+          return {
+            token: state,
+            correo: correoGoogle,
+            nombre: persona.nombre ?? existente.nombre,
+            sedeId: existente.sedeId,
+            sesion,
+          };
         }
+      } else if (regla.externa && regla.sedeId) {
+        // Primera vez con el correo de una empresa externa: se crea su cuenta, sin elegir nada.
+        const creado = await this.prisma.usuario.create({
+          data: {
+            nombre: normalizarNombre(persona.nombre ?? correoGoogle),
+            correoGoogle,
+            correoNotificaciones: correoGoogle,
+            externa: true,
+            rol: 'SOLICITANTE',
+            estadoAprobacion: (await this.gmailRequiereAprobacion()) ? 'PENDIENTE' : 'APROBADO',
+            tipoPersonalId: await this.tipoPorDefecto(),
+            sedeId: regla.sedeId,
+          },
+        });
         await this.prisma.preautenticacion.update({ where: { id: previa.id }, data: { usado: true } });
-        const sedeSesion = meta.sedeId || existente.sedeId;
+        this.avisarUsuarioNuevo(creado);
         const sesion = await this.abrirSesion(
-          existente.id,
+          creado.id,
           'GOOGLE',
           null,
-          sedeSesion,
+          creado.sedeId,
           contexto.ip,
           contexto.userAgent,
         );
-        return {
-          token: state,
-          correo: correoGoogle,
-          nombre: persona.nombre ?? existente.nombre,
-          sedeId: sedeSesion,
-          sesion,
-        };
+        return { token: state, correo: correoGoogle, nombre: creado.nombre, sedeId: creado.sedeId, sesion };
       }
       return {
         token: state,
         correo: correoGoogle,
         nombre: persona.nombre ?? correoGoogle,
-        sedeId: meta.sedeId,
+        sedeId: regla.sedeId ?? undefined,
         sesion: null,
       };
     });
@@ -443,75 +551,124 @@ export class AuthService implements OnApplicationBootstrap {
       if (!previa.correoGoogle) {
         throw new UnauthorizedException({ code: 'unauthenticated', message: 'Falta confirmar el correo de Gmail.' });
       }
-      const meta = metaGoogle(previa.empresas);
-      const sedeId = entrada.sedeId || meta.sedeId;
-      if (!sedeId) {
-        throw new HttpException(
-          { code: 'validation_error', message: 'Elige la empresa / sede a la que perteneces.' },
-          HttpStatus.BAD_REQUEST,
-        );
+      const regla = await this.reglaDeDominio(previa.correoGoogle);
+      if (!regla || regla.externa) {
+        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
+      }
+      await this.exigirCorreoCompatible(previa.correoGoogle, regla);
+      // Si el dominio ya tiene empresa, esa es; si no, la persona elige entre las del grupo.
+      const sedeId = regla.sedeId ?? entrada.sedeId;
+      const sede = sedeId
+        ? await this.prisma.sede.findFirst({
+            where: { id: sedeId, deletedAt: null, activo: true, esExterna: false },
+            select: { id: true },
+          })
+        : null;
+      if (!sede) {
+        throw new HttpException({ code: 'validation_error', message: 'Elige tu empresa.' }, HttpStatus.BAD_REQUEST);
+      }
+      const area = await this.prisma.area.findFirst({
+        where: { id: entrada.areaId, deletedAt: null, activo: true, OR: [{ sedeId: null }, { sedeId: sede.id }] },
+        select: { id: true },
+      });
+      if (!area) {
+        throw new HttpException({ code: 'validation_error', message: 'Elige tu área.' }, HttpStatus.BAD_REQUEST);
       }
       const correoAvisos = (entrada.correoNotificaciones ?? previa.correoGoogle).trim().toLowerCase();
-      const requiere = await this.gmailRequiereAprobacion();
-      const existente = await this.prisma.usuario.findUnique({ where: { correoGoogle: previa.correoGoogle } });
-      const usuario =
-        existente ??
-        (await this.prisma.usuario.create({
+      const existente = await this.prisma.usuario.findFirst({
+        where: { deletedAt: null, activo: true, externa: false, OR: this.porCorreo(previa.correoGoogle) },
+      });
+      let usuario: { id: string; sedeId: string | null };
+      if (existente) {
+        // Su empresa no se cambia sola: solo se completa lo que le falta.
+        usuario = await this.prisma.usuario.update({
+          where: { id: existente.id },
+          data: {
+            areaId: area.id,
+            sedeId: existente.sedeId ?? sede.id,
+            correoGoogle: existente.correoGoogle ?? previa.correoGoogle,
+            correoNotificaciones: correoAvisos,
+          },
+          select: { id: true, sedeId: true },
+        });
+      } else {
+        const creado = await this.prisma.usuario.create({
           data: {
             nombre: normalizarNombre(previa.nombre ?? 'Colaborador'),
             correoGoogle: previa.correoGoogle,
             correoNotificaciones: correoAvisos,
             rol: 'SOLICITANTE',
-            estadoAprobacion: requiere ? 'PENDIENTE' : 'APROBADO',
+            estadoAprobacion: (await this.gmailRequiereAprobacion()) ? 'PENDIENTE' : 'APROBADO',
             tipoPersonalId: await this.tipoPorDefecto(),
-            sedeId,
-            areaId: entrada.areaId,
+            sedeId: sede.id,
+            areaId: area.id,
           },
-        }));
-      if (existente && (existente.sedeId !== sedeId || existente.areaId !== entrada.areaId)) {
-        await this.prisma.usuario.update({
-          where: { id: existente.id },
-          data: { sedeId, areaId: entrada.areaId, correoNotificaciones: correoAvisos },
         });
+        this.avisarUsuarioNuevo(creado);
+        usuario = creado;
       }
-      return this.abrirSesion(usuario.id, 'GOOGLE', null, sedeId, entrada.ip, entrada.userAgent);
+      return this.abrirSesion(usuario.id, 'GOOGLE', null, usuario.sedeId, entrada.ip, entrada.userAgent);
     });
   }
 
-  private validarCorreoGoogle(correo: string) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) {
-      throw new HttpException(
-        { code: 'validation_error', message: 'Escribe un correo válido.' },
-        HttpStatus.BAD_REQUEST,
-      );
+  /** Empresa del dominio del correo; null si el dominio no está permitido (o su empresa está desactivada). */
+  private async reglaDeDominio(correo: string): Promise<ReglaDominio | null> {
+    const dominio = dominioDeCorreo(correo);
+    if (!dominio || esDominioPublico(dominio)) return null;
+    const fila = await this.prisma.dominioPermitido.findFirst({
+      where: { dominio, activo: true, OR: [{ sedeId: null }, { sede: { activo: true, deletedAt: null } }] },
+      select: { sedeId: true, sede: { select: { esExterna: true } } },
+    });
+    if (!fila) return null;
+    return { sedeId: fila.sedeId, externa: fila.sede?.esExterna ?? false };
+  }
+
+  /** Una persona ya registrada con este correo debe estar activa y ser de la misma clase de empresa. */
+  private async exigirCorreoCompatible(correo: string, regla: ReglaDominio): Promise<void> {
+    const fila = await this.prisma.usuario.findFirst({
+      where: { OR: this.porCorreo(correo) },
+      orderBy: [{ activo: 'desc' }, { createdAt: 'asc' }],
+      select: { activo: true, deletedAt: true, externa: true, sede: { select: { activo: true, deletedAt: true } } },
+    });
+    const motivo = motivoSinAcceso(
+      fila
+        ? {
+            activo: fila.activo,
+            deletedAt: fila.deletedAt,
+            externa: fila.externa,
+            sedeActiva: !fila.sede || (fila.sede.activo && !fila.sede.deletedAt),
+          }
+        : null,
+      regla,
+    );
+    if (motivo) {
+      throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE[motivo] });
     }
-    const dominio = correo.split('@')[1] ?? '';
-    const permitidos = this.entorno.googleAllowedDomains;
-    if (permitidos.length > 0 && !permitidos.includes(dominio)) {
-      throw new ForbiddenException({
-        code: 'forbidden',
-        message: `Solo se permiten correos de: ${permitidos.map((d) => `@${d}`).join(', ')}.`,
+  }
+
+  private porCorreo(correo: string) {
+    return [
+      { correoGoogle: { equals: correo, mode: 'insensitive' as const } },
+      { correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
+    ];
+  }
+
+  private avisarUsuarioNuevo(usuario: {
+    id: string;
+    nombre: string;
+    usuarioEsculapio: string | null;
+    sedeId: string | null;
+  }) {
+    try {
+      this.alCrearUsuario?.({
+        id: usuario.id,
+        nombre: usuario.nombre,
+        usuarioEsculapio: usuario.usuarioEsculapio,
+        sedeId: usuario.sedeId,
       });
+    } catch {
+      // El aviso a los administradores nunca debe impedir el ingreso.
     }
-  }
-
-  /** Correo ya registrado, o dominio corporativo habilitado para el primer ingreso. */
-  private async correoGoogleAutorizado(correo: string): Promise<boolean> {
-    const existente = await this.prisma.usuario.findFirst({
-      where: {
-        deletedAt: null,
-        activo: true,
-        externa: false,
-        OR: [
-          { correoGoogle: { equals: correo, mode: 'insensitive' } },
-          { correoNotificaciones: { equals: correo, mode: 'insensitive' } },
-        ],
-      },
-      select: { id: true },
-    });
-    if (existente) return true;
-    const dominio = correo.split('@')[1] ?? '';
-    return this.entorno.googleAllowedDomains.includes(dominio);
   }
 
   async entrarDev(usuarioId: string, ip: string, userAgent: string) {

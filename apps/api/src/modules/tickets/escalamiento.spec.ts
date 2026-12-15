@@ -41,24 +41,39 @@ describe('escalamiento', () => {
 
 describe('asignación según el nivel del técnico', () => {
   it('asigna un ticket N2 a un técnico que atiende N2', () => {
-    expect(validarAsignacionPorNivel({ nivelTicket: 'N2', rolResponsable: 'TECNICO', nivelesResponsable: ['N1', 'N2'] })).toEqual({
+    expect(
+      validarAsignacionPorNivel({ nivelTicket: 'N2', rolResponsable: 'TECNICO', nivelesResponsable: ['N1', 'N2'] }),
+    ).toEqual({
       ok: true,
     });
   });
 
   it('no asigna un ticket N3 a un técnico que solo atiende N1 y N2', () => {
-    const resultado = validarAsignacionPorNivel({ nivelTicket: 'N3', rolResponsable: 'TECNICO', nivelesResponsable: ['N1', 'N2'] });
+    const resultado = validarAsignacionPorNivel({
+      nivelTicket: 'N3',
+      rolResponsable: 'TECNICO',
+      nivelesResponsable: ['N1', 'N2'],
+    });
     expect(resultado.ok).toBe(false);
     expect(resultado.ok ? '' : resultado.mensaje).toContain('N3');
   });
 
   it('explica qué hacer cuando el técnico aún no tiene niveles', () => {
-    const resultado = validarAsignacionPorNivel({ nivelTicket: 'N1', rolResponsable: 'TECNICO', nivelesResponsable: [] });
+    const resultado = validarAsignacionPorNivel({
+      nivelTicket: 'N1',
+      rolResponsable: 'TECNICO',
+      nivelesResponsable: [],
+    });
     expect(resultado.ok).toBe(false);
     expect(resultado.ok ? '' : resultado.mensaje).toContain('Usuarios');
   });
 
-  it('el administrador atiende todos los niveles', () => {
-    expect(validarAsignacionPorNivel({ nivelTicket: 'N3', rolResponsable: 'ADMINISTRADOR', nivelesResponsable: [] })).toEqual({ ok: true });
+  it('un caso nunca se asigna a un administrador', () => {
+    const resultado = validarAsignacionPorNivel({
+      nivelTicket: 'N3',
+      rolResponsable: 'ADMINISTRADOR',
+      nivelesResponsable: [],
+    });
+    expect(resultado.ok).toBe(false);
   });
 });

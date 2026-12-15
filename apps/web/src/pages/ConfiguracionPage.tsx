@@ -3,6 +3,7 @@ import {
   BankOutlined,
   BellOutlined,
   DatabaseOutlined,
+  MailOutlined,
   MessageOutlined,
   RobotOutlined,
   TeamOutlined,
@@ -40,6 +41,12 @@ const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] 
     titulo: 'Empresas externas',
     nota: 'Empresas fuera de Esculapio y sus personas.',
     icono: <BankOutlined />,
+  },
+  {
+    to: '/configuracion/dominios',
+    titulo: 'Dominios permitidos',
+    nota: 'Qué correos pueden ingresar con Google.',
+    icono: <MailOutlined />,
   },
   {
     to: '/configuracion/matriz',

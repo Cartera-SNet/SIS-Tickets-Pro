@@ -6,6 +6,7 @@ import { basename, extname, isAbsolute, resolve, sep } from 'node:path';
 import { HttpException, HttpStatus, Injectable, StreamableFile } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { registrar } from '../../common/log/registro';
 import { dondeTickets, type Principal } from '../auth/reglas-acceso';
 import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
@@ -653,7 +654,7 @@ export class TicketsService {
   /** Solicitante, responsable y admins de la sede (excepto quien escribe). */
   private async destinosChat(ticketId: string, autorId: string): Promise<string[]> {
     const ticket = await this.prisma.ticket.findFirst({
-      where: { id: ticketId },
+      where: { id: ticketId, deletedAt: null },
       select: { solicitanteId: true, responsableId: true, sedeId: true },
     });
     if (!ticket) {
@@ -928,7 +929,7 @@ export class TicketsService {
     entrada: { confirmar: boolean; calificacion?: number; comentario?: string },
   ) {
     const ticket = await this.prisma.ticket.findFirst({
-      where: { id: ticketId, solicitanteId: actor.id },
+      where: { id: ticketId, solicitanteId: actor.id, deletedAt: null },
       include: {
         historial: { select: { datosNuevos: true } },
         actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
@@ -1125,12 +1126,13 @@ export class TicketsService {
         id: entrada.responsableId,
         activo: true,
         deletedAt: null,
-        OR: [{ rol: 'TECNICO', niveles: { some: { nivel: entrada.nivelDestino } } }, { rol: 'ADMINISTRADOR' }],
+        rol: 'TECNICO',
+        niveles: { some: { nivel: entrada.nivelDestino } },
       },
     });
     if (!responsable) {
       throw new HttpException(
-        { code: 'validation_error', message: 'Asigna un técnico de ese nivel o un administrador.' },
+        { code: 'validation_error', message: 'Asigna un técnico de ese nivel.' },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -1256,12 +1258,12 @@ export class TicketsService {
       where: {
         activo: true,
         deletedAt: null,
-        OR: [{ rol: 'TECNICO', ...(sede ? { sedeId: sede } : {}) }, { rol: 'ADMINISTRADOR' }],
+        rol: 'TECNICO',
+        ...(sede ? { sedeId: sede } : {}),
       },
       select: {
         id: true,
         nombre: true,
-        rol: true,
         sede: { select: { nombre: true } },
         niveles: true,
         ticketsAsignados: {
@@ -1282,13 +1284,69 @@ export class TicketsService {
       })),
       tecnicos: tecnicos.map((tecnico) => ({
         id: tecnico.id,
-        esAdmin: tecnico.rol === 'ADMINISTRADOR',
-        nombre: tecnico.rol === 'ADMINISTRADOR' ? `${tecnico.nombre} (Admin)` : tecnico.nombre,
+        nombre: tecnico.nombre,
         sede: tecnico.sede?.nombre ?? '',
-        niveles: tecnico.rol === 'ADMINISTRADOR' ? ['N1', 'N2', 'N3'] : tecnico.niveles.map((nivel) => nivel.nivel),
+        niveles: tecnico.niveles.map((nivel) => nivel.nivel),
         abiertos: tecnico.ticketsAsignados.length,
       })),
     };
+  }
+
+  /**
+   * Borra tickets: quedan guardados en la base (solo dejan de verse) y se anota quién lo hizo.
+   * Solo administradores y siempre con la palabra «Confirmar».
+   */
+  async borrar(actor: Principal, ids: string[], confirmacion: string) {
+    if (actor.rol !== 'ADMINISTRADOR') {
+      throw new HttpException(
+        { code: 'forbidden', message: 'Solo un administrador puede borrar tickets.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (confirmacion.trim().toLowerCase() !== 'confirmar') {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Escribe Confirmar para continuar.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const unicos = [...new Set(ids)];
+    const tickets = await this.prisma.ticket.findMany({
+      where: { id: { in: unicos }, deletedAt: null },
+      select: { id: true, numero: true, titulo: true, estado: true, nivel: true, responsableId: true },
+    });
+    if (tickets.length === 0) {
+      return { borrados: 0 };
+    }
+    const quien = await this.prisma.usuario.findFirst({ where: { id: actor.id }, select: { nombre: true } });
+    const fecha = new Date();
+    await this.prisma.$transaction([
+      this.prisma.ticket.updateMany({
+        where: { id: { in: tickets.map((ticket) => ticket.id) }, deletedAt: null },
+        data: { deletedAt: fecha, borradoPorId: actor.id },
+      }),
+      this.prisma.historial.createMany({
+        data: tickets.map((ticket) => ({
+          ticketId: ticket.id,
+          usuarioId: actor.id,
+          tipo: 'ticket_borrado',
+          datosPrevios: {
+            numero: ticket.numero,
+            titulo: ticket.titulo,
+            estado: ticket.estado,
+            nivel: ticket.nivel,
+            responsableId: ticket.responsableId,
+          },
+          datosNuevos: { borradoPorId: actor.id, borradoPorNombre: quien?.nombre ?? null, fecha: fecha.toISOString() },
+        })),
+      }),
+    ]);
+    registrar('info', 'Tickets borrados.', {
+      evento: 'tickets_borrados',
+      actor: actor.id,
+      cantidad: tickets.length,
+      numeros: tickets.map((ticket) => ticket.numero).slice(0, 50),
+    });
+    return { borrados: tickets.length };
   }
 
   /** Tickets propios abiertos cuyo título no lo escribió la persona (se le pide en un aviso). */
@@ -1353,19 +1411,19 @@ export class TicketsService {
         id: responsableId,
         activo: true,
         deletedAt: null,
-        OR: [{ rol: 'TECNICO' }, { rol: 'ADMINISTRADOR' }],
+        rol: 'TECNICO',
       },
       select: { id: true, nombre: true, rol: true, niveles: { select: { nivel: true } } },
     });
     if (!responsable) {
       throw new HttpException(
-        { code: 'validation_error', message: 'El responsable debe ser un técnico o administrador activo.' },
+        { code: 'validation_error', message: 'El responsable debe ser un técnico activo.' },
         HttpStatus.BAD_REQUEST,
       );
     }
     const regla = validarAsignacionPorNivel({
       nivelTicket: ticket.nivel as Nivel,
-      rolResponsable: responsable.rol === 'ADMINISTRADOR' ? 'ADMINISTRADOR' : 'TECNICO',
+      rolResponsable: 'TECNICO',
       nivelesResponsable: responsable.niveles.map((fila) => fila.nivel as Nivel),
     });
     if (!regla.ok) {

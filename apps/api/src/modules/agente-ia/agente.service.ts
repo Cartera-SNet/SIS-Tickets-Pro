@@ -12,7 +12,14 @@ import {
   pideAbrirCaso,
   type TurnoPrevio,
 } from './agente-experto';
-import { clasificarConfianza, contieneDatoSensible, decidirTurno, esFueraDeSoporte, textoSinSecretos } from './agente-turno';
+import { GUIA_DE_ATENCION, buscarTemas, textoDeConocimiento } from './conocimiento-ti';
+import {
+  clasificarConfianza,
+  contieneDatoSensible,
+  decidirTurno,
+  esFueraDeSoporte,
+  textoSinSecretos,
+} from './agente-turno';
 
 @Injectable()
 export class AgenteService {
@@ -77,13 +84,20 @@ export class AgenteService {
       usuario.rol === 'SOLICITANTE'
         ? 'Quien escribe no es técnico: evita la jerga.'
         : 'Quien escribe es del equipo de TI: puedes ser técnico y dar comandos.';
-    const sistema = [PROMPT_EXPERTO, quien];
+    const sistema = [PROMPT_EXPERTO, GUIA_DE_ATENCION, quien];
+    const apoyo = textoDeConocimiento(buscarTemas(texto), usuario.rol !== 'SOLICITANTE');
+    if (apoyo) {
+      sistema.push(apoyo);
+    }
     if (articulo) {
       sistema.push(`Artículo publicado ${articulo.codigo}: ${articulo.titulo}. ${articulo.pasos}`);
     }
     const previos: MensajeLlm[] = historial
       .filter((turno) => turno.lado === 'agente' || !contieneDatoSensible(turno.texto))
-      .map((turno) => ({ role: turno.lado === 'usuario' ? 'user' : 'assistant', content: textoSinSecretos(turno.texto) }));
+      .map((turno) => ({
+        role: turno.lado === 'usuario' ? 'user' : 'assistant',
+        content: textoSinSecretos(turno.texto),
+      }));
     const pregunta = textoSinSecretos(texto) || 'Mira mi pantalla y dime qué pasa y qué hago.';
     const actual: MensajeLlm = {
       role: 'user',
@@ -110,12 +124,16 @@ export class AgenteService {
       });
       return respuesta;
     } catch (error) {
-      registrar('warn', 'El asistente no pudo consultar el modelo de IA. Revisa LLM_BASE_URL, LLM_API_KEY, LLM_MODEL y el saldo de la cuenta.', {
-        evento: 'agente_ia_sin_respuesta',
-        usuario: usuario.id,
-        conImagen: Boolean(imagen),
-        causa: describirError(error).mensaje,
-      });
+      registrar(
+        'warn',
+        'El asistente no pudo consultar el modelo de IA. Revisa LLM_BASE_URL, LLM_API_KEY, LLM_MODEL y el saldo de la cuenta.',
+        {
+          evento: 'agente_ia_sin_respuesta',
+          usuario: usuario.id,
+          conImagen: Boolean(imagen),
+          causa: describirError(error).mensaje,
+        },
+      );
       return 'No pude consultar la inteligencia artificial en este momento. Intenta otra vez o usa «Abrir un caso» para que te atienda un técnico.';
     }
   }
@@ -124,7 +142,8 @@ export class AgenteService {
     const filas = await this.prisma.configuracion.findMany({
       where: { clave: { in: ['tope_diario_agente', 'tope_mensual_agente'] } },
     });
-    const tope = (clave: string, porDefecto: number) => Number(filas.find((fila) => fila.clave === clave)?.valor ?? porDefecto);
+    const tope = (clave: string, porDefecto: number) =>
+      Number(filas.find((fila) => fila.clave === clave)?.valor ?? porDefecto);
     const { dia, mes } = inicioDeDiaYMes(new Date());
     const usados = (desde: Date) =>
       this.prisma.conversacionIa.count({
@@ -234,15 +253,19 @@ export class AgenteService {
   }
 
   private async buscarPublicado(texto: string) {
-    const palabra = texto.split(/\s+/).find((parte) => parte.length > 4) ?? texto;
+    // Hasta 4 palabras de la consulta (las más largas): basta con que el artículo mencione una.
+    const palabras = [...new Set(texto.split(/[^\p{L}\d]+/u).filter((parte) => parte.length > 4))]
+      .sort((a, b) => b.length - a.length)
+      .slice(0, 4);
+    const buscadas = palabras.length > 0 ? palabras : [texto];
     return this.prisma.baseConocimiento.findFirst({
       where: {
         estado: 'PUBLICADO',
         deletedAt: null,
-        OR: [
-          { titulo: { contains: palabra, mode: 'insensitive' } },
-          { pasos: { contains: palabra, mode: 'insensitive' } },
-        ],
+        OR: buscadas.flatMap((palabra) => [
+          { titulo: { contains: palabra, mode: 'insensitive' as const } },
+          { pasos: { contains: palabra, mode: 'insensitive' as const } },
+        ]),
       },
       select: { id: true, codigo: true, titulo: true, pasos: true },
     });
@@ -259,7 +282,13 @@ export class AgenteService {
 
   private async tieneEscalado(usuarioId: string): Promise<boolean> {
     const escalado = await this.prisma.escalamiento.findFirst({
-      where: { ticket: { solicitanteId: usuarioId, deletedAt: null, estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] } } },
+      where: {
+        ticket: {
+          solicitanteId: usuarioId,
+          deletedAt: null,
+          estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] },
+        },
+      },
     });
     return Boolean(escalado);
   }
@@ -284,7 +313,12 @@ export class AgenteService {
     });
     await this.prisma.ticket.update({
       where: { id: creado.id },
-      data: { estado: 'DESCARTADO', motivoDescarte: 'Requiere desarrollo de software', reglaDescarte: 'frontera-software', mensajeRedireccion: mensaje },
+      data: {
+        estado: 'DESCARTADO',
+        motivoDescarte: 'Requiere desarrollo de software',
+        reglaDescarte: 'frontera-software',
+        mensajeRedireccion: mensaje,
+      },
     });
   }
 
@@ -307,7 +341,10 @@ export class AgenteService {
   }
 
   private async ubicacionDe(usuarioId: string, texto: string) {
-    const usuario = await this.prisma.usuario.findUnique({ where: { id: usuarioId }, select: { ubicacionHabitualId: true } });
+    const usuario = await this.prisma.usuario.findUnique({
+      where: { id: usuarioId },
+      select: { ubicacionHabitualId: true },
+    });
     const coincidencia = await this.prisma.ubicacion.findFirst({
       where: { deletedAt: null, nombre: { contains: 'puesto', mode: 'insensitive' } },
     });
@@ -330,7 +367,10 @@ export class AgenteService {
           : /\b(word|excel|pdf|navegador)\b/i.test(texto)
             ? 'Ofimática'
             : 'Hardware';
-    const categoria = await this.prisma.categoria.findFirst({ where: { nombre, deletedAt: null }, select: { id: true } });
+    const categoria = await this.prisma.categoria.findFirst({
+      where: { nombre, deletedAt: null },
+      select: { id: true },
+    });
     return categoria?.id ?? null;
   }
 }

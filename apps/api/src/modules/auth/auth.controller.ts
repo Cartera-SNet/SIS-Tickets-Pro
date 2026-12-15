@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { leerEntorno } from '../../config/entorno';
@@ -30,9 +30,11 @@ export class AuthController {
     return { token };
   }
 
+  /** Con `usuario`, salen solo los servidores que el administrador le asignó a esa persona (si le definió). */
   @Get('servidores')
-  async servidores() {
-    return { servidores: await this.auth.servidores() };
+  async servidores(@Query('usuario') usuario?: string) {
+    const texto = typeof usuario === 'string' ? usuario.trim().slice(0, 80) : '';
+    return { servidores: await this.auth.servidores(texto || undefined) };
   }
 
   /** Qué formas de ingreso están activas (la pantalla de ingreso muestra solo esas). */
@@ -67,8 +69,8 @@ export class AuthController {
   }
 
   @Post('google/iniciar')
-  iniciarGoogle(@Body() cuerpo: IniciarGoogleDto) {
-    return this.auth.iniciarGoogle(cuerpo.correo, cuerpo.sedeId);
+  iniciarGoogle(@Body() cuerpo: IniciarGoogleDto, @Req() peticion: Request) {
+    return this.auth.iniciarGoogle(cuerpo.correo, ipDe(peticion));
   }
 
   @Post('google/callback')

@@ -1,12 +1,12 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
 import { IconoAcceso } from './IconoAcceso';
 
-type Props = { alError: (mensaje: string) => void };
+type Props = { alError: (mensaje: string) => void; pie?: ReactNode };
 
 /** Ingreso de las personas de empresas externas: correo o usuario y clave. */
-export function IngresoExterno({ alError }: Props) {
+export function IngresoExterno({ alError, pie }: Props) {
   const navigate = useNavigate();
   const [identificador, setIdentificador] = useState('');
   const [clave, setClave] = useState('');
@@ -167,6 +167,7 @@ export function IngresoExterno({ alError }: Props) {
       <button type="button" className="ing-enlace ing-olvide" disabled={ocupado} onClick={() => setAyuda(true)}>
         ¿No puedes entrar?
       </button>
+      {pie}
     </form>
   );
 }

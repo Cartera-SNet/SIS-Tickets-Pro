@@ -466,3 +466,18 @@
 :root[data-tema='claro'] .descarga-icono {
   color: #1e9e4a;
 }
+
+/* Usuarios: lápiz y página actual con los colores de la tabla */
+:root[data-tema='claro'] .boton-lapiz.ant-btn {
+  background: #11597f;
+}
+:root[data-tema='claro'] .boton-lapiz.ant-btn:hover {
+  background: #1a76a6;
+}
+:root[data-tema='claro'] .usuarios-pie .ant-pagination-item-active {
+  background: #23964a;
+  border-color: #23964a;
+}
+:root[data-tema='claro'] .usuarios-pie .ant-pagination-item-active a {
+  color: #fff;
+}

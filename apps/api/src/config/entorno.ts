@@ -27,7 +27,6 @@ export type Entorno = {
   googleClientSecret: string | null;
   googleRedirectUri: string | null;
   /** Dominios de correo corporativo permitidos (vacío = solo correos ya registrados). */
-  googleAllowedDomains: string[];
   /** openai = formato «chat completions» (cualquier proveedor compatible); anthropic = API de Claude. */
   llmProveedor: 'openai' | 'anthropic';
   llmBaseUrl: string | null;
@@ -95,10 +94,6 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
     googleClientId: fuente.GOOGLE_CLIENT_ID?.trim() || null,
     googleClientSecret: fuente.GOOGLE_CLIENT_SECRET?.trim() || null,
     googleRedirectUri: fuente.GOOGLE_REDIRECT_URI?.trim() || null,
-    googleAllowedDomains: (fuente.GOOGLE_ALLOWED_DOMAINS ?? '')
-      .split(',')
-      .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
-      .filter(Boolean),
     llmProveedor: (fuente.LLM_PROVIDER ?? '').trim().toLowerCase() === 'anthropic' ? 'anthropic' : 'openai',
     llmBaseUrl: fuente.LLM_BASE_URL?.trim() || null,
     llmApiKey: fuente.LLM_API_KEY?.trim() || null,
@@ -126,6 +121,9 @@ export function avisosProduccion(entorno: Entorno): string[] {
   }
   if (entorno.esculapioMode === 'real' && !entorno.esculapioApiKey) {
     avisos.push('ESCULAPIO_MODE=real sin ESCULAPIO_API_KEY: Esculapio rechaza las consultas sin la clave (header X-Api-Key).');
+  }
+  if (entorno.esculapioMode === 'real' && entorno.esculapioInsecureTls) {
+    avisos.push('ESCULAPIO_INSECURE_TLS está activo: no se verifica el certificado de Esculapio. Ponlo en false si el servidor tiene un certificado válido.');
   }
   if (entorno.googleActivo && entorno.googleAuthMode === 'mock') {
     avisos.push('GOOGLE_AUTH_MODE=mock: el ingreso con Gmail usa una cuenta de prueba.');

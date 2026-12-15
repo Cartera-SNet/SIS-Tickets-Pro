@@ -8,7 +8,6 @@ import './ingreso.css';
 
 type Servidor = { descripcion: string };
 type Empresa = { cod: string; nombre: string; sede: string; servidor?: string };
-type SedeLocal = { id: string; nombre: string };
 
 /** Dos servidores pueden tener empresas con el mismo código: la clave incluye el servidor. */
 const llave = (empresa: Empresa) => `${empresa.servidor ?? ''}|${empresa.cod}`;
@@ -22,8 +21,6 @@ export function LoginPage() {
   const [externa, setExterna] = useState(false);
   const [modoCorreo, setModoCorreo] = useState(false);
   const [correoGoogle, setCorreoGoogle] = useState('');
-  const [sedeGoogle, setSedeGoogle] = useState('');
-  const [sedesLocales, setSedesLocales] = useState<SedeLocal[]>([]);
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
   const [servidor, setServidor] = useState('');
@@ -61,13 +58,32 @@ export function LoginPage() {
     void cargarServidores();
   }, [cargarServidores]);
 
+  /**
+   * Al terminar de escribir el usuario, la lista queda solo con los servidores que el administrador
+   * le asignó (si no le asignó ninguno, salen todos).
+   */
+  const ultimoUsuarioConsultado = useRef('');
+  async function ajustarServidoresAlUsuario() {
+    const nombre = usuario.trim();
+    if (nombre === ultimoUsuarioConsultado.current) return;
+    ultimoUsuarioConsultado.current = nombre;
+    try {
+      const consulta = nombre ? `?usuario=${encodeURIComponent(nombre)}` : '';
+      const cuerpo = await api<{ servidores: Servidor[] }>(`/api/auth/servidores${consulta}`);
+      setServidores(cuerpo.servidores);
+      setServidor((actual) => {
+        if (cuerpo.servidores.length === 1) return cuerpo.servidores[0]!.descripcion;
+        return cuerpo.servidores.some((item) => item.descripcion === actual) ? actual : '';
+      });
+    } catch {
+      // Si no se pudo, la lista queda como estaba: al conectar se valida igual.
+    }
+  }
+
   useEffect(() => {
     api<{ google: boolean }>('/api/auth/opciones')
       .then((opciones) => setGoogleActivo(opciones.google === true))
       .catch(() => setGoogleActivo(false));
-    api<{ sedes: SedeLocal[] }>('/api/auth/catalogo')
-      .then((catalogo) => setSedesLocales(catalogo.sedes ?? []))
-      .catch(() => setSedesLocales([]));
   }, []);
 
   useEffect(() => {
@@ -149,7 +165,7 @@ export function LoginPage() {
   }
 
   /**
-   * Segunda vía de ingreso: solo correo + empresa. Esculapio sigue siendo la principal.
+   * Segunda vía de ingreso: solo el correo. La empresa la define el dominio del correo.
    * Google confirma la identidad; no se pide contraseña aquí.
    */
   async function entrarConCorreo(evento: FormEvent) {
@@ -157,16 +173,15 @@ export function LoginPage() {
     if (ocupado) return;
     const correo = correoGoogle.trim().toLowerCase();
     if (!correo) return setError('Escribe tu correo');
-    if (!sedeGoogle) return setError('Selecciona la empresa a la que perteneces');
     setError('');
     setOcupado(true);
     try {
       const inicio = await api<{ state: string; modo: string; url: string }>('/api/auth/google/iniciar', {
         method: 'POST',
-        body: { correo, sedeId: sedeGoogle },
+        body: { correo },
       });
       if (inicio.modo === 'mock') {
-        const callback = await api<{ listo?: boolean; token?: string }>('/api/auth/google/callback', {
+        const callback = await api<{ listo?: boolean; token?: string; sedeId?: string }>('/api/auth/google/callback', {
           method: 'POST',
           body: { state: inicio.state },
         });
@@ -175,7 +190,7 @@ export function LoginPage() {
           return;
         }
         if (callback.token) {
-          navigate(`/acceso?token=${encodeURIComponent(callback.token)}`);
+          navigate(`/acceso?token=${encodeURIComponent(callback.token)}${callback.sedeId ? `&sede=${callback.sedeId}` : ''}`);
           return;
         }
         setError('No se pudo completar el ingreso con correo.');
@@ -202,6 +217,24 @@ export function LoginPage() {
     setMenuAbierto(false);
     setError('');
   }
+
+  const botonCorreo = googleActivo ? (
+    <>
+      <div className="ing-separador">o</div>
+      <button
+        type="button"
+        className="ing-otro"
+        disabled={ocupado}
+        onClick={() => {
+          setModoCorreo(true);
+          setError('');
+        }}
+      >
+        <IconoAcceso nombre="google" className="ing-google" />
+        Continuar con correo
+      </button>
+    </>
+  ) : null;
 
   const enEmpresas = empresas.length > 0;
   const elegida = empresas.find((empresa) => llave(empresa) === empresaElegida);
@@ -260,7 +293,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {!enEmpresas && !modoCorreo && externa && <IngresoExterno alError={setError} />}
+        {!enEmpresas && !modoCorreo && externa && <IngresoExterno alError={setError} pie={botonCorreo} />}
 
         {!enEmpresas && !modoCorreo && !externa && (
           <>
@@ -285,6 +318,7 @@ export function LoginPage() {
                       setUsuario(evento.target.value);
                       setError('');
                     }}
+                    onBlur={() => void ajustarServidoresAlUsuario()}
                   />
                 </div>
               </div>
@@ -361,31 +395,13 @@ export function LoginPage() {
               )}
             </form>
 
-            {googleActivo && (
-              <>
-                <div className="ing-separador">o</div>
-                <button
-                  type="button"
-                  className="ing-otro"
-                  disabled={ocupado}
-                  onClick={() => {
-                    setModoCorreo(true);
-                    setError('');
-                  }}
-                >
-                  <IconoAcceso nombre="google" className="ing-google" />
-                  Continuar con correo
-                </button>
-              </>
-            )}
+            {botonCorreo}
           </>
         )}
 
         {!enEmpresas && modoCorreo && googleActivo && (
           <form onSubmit={(evento) => void entrarConCorreo(evento)} noValidate>
-            <p style={{ margin: '0 0 0.85rem', fontSize: '0.9rem', color: '#5d6f88' }}>
-              Segunda vía de ingreso. Escribe tu correo y la empresa a la que perteneces; Google confirma tu identidad.
-            </p>
+            <p className="ing-ayuda-texto">Escribe tu correo de la empresa.</p>
             <div className="ing-grupo">
               <label className="ing-rotulo" htmlFor="ing-correo">
                 <IconoAcceso nombre="google" className="ing-google" />
@@ -397,7 +413,6 @@ export function LoginPage() {
                   id="ing-correo"
                   className="ing-campo"
                   type="email"
-                  placeholder="correo@empresa.com"
                   autoComplete="email"
                   autoFocus
                   value={correoGoogle}
@@ -407,32 +422,6 @@ export function LoginPage() {
                     setError('');
                   }}
                 />
-              </div>
-            </div>
-            <div className="ing-grupo">
-              <label className="ing-rotulo" htmlFor="ing-sede-google">
-                <IconoAcceso nombre="edificio" />
-                Empresa
-              </label>
-              <div className="ing-caja">
-                <select
-                  id="ing-sede-google"
-                  className="ing-campo"
-                  style={{ paddingLeft: '1rem' }}
-                  value={sedeGoogle}
-                  disabled={ocupado}
-                  onChange={(evento) => {
-                    setSedeGoogle(evento.target.value);
-                    setError('');
-                  }}
-                >
-                  <option value="">— Selecciona empresa —</option>
-                  {sedesLocales.map((sede) => (
-                    <option key={sede.id} value={sede.id}>
-                      {sede.nombre}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
             <button type="submit" className="ing-boton" disabled={ocupado}>
@@ -455,7 +444,7 @@ export function LoginPage() {
                 setError('');
               }}
             >
-              Volver a Esculapio
+              Volver
             </button>
           </form>
         )}

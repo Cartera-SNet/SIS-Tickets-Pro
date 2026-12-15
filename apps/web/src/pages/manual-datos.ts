@@ -20,9 +20,10 @@ export const INTRO: Record<RolManual, string> = {
 const INGRESAR: Seccion = {
   titulo: 'Ingresar',
   pasos: [
-    'Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa.',
+    'Escriba su usuario y contraseña de Esculapio, elija el servidor y toque «Conectar». Después elija la empresa y toque «Ingresar». Todas las personas, administradores incluidos, eligen servidor y empresa. Si el administrador le asignó servidores o empresas, solo verá esos.',
     'Si se equivocó de usuario, toque «Cambiar» para volver al primer paso.',
     'Si su empresa es externa (no usa Esculapio), toque «Empresa externa», escriba su correo o usuario y su contraseña. La primera vez use el enlace que le dio el administrador para crear su contraseña. Si no puede entrar, toque «¿No puedes entrar?» y se avisa al administrador.',
+    'Si su empresa lo permite, toque «Continuar con correo», escriba su correo de la empresa y toque «Continuar con Google». Solo entran los correos de los dominios autorizados; con otro correo (por ejemplo, uno personal) aparece un aviso y no se puede ingresar ni registrarse. La primera vez, si hace falta, elija su empresa y su área.',
     'Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código (por ejemplo, «C30 - Fundacion Campbell»). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.',
     'La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.',
   ],
@@ -36,7 +37,7 @@ const AVISOS: Seccion = {
     'Si al ingresar tiene avisos sin leer, salen juntos en una sola ventana. «Cerrar» los deja sin leer; «Marcar todas como leídas» los despeja; «Ver todas» abre el centro de notificaciones.',
     'El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.',
     'Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.',
-    'La campana, arriba, lleva al centro de notificaciones, donde quedan todos sus avisos.',
+    'La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.',
   ],
 };
 
@@ -45,6 +46,7 @@ const ASIS: Seccion = {
   pasos: [
     'Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.',
     'Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.',
+    'ASIS responde con guías de manuales oficiales (Windows, Office, Outlook, OneDrive, Teams) y buenas prácticas de mesa de servicio: primero le dice que entendió, luego un paso a la vez y cómo sabrá si funcionó.',
     'Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.',
     '«Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.',
     'Antes de enviar una foto, cierre lo que tenga datos de pacientes, contraseñas o documentos privados.',
@@ -238,9 +240,10 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Asignar tickets y niveles',
       pasos: [
-        'En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). Cada ticket muestra solo a los técnicos de su mismo nivel y a los administradores, con sus casos abiertos.',
+        'En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). En la lista de cada ticket solo salen técnicos de su mismo nivel, con su nombre. Los administradores no reciben tickets.',
         'Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.',
         'El solicitante y el técnico reciben el aviso en cuanto asigna.',
+        'Borrar tickets (solo administradores): marque los casos con la casilla de la izquierda, o use «Borrar todo», y toque «Borrar seleccionados». Escriba «Confirmar» para continuar. Lo mismo vale en «Tickets». Los tickets borrados dejan de verse, pero quedan guardados con quién los borró y cuándo.',
       ],
     },
     {
@@ -311,8 +314,9 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Configuración',
       pasos: [
         'Catálogos: sedes, áreas, categorías, prioridades y demás listas.',
-        'Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, filtre «Sin rol asignado», elija su rol y asigne niveles de atención. Las personas nuevas salen marcadas. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan.',
-        'Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas solo son solicitantes y solo ven sus propios casos; el equipo técnico los atiende.',
+        'Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, use «Filtros» para ver solo «Sin rol asignado» (o las personas inactivas), elija su rol y asigne niveles de atención. Debajo de cada nombre dice si la persona es del grupo o externa. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan. Las columnas «Servidor» y «Empresa» dicen a cuáles de Esculapio puede entrar la persona: mientras digan «Todos» y «Todas» entra a cualquiera. Elija primero el servidor y después sus empresas (puede elegir varios). Así, al ingresar, solo verá esos. No aplica a administradores ni a personas de empresas externas. Las empresas de la lista aparecen cuando alguien ingresa con su usuario de Esculapio. El lápiz de cada fila abre la ventana de la persona: allí la activa o desactiva (una persona inactiva no puede entrar; para volver a verla use «Filtros» → «Inactivos») y marca si es jefe de área. Usted no puede desactivarse a sí mismo.',
+        'Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio.',
+        'Dominios permitidos: lista de los dominios de correo que pueden ingresar o registrarse con Google. Con «Nuevo dominio» agregue uno y, si quiere, elija su empresa: así quienes se registren quedan en ella sin elegir. Si deja «Que cada persona elija», cada una escoge su empresa al registrarse (útil cuando un mismo dominio lo usan varias empresas). «Desactivar» detiene el ingreso de ese dominio sin borrarlo y «Quitar» lo borra. Los correos públicos (como Gmail u Outlook) no se pueden agregar. Quienes se registran por primera vez entran como solicitantes y, según el ajuste de aprobación, un administrador debe aprobarlos.',
         'Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.',
         'Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.',
         'El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',

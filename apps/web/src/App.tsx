@@ -38,6 +38,7 @@ const TicketDetallePage = lazy(() => import('./pages/TicketDetallePage').then((m
 const UsuariosPage = lazy(() => import('./pages/UsuariosPage').then((modulo) => ({ default: modulo.UsuariosPage })));
 const CrearClavePage = lazy(() => import('./pages/CrearClavePage').then((modulo) => ({ default: modulo.CrearClavePage })));
 const EmpresasExternasPage = lazy(() => import('./pages/EmpresasExternasPage').then((modulo) => ({ default: modulo.EmpresasExternasPage })));
+const DominiosPage = lazy(() => import('./pages/DominiosPage').then((modulo) => ({ default: modulo.DominiosPage })));
 const GoogleRetornoPage = lazy(() => import('./pages/GoogleRetornoPage').then((modulo) => ({ default: modulo.GoogleRetornoPage })));
 
 const COLORES_OSCUROS = {
@@ -136,6 +137,7 @@ export function App() {
               <Route path="configuracion/catalogos" element={<CatalogosPage />} />
               <Route path="configuracion/usuarios" element={<UsuariosPage />} />
               <Route path="configuracion/empresas-externas" element={<EmpresasExternasPage />} />
+              <Route path="configuracion/dominios" element={<DominiosPage />} />
               <Route path="agente" element={<Navigate to="/" replace />} />
               <Route path="inventario" element={<InventarioPage />} />
               <Route path="preventivo" element={<PreventivoPage />} />

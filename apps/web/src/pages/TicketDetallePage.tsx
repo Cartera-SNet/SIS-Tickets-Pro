@@ -589,7 +589,7 @@ export function TicketDetallePage() {
   async function asignarResponsable(directo?: string) {
     const responsableId = directo || asignarResponsableId;
     if (!responsableId) {
-      avisarEnVista('Elige el técnico o administrador responsable.', 'asignar-responsable');
+      avisarEnVista('Elige el técnico responsable.', 'asignar-responsable');
       return;
     }
     try {
@@ -666,7 +666,7 @@ export function TicketDetallePage() {
 
   async function registrarEscala() {
     if (!escalaResponsable) {
-      avisarEnVista('Asigna un técnico o al administrador para escalar.', 'escala-responsable');
+      avisarEnVista('Asigna un técnico para escalar.', 'escala-responsable');
       return;
     }
     const observacion = escalaObservacion.trim();
@@ -761,9 +761,7 @@ export function TicketDetallePage() {
         ? [{ value: 'N3', label: 'N3' }]
         : [];
   const nivelEscalaEfectivo = ticket.nivel === 'N2' ? 'N3' : escalaNivel;
-  const tecnicosFiltrados = tecnicos.filter(
-    (tecnico) => tecnico.niveles.includes(nivelEscalaEfectivo) || tecnico.nombre.includes('(Admin)'),
-  );
+  const tecnicosFiltrados = tecnicos.filter((tecnico) => tecnico.niveles.includes(nivelEscalaEfectivo));
   // Quien administra o atiende también puede tomar el caso: se muestra aparte de la lista de otras personas.
   const puedeTomar = tecnicos.some((tecnico) => tecnico.id === sesion?.id) && ticket.responsable?.id !== sesion?.id;
   const otrosTecnicos = tecnicos.filter((tecnico) => tecnico.id !== sesion?.id);
@@ -1119,11 +1117,8 @@ export function TicketDetallePage() {
                     className="asignar-select"
                     value={asignarResponsableId || undefined}
                     onChange={setAsignarResponsableId}
-                    placeholder={puedeTomar ? 'O asígnalo a otra persona' : 'Técnico o administrador'}
-                    options={otrosTecnicos.map((tecnico) => ({
-                      value: tecnico.id,
-                      label: `${tecnico.nombre} · ${tecnico.niveles.join(', ')}`,
-                    }))}
+                    placeholder={puedeTomar ? 'O asígnalo a otra persona' : 'Elige un técnico'}
+                    options={otrosTecnicos.map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
                   />
                   <Button type={puedeTomar ? 'default' : 'primary'} onClick={() => void asignarResponsable()}>
                     Asignar
@@ -1179,8 +1174,8 @@ export function TicketDetallePage() {
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
               <h2>Escalar</h2>
               <p>
-                Solo se escala a un nivel superior. Debes asignar un técnico o al administrador; el caso no entra en
-                atención hasta tener responsable.
+                Solo se escala a un nivel superior. Debes asignar un técnico; el caso no entra en atención hasta tener
+                responsable.
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
                 <Select
@@ -1197,11 +1192,8 @@ export function TicketDetallePage() {
                   style={{ minWidth: 220, flex: 1 }}
                   value={escalaResponsable || undefined}
                   onChange={setEscalaResponsable}
-                  placeholder="Asignar técnico o admin"
-                  options={tecnicosFiltrados.map((tecnico) => ({
-                    value: tecnico.id,
-                    label: `${tecnico.nombre} · ${tecnico.niveles.join(', ')}`,
-                  }))}
+                  placeholder="Elige un técnico"
+                  options={tecnicosFiltrados.map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
                 />
                 <Button type="primary" onClick={() => void registrarEscala()}>
                   Escalar y asignar
@@ -1224,9 +1216,9 @@ export function TicketDetallePage() {
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
               <h2>Validación de la solución</h2>
               <p>
-                El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes
-                inconvenientes (se reabre con tu comentario). Si no respondes a tiempo, el caso se cierra
-                automáticamente. El acta de firma, si aplica, la gestiona el soporte por separado.
+                El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes inconvenientes (se
+                reabre con tu comentario). Si no respondes a tiempo, el caso se cierra automáticamente. El acta de
+                firma, si aplica, la gestiona el soporte por separado.
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
                 <InputNumber

@@ -1,6 +1,6 @@
 import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { esNombrePersonaValido, nombreCompleto } from '@sis/shared';
+import { esNombrePersonaValido, nombreCompleto, normalizarNombre } from '@sis/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { hashToken, tokenOpaco } from '../auth/cripto';
 import { claveTemporal, correoValido, hashClave, nombreEmpresaExterna, usuarioLocalValido } from './clave';
@@ -139,8 +139,8 @@ export class ExternasService {
       creada = await this.prisma.usuario.create({
         data: {
           nombre: nombreCompleto(entrada.nombres, entrada.apellidos),
-          nombres: entrada.nombres.trim(),
-          apellidos: entrada.apellidos.trim(),
+          nombres: normalizarNombre(entrada.nombres),
+          apellidos: normalizarNombre(entrada.apellidos),
           nombreConfirmado: true,
           externa: true,
           usuarioLocal: usuario,

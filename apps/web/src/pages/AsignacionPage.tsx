@@ -1,8 +1,9 @@
-import { Button, Select } from 'antd';
+import { Button, Checkbox, Select } from 'antd';
 import { useEffect, useState } from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
 import { useAlerta } from '../ui/alerta';
-import { Link } from 'react-router-dom';
-import { ErrorHttp, api } from '../api/http';
+import { ErrorHttp, type Sesion, api } from '../api/http';
+import { useBorrarTickets } from '../components/BorrarTicketsModal';
 import { useAvisarEnVista } from '../ui/avisar';
 import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
@@ -17,7 +18,7 @@ type Carga = {
     sede?: string;
     asisEstado?: string | null;
   }[];
-  tecnicos: { id: string; nombre: string; esAdmin?: boolean; sede: string; niveles: string[]; abiertos: number }[];
+  tecnicos: { id: string; nombre: string; sede: string; niveles: string[]; abiertos: number }[];
 };
 
 export function AsignacionPage() {
@@ -25,10 +26,21 @@ export function AsignacionPage() {
   const [carga, setCarga] = useState<Carga | null>(null);
   const alertar = useAlerta();
   const [asignando, setAsignando] = useState<string | null>(null);
+  const sesion = useOutletContext<Sesion | null>();
+  const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const { pedirBorrar, ventana } = useBorrarTickets(() => {
+    setMarcados([]);
+    cargar();
+  });
 
   function cargar() {
     api<Carga>('/api/tickets/asignacion/carga')
-      .then(setCarga)
+      .then((nueva) => {
+        setCarga(nueva);
+        // Solo siguen marcados los que todavía están en la lista.
+        setMarcados((actual) => actual.filter((id) => nueva.pendientes.some((ticket) => ticket.id === id)));
+      })
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se pudo ver la carga.'));
   }
 
@@ -58,8 +70,8 @@ export function AsignacionPage() {
         <div>
           <h1>Asignación</h1>
           <p>
-            Asigna cada caso a un técnico de su mismo nivel (un ticket N2 va a un técnico N2) o a un administrador. No
-            se pide motivo: solo el responsable.
+            Asigna cada caso a un técnico de su mismo nivel (un ticket N2 va a un técnico N2). No se pide motivo: solo
+            el responsable.
           </p>
         </div>
         <Button onClick={cargar}>Actualizar</Button>
@@ -69,6 +81,16 @@ export function AsignacionPage() {
           <h2>Pendientes de asignar</h2>
           <span className="chip-suave">{carga?.pendientes.length ?? 0}</span>
         </div>
+        {puedeBorrar && (carga?.pendientes.length ?? 0) > 0 && (
+          <div className="borrar-barra">
+            <Button danger disabled={marcados.length === 0} onClick={() => pedirBorrar(marcados)}>
+              Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
+            </Button>
+            <Button danger onClick={() => pedirBorrar((carga?.pendientes ?? []).map((ticket) => ticket.id))}>
+              Borrar todo
+            </Button>
+          </div>
+        )}
         {(carga?.pendientes.length ?? 0) === 0 ? (
           <div className="vacio-caja">
             <strong>No hay pendientes</strong>
@@ -76,9 +98,21 @@ export function AsignacionPage() {
           </div>
         ) : (
           <div className="tabla-scroll">
-            <table className="tabla-sis">
+            <table className="tabla-sis tabla-asig-tarjetas">
               <thead>
                 <tr>
+                  {puedeBorrar && (
+                    <th className="celda-marca">
+                      <Checkbox
+                        aria-label="Marcar todos"
+                        checked={marcados.length > 0 && marcados.length === (carga?.pendientes.length ?? 0)}
+                        indeterminate={marcados.length > 0 && marcados.length < (carga?.pendientes.length ?? 0)}
+                        onChange={(evento) =>
+                          setMarcados(evento.target.checked ? (carga?.pendientes ?? []).map((ticket) => ticket.id) : [])
+                        }
+                      />
+                    </th>
+                  )}
                   <th>Ticket</th>
                   <th>Asunto</th>
                   <th>Sede</th>
@@ -89,32 +123,42 @@ export function AsignacionPage() {
               <tbody>
                 {(carga?.pendientes ?? []).map((ticket) => (
                   <tr key={ticket.id}>
-                    <td>
+                    {puedeBorrar && (
+                      <td className="celda-marca">
+                        <Checkbox
+                          aria-label={`Marcar ${ticket.numero}`}
+                          checked={marcados.includes(ticket.id)}
+                          onChange={(evento) =>
+                            setMarcados((actual) =>
+                              evento.target.checked ? [...actual, ticket.id] : actual.filter((id) => id !== ticket.id),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
+                    <td className="celda-ticket">
                       <Link to={`/tickets/${ticket.id}`}>{ticket.numero}</Link>
                     </td>
-                    <td>
+                    <td className="celda-asunto-asig">
                       {ticket.titulo}
                       {marcaTecnicoPedido(ticket.asisEstado) && (
                         <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(ticket.asisEstado)}</span>
                       )}
                     </td>
-                    <td>{ticket.sede || '—'}</td>
-                    <td>
+                    <td className="celda-sede">{ticket.sede || '—'}</td>
+                    <td className="celda-nivel">
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>
                     </td>
-                    <td>
+                    <td className="celda-asignar">
                       <Select
                         style={{ minWidth: 240 }}
                         popupMatchSelectWidth={false}
-                        placeholder={`Técnico ${ticket.nivel} o administrador`}
+                        placeholder={`Técnico ${ticket.nivel}`}
                         loading={asignando === ticket.id}
                         notFoundContent={`No hay técnicos de ${ticket.nivel}. Asigna el nivel en Configuración → Usuarios.`}
                         options={(carga?.tecnicos ?? [])
-                          .filter((tecnico) => tecnico.esAdmin || tecnico.niveles.includes(ticket.nivel))
-                          .map((tecnico) => ({
-                            value: tecnico.id,
-                            label: `${tecnico.nombre} · ${tecnico.esAdmin ? 'N1-N2-N3' : tecnico.niveles.join('-')} · ${tecnico.sede || 'Sin sede'} · ${tecnico.abiertos} abiertos`,
-                          }))}
+                          .filter((tecnico) => tecnico.niveles.includes(ticket.nivel))
+                          .map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
                         onChange={(valor) => void asignar(ticket.id, valor)}
                       />
                     </td>
@@ -131,7 +175,7 @@ export function AsignacionPage() {
           <h2>Carga del equipo</h2>
         </div>
         <div className="tabla-scroll">
-          <table className="tabla-sis">
+          <table className="tabla-sis tabla-carga-tarjetas">
             <thead>
               <tr>
                 <th>Persona</th>
@@ -163,6 +207,7 @@ export function AsignacionPage() {
           </table>
         </div>
       </article>
+      {ventana}
     </section>
   );
 }

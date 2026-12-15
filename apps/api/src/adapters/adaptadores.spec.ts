@@ -28,7 +28,6 @@ const base: Entorno = {
   googleClientId: null,
   googleClientSecret: null,
   googleRedirectUri: null,
-  googleAllowedDomains: [],
   llmProveedor: 'openai',
   llmBaseUrl: null,
   llmApiKey: null,

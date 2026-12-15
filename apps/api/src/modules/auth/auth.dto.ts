@@ -38,10 +38,6 @@ export class LoginEsculapioDto {
 export class IniciarGoogleDto {
   @IsEmail()
   correo!: string;
-
-  /** Empresa / sede a la que pertenece (catálogo local). */
-  @IsUUID()
-  sedeId!: string;
 }
 
 export class GoogleCallbackDto {

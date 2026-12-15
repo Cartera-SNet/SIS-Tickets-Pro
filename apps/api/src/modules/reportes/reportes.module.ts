@@ -115,7 +115,7 @@ export class ReportesService {
       _count: { _all: true },
     });
     const satisfaccion = await this.prisma.ticket.aggregate({
-      where: { calificacion: { not: null } },
+      where: { calificacion: { not: null }, deletedAt: null },
       _avg: { calificacion: true },
       _count: { calificacion: true },
     });

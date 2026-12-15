@@ -16,6 +16,8 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsInt,
@@ -125,6 +127,18 @@ class TituloDto {
   titulo!: string;
 }
 
+class BorrarDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(500)
+  @IsUUID('4', { each: true })
+  ids!: string[];
+
+  @IsString()
+  @MaxLength(40)
+  confirmacion!: string;
+}
+
 class MensajeDto {
   @IsString()
   @MinLength(1)
@@ -182,6 +196,13 @@ export class TicketsController {
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
   sinTitulo(@Req() peticion: Request) {
     return this.tickets.sinTitulo(principalDe(peticion));
+  }
+
+  /** Borra tickets (quedan en la base). Solo administradores y escribiendo «Confirmar». */
+  @Post('borrar')
+  @CualquierPermiso('tickets.borrar')
+  borrar(@Req() peticion: Request, @Body() cuerpo: BorrarDto) {
+    return this.tickets.borrar(principalDe(peticion), cuerpo.ids, cuerpo.confirmacion);
   }
 
   @Get('asignacion/carga')

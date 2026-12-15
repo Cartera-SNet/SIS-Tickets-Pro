@@ -1,4 +1,4 @@
-import { Button, Input, Select } from 'antd';
+import { Button, Checkbox, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { useTiempoReal } from '../api/tiempo-real';
 import { ETIQUETA_ESTADO, claseAns, claseEstado, claseNivel, etiquetaEstado, restanteAns } from '../ui/etiquetas';
 import { marcaTecnicoPedido, quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
+import { useBorrarTickets } from '../components/BorrarTicketsModal';
 
 type Ticket = {
   id: string;
@@ -38,6 +39,12 @@ export function TicketsPage() {
   const [canal, setCanal] = useState<string>();
   const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '');
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
+  const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const { pedirBorrar, ventana } = useBorrarTickets(() => {
+    setMarcados([]);
+    cargar({ estado, nivel, canal, q: busqueda });
+  });
 
   function cargar(filtros: { estado?: string; nivel?: string; canal?: string; q?: string } = {}) {
     const consulta = new URLSearchParams();
@@ -49,7 +56,10 @@ export function TicketsPage() {
     if (texto) consulta.set('limit', '50');
     const qs = consulta.toString();
     api<{ items: Ticket[] }>(`/api/tickets${qs ? `?${qs}` : ''}`)
-      .then((cuerpo) => setTickets(cuerpo.items))
+      .then((cuerpo) => {
+        setTickets(cuerpo.items);
+        setMarcados((actual) => actual.filter((id) => cuerpo.items.some((ticket) => ticket.id === id)));
+      })
       .catch((error: unknown) =>
         alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.'),
       );
@@ -194,11 +204,33 @@ export function TicketsPage() {
             )}
           </div>
         )}
+        {puedeBorrar && visibles.length > 0 && (
+          <div className="borrar-barra">
+            <Button danger disabled={marcados.length === 0} onClick={() => pedirBorrar(marcados)}>
+              Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
+            </Button>
+            <Button danger onClick={() => pedirBorrar(visibles.map((ticket) => ticket.id))}>
+              Borrar todo
+            </Button>
+          </div>
+        )}
         {visibles.length > 0 && (
           <div className="tabla-scroll">
             <table className="tabla-sis tabla-tarjetas">
               <thead>
                 <tr>
+                  {puedeBorrar && (
+                    <th className="celda-marca">
+                      <Checkbox
+                        aria-label="Marcar todos"
+                        checked={marcados.length > 0 && marcados.length === visibles.length}
+                        indeterminate={marcados.length > 0 && marcados.length < visibles.length}
+                        onChange={(evento) =>
+                          setMarcados(evento.target.checked ? visibles.map((ticket) => ticket.id) : [])
+                        }
+                      />
+                    </th>
+                  )}
                   <th>Ticket</th>
                   <th>Asunto</th>
                   <th>Categoría</th>
@@ -212,7 +244,20 @@ export function TicketsPage() {
               <tbody>
                 {visibles.map((ticket) => (
                   <tr key={ticket.id} className="fila-click" onClick={() => navigate(`/tickets/${ticket.id}`)}>
-                    <td style={{ whiteSpace: 'nowrap' }}>
+                    {puedeBorrar && (
+                      <td className="celda-marca" onClick={(evento) => evento.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`Marcar ${ticket.numero}`}
+                          checked={marcados.includes(ticket.id)}
+                          onChange={(evento) =>
+                            setMarcados((actual) =>
+                              evento.target.checked ? [...actual, ticket.id] : actual.filter((id) => id !== ticket.id),
+                            )
+                          }
+                        />
+                      </td>
+                    )}
+                    <td className="c-ticket" style={{ whiteSpace: 'nowrap' }}>
                       <Link to={`/tickets/${ticket.id}`} onClick={(e) => e.stopPropagation()}>
                         {ticket.numero}
                       </Link>
@@ -222,28 +267,28 @@ export function TicketsPage() {
                         </div>
                       )}
                     </td>
-                    <td>
+                    <td className="c-asunto">
                       <span className="celda-asunto">{ticket.titulo}</span>
                     </td>
-                    <td>{ticket.categoria || '—'}</td>
-                    <td>
+                    <td className="c-categoria">{ticket.categoria || '—'}</td>
+                    <td className="c-nivel">
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>
                     </td>
-                    <td>
+                    <td className="c-canal">
                       <span className={ticket.canal === 'WHATSAPP' ? 'chip chip-ok' : 'chip'}>
                         {ticket.canal === 'WHATSAPP' ? 'WhatsApp' : 'Web'}
                       </span>
                     </td>
-                    <td>
+                    <td className="c-resp">
                       {quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })}
                       {!ticket.responsableNombre && marcaTecnicoPedido(ticket.asisEstado) && (
                         <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(ticket.asisEstado)}</span>
                       )}
                     </td>
-                    <td className={claseAns(ticket.fechaObjetivoSolucion)}>
+                    <td className={`c-ans ${claseAns(ticket.fechaObjetivoSolucion)}`}>
                       {restanteAns(ticket.fechaObjetivoSolucion)}
                     </td>
-                    <td>
+                    <td className="c-estado">
                       <span className={claseEstado(ticket.estado)}>
                         {etiquetaEstado(ticket.estado, ticket.estadoNombre)}
                       </span>
@@ -262,6 +307,7 @@ export function TicketsPage() {
           </footer>
         )}
       </article>
+      {ventana}
     </section>
   );
 }

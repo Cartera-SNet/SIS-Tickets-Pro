@@ -1,8 +1,22 @@
-import { Body, Controller, Get, HttpException, HttpStatus, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  HttpStatus,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AccesosEsculapioService } from './accesos-esculapio.service';
 import { AprobarDto } from './auth.dto';
 import { AuthService } from './auth.service';
 import { nivelesAlCambiarRol } from './niveles-por-defecto';
@@ -36,6 +50,7 @@ export class UsuariosController {
   constructor(
     private readonly auth: AuthService,
     private readonly prisma: PrismaService,
+    private readonly accesos: AccesosEsculapioService,
   ) {}
 
   @Post(':id/aprobacion')
@@ -44,14 +59,28 @@ export class UsuariosController {
     return this.auth.cambiarAprobacion(id, cuerpo.estado);
   }
 
+  /** Servidores de Esculapio y empresas que se pueden asignar a una persona. */
+  @Get('catalogo-esculapio')
+  @CualquierPermiso('usuarios.administrar')
+  catalogoEsculapio() {
+    return this.accesos.catalogo();
+  }
+
   /** Los que no tienen rol asignado van primero y, después, los más recientes. */
   @Get()
   @CualquierPermiso('usuarios.administrar')
-  listar(@Query('q') q?: string, @Query('sinRol') sinRol?: string) {
+  async listar(@Query('q') q?: string, @Query('sinRol') sinRol?: string, @Query('estado') estado?: string) {
     const texto = typeof q === 'string' ? q.trim().slice(0, 60) : '';
-    return this.prisma.usuario.findMany({
+    // Por defecto solo las personas activas; «inactivos» y «todos» sirven para volver a activarlas.
+    const segunEstado =
+      estado === 'todos'
+        ? {}
+        : estado === 'inactivos'
+          ? { OR: [{ activo: false }, { deletedAt: { not: null } }] }
+          : { activo: true, deletedAt: null };
+    const filas = await this.prisma.usuario.findMany({
       where: {
-        deletedAt: null,
+        ...segunEstado,
         ...(sinRol === '1' ? { rolAsignadoEn: null } : {}),
         ...(texto
           ? {
@@ -63,10 +92,11 @@ export class UsuariosController {
           : {}),
       },
       orderBy: [{ rolAsignadoEn: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }],
-      take: 200,
+      take: 500,
       select: {
         id: true,
         createdAt: true,
+        deletedAt: true,
         rolAsignadoEn: true,
         usuarioEsculapio: true,
         nombre: true,
@@ -78,10 +108,14 @@ export class UsuariosController {
         externa: true,
         correoNotificaciones: true,
         niveles: { select: { nivel: true } },
+        servidoresAsignados: { select: { servidor: true }, orderBy: { servidor: 'asc' } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
       },
     });
+    // Una persona dada de baja cuenta como inactiva aunque su campo «activo» siga en verdadero.
+    return filas.map(({ deletedAt, ...fila }) => ({ ...fila, activo: fila.activo && !deletedAt }));
   }
 
   @Patch(':id')
@@ -96,6 +130,8 @@ export class UsuariosController {
       activo?: boolean;
       esJefeArea?: boolean;
       niveles?: string[];
+      servidores?: string[];
+      empresas?: { servidor: string; cod: string }[];
     },
     @Req() peticion: Request,
   ) {
@@ -103,10 +139,24 @@ export class UsuariosController {
       where: { id },
       select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true, externa: true },
     });
-    if (previo?.externa && ((cuerpo.rol && cuerpo.rol !== 'SOLICITANTE') || (cuerpo.sedeId && cuerpo.sedeId !== previo.sedeId))) {
+    if (cuerpo.activo === false && id === peticion.usuario!.id) {
       throw new HttpException(
-        { code: 'forbidden', message: 'Las personas de empresas externas solo pueden ser solicitantes de su empresa.' },
+        { code: 'forbidden', message: 'No puedes desactivarte a ti mismo.' },
         HttpStatus.FORBIDDEN,
+      );
+    }
+    // Las personas de empresas externas pueden tener cualquier rol; lo único fijo es su empresa.
+    if (previo?.externa && cuerpo.sedeId && cuerpo.sedeId !== previo.sedeId) {
+      throw new HttpException(
+        { code: 'forbidden', message: 'Las personas de empresas externas no cambian de empresa.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (cuerpo.servidores !== undefined || cuerpo.empresas !== undefined) {
+      await this.accesos.guardar(
+        id,
+        { servidores: cuerpo.servidores, empresas: cuerpo.empresas },
+        peticion.usuario!.id,
       );
     }
     const nivelesIniciales = nivelesAlCambiarRol(previo?.rol, cuerpo.rol, cuerpo.niveles);
@@ -137,7 +187,8 @@ export class UsuariosController {
         areaId: cuerpo.areaId,
         activo: cuerpo.activo,
         esJefeArea: cuerpo.esJefeArea,
-        deletedAt: cuerpo.activo === false ? new Date() : null,
+        // Solo se toca la baja cuando se pide activar o desactivar; cambiar el rol no reactiva a nadie.
+        deletedAt: cuerpo.activo === undefined ? undefined : cuerpo.activo ? null : new Date(),
       },
       select: { id: true, nombre: true, rol: true, activo: true },
     });

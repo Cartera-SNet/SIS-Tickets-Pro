@@ -39,7 +39,7 @@ export function agentePuedeCerrar(tieneEscalamientos: boolean): boolean {
 
 /**
  * Al asignar un ticket, el técnico debe atender el nivel del caso (un ticket N2 solo va a un técnico N2).
- * El administrador atiende todos los niveles.
+ * Los casos solo se asignan a técnicos, nunca a administradores.
  */
 export function validarAsignacionPorNivel(entrada: {
   nivelTicket: Nivel;
@@ -47,7 +47,7 @@ export function validarAsignacionPorNivel(entrada: {
   nivelesResponsable: Nivel[];
 }): { ok: true } | { ok: false; mensaje: string } {
   if (entrada.rolResponsable === 'ADMINISTRADOR') {
-    return { ok: true };
+    return { ok: false, mensaje: 'Los casos se asignan a un técnico, no a un administrador.' };
   }
   if (entrada.nivelesResponsable.length === 0) {
     return {
@@ -59,7 +59,7 @@ export function validarAsignacionPorNivel(entrada: {
   if (!entrada.nivelesResponsable.includes(entrada.nivelTicket)) {
     return {
       ok: false,
-      mensaje: `Este ticket es de nivel ${entrada.nivelTicket} y ese técnico no atiende ese nivel. Elige un técnico de ${entrada.nivelTicket} o un administrador.`,
+      mensaje: `Este ticket es de nivel ${entrada.nivelTicket} y ese técnico no atiende ese nivel. Elige un técnico de ${entrada.nivelTicket}.`,
     };
   }
   return { ok: true };

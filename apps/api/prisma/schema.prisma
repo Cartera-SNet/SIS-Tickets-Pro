@@ -196,6 +196,7 @@ model Sede {
   equipos          Equipo[]
   tickets          Ticket[]
   sesiones         Sesion[]
+  dominios         DominioPermitido[]
 
   @@index([codigoEsculapio])
   @@index([empresaId])
@@ -341,9 +342,13 @@ model Usuario {
   createdAt                  DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt                  DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
   niveles                    UsuarioNivelAtencion[]
+  /// Servidores y empresas de Esculapio a los que puede entrar. Vacío = todos (ver accesos-esculapio.ts).
+  servidoresAsignados        UsuarioServidor[]
+  empresasAsignadas          UsuarioEmpresaEsculapio[]
   equiposACargo              Equipo[]             @relation("ResponsableEquipo")
   ticketsSolicitados         Ticket[]             @relation("SolicitanteTicket")
   ticketsAsignados           Ticket[]             @relation("ResponsableTicket")
+  ticketsBorrados            Ticket[]             @relation("TicketBorradoPor")
   escalamientos              Escalamiento[]
   mensajes                   Mensaje[]
   conversaciones             ConversacionIa[]
@@ -375,6 +380,39 @@ model UsuarioNivelAtencion {
 
   @@id([usuarioId, nivel])
   @@map("usuarios_niveles_atencion")
+}
+
+/// Servidor de Esculapio al que el administrador le permite entrar a una persona.
+model UsuarioServidor {
+  usuarioId String  @map("usuario_id") @db.Uuid
+  servidor  String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, servidor])
+  @@map("usuarios_servidores")
+}
+
+/// Empresa de Esculapio (de un servidor) a la que el administrador le permite entrar a una persona.
+model UsuarioEmpresaEsculapio {
+  usuarioId  String  @map("usuario_id") @db.Uuid
+  servidor   String
+  empresaCod String  @map("empresa_cod")
+  usuario    Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([usuarioId, servidor, empresaCod])
+  @@map("usuarios_empresas_esculapio")
+}
+
+/// Empresas que Esculapio ha devuelto en los ingresos, por servidor: de ahí elige el administrador.
+model CatalogoEmpresaEsculapio {
+  servidor String
+  cod      String
+  nombre   String
+  sede     String?
+  vistoEn  DateTime @default(now()) @map("visto_en") @db.Timestamptz(6)
+
+  @@id([servidor, cod])
+  @@map("empresas_esculapio")
 }
 
 model RolPermiso {
@@ -534,6 +572,9 @@ model Ticket {
   fechaResolucion                 DateTime?      @map("fecha_resolucion") @db.Timestamptz(6)
   fechaCierre                     DateTime?      @map("fecha_cierre") @db.Timestamptz(6)
   deletedAt                       DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  /// Quién lo borró (el ticket queda guardado en la base, solo deja de verse).
+  borradoPorId                    String?        @map("deleted_by_id") @db.Uuid
+  borradoPor                      Usuario?       @relation("TicketBorradoPor", fields: [borradoPorId], references: [id], onDelete: SetNull)
   updatedAt                       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   escalamientos                   Escalamiento[]
   mensajes                        Mensaje[]
@@ -975,4 +1016,18 @@ model AnsVersion {
 
   @@unique([prioridadId, version])
   @@map("ans_versiones")
+}
+
+/// Dominios de correo que pueden ingresar o registrarse con Google. Sin sede: la persona elige entre las empresas del grupo.
+model DominioPermitido {
+  id        String   @id @default(uuid()) @db.Uuid
+  dominio   String   @unique
+  sedeId    String?  @map("sede_id") @db.Uuid
+  sede      Sede?    @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  activo    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([sedeId])
+  @@map("dominios_permitidos")
 }

@@ -3686,7 +3686,7 @@ a.caso-fila:hover {
   }
 
   /* Los demás cuadros con tabla se pueden deslizar hacia el lado. */
-  .tabla-sis:not(.tabla-tarjetas):not(.tabla-usuarios-tarjetas) {
+  .tabla-sis:not(.tabla-tarjetas):not(.tabla-usuarios-tarjetas):not(.tabla-asig-tarjetas):not(.tabla-carga-tarjetas) {
     display: block;
     overflow-x: auto;
     white-space: nowrap;
@@ -3722,21 +3722,21 @@ a.caso-fila:hover {
     border: 0;
   }
 
-  .tabla-tarjetas td:nth-child(1) { order: 1; }
-  .tabla-tarjetas td:nth-child(4) { order: 2; }
-  .tabla-tarjetas td:nth-child(7) { order: 3; margin-left: auto; font-size: 0.9rem; }
-  .tabla-tarjetas td:nth-child(2) { order: 4; flex: 1 0 100%; font-weight: 600; }
-  .tabla-tarjetas td:nth-child(8) { order: 5; }
-  .tabla-tarjetas td:nth-child(3) { order: 6; color: var(--text-muted); font-size: 0.88rem; }
-  .tabla-tarjetas td:nth-child(6) { order: 7; color: var(--text-muted); font-size: 0.88rem; margin-left: auto; }
-  .tabla-tarjetas td:nth-child(5) { display: none; }
+  .tabla-tarjetas td.c-ticket { order: 1; }
+  .tabla-tarjetas td.c-nivel { order: 2; }
+  .tabla-tarjetas td.c-ans { order: 3; margin-left: auto; font-size: 0.9rem; }
+  .tabla-tarjetas td.c-asunto { order: 4; flex: 1 0 100%; font-weight: 600; }
+  .tabla-tarjetas td.c-estado { order: 5; }
+  .tabla-tarjetas td.c-categoria { order: 6; color: var(--text-muted); font-size: 0.88rem; }
+  .tabla-tarjetas td.c-resp { order: 7; color: var(--text-muted); font-size: 0.88rem; margin-left: auto; }
+  .tabla-tarjetas td.c-canal { display: none; }
 
   .tabla-tarjetas .celda-asunto {
     max-width: none;
     white-space: normal;
   }
 
-  /* Usuarios: cada persona es una tarjeta con su rol y sus niveles debajo. */
+  /* Usuarios: cada persona es una tarjeta compacta (nombre, estado y lápiz arriba; rol/niveles y servidor/empresa en pares). */
   .tabla-usuarios-tarjetas,
   .tabla-usuarios-tarjetas tbody {
     display: block;
@@ -3750,11 +3750,12 @@ a.caso-fila:hover {
   }
 
   .tabla-usuarios-tarjetas tr {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.45rem 0.6rem;
-    padding: 0.8rem 0.2rem;
+    display: grid;
+    position: relative;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 0.45rem 0.55rem;
+    padding: 0.75rem 0.5rem;
     border-bottom: 1px solid var(--border);
   }
 
@@ -3764,22 +3765,51 @@ a.caso-fila:hover {
 
   .tabla-usuarios-tarjetas td {
     display: block;
+    min-width: 0;
     padding: 0;
     border: 0;
     background: transparent;
+    white-space: normal;
   }
 
-  .tabla-usuarios-tarjetas td:nth-child(1) { order: 1; flex: 1 0 100%; }
-  .tabla-usuarios-tarjetas td:nth-child(2) { order: 2; color: var(--text-muted); font-size: 0.88rem; }
-  .tabla-usuarios-tarjetas td:nth-child(3) { order: 3; color: var(--text-muted); font-size: 0.88rem; }
-  .tabla-usuarios-tarjetas td:nth-child(5) { order: 4; margin-left: auto; }
-  .tabla-usuarios-tarjetas td:nth-child(4) { display: none; }
-  .tabla-usuarios-tarjetas td:nth-child(6) { order: 5; flex: 1 1 8rem; }
-  .tabla-usuarios-tarjetas td:nth-child(7) { order: 6; flex: 1 1 10rem; }
+  .tabla-usuarios-tarjetas td:nth-child(1) { grid-column: 1; grid-row: 1; align-self: center; }
+  .tabla-usuarios-tarjetas td:nth-child(2) { grid-column: 2; grid-row: 1; align-self: center; justify-self: end; margin-right: 2.7rem; }
+  .tabla-usuarios-tarjetas td:nth-child(7) { position: absolute; top: 0.75rem; right: 0.5rem; width: 2.1rem !important; padding: 0; }
+  .tabla-usuarios-tarjetas td:nth-child(3) { grid-column: 1; grid-row: 2; }
+  .tabla-usuarios-tarjetas td:nth-child(4) { grid-column: 2; grid-row: 2; }
+  .tabla-usuarios-tarjetas td:nth-child(5) { grid-column: 1; grid-row: 3; }
+  .tabla-usuarios-tarjetas td:nth-child(6) { grid-column: 2; grid-row: 3; }
+
+  .tabla-usuarios-tarjetas .usuarios-select-acceso .ant-select-selection-item {
+    max-width: 3.4rem;
+  }
+
+  .tabla-usuarios-tarjetas td[data-etiqueta]::before {
+    content: attr(data-etiqueta);
+    display: block;
+    margin-bottom: 0.15rem;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .tabla-usuarios-tarjetas td > strong {
+    display: block;
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.25;
+  }
 
   .tabla-usuarios-tarjetas .usuarios-select-rol,
-  .tabla-usuarios-tarjetas .usuarios-select-niveles {
+  .tabla-usuarios-tarjetas .usuarios-select-niveles,
+  .tabla-usuarios-tarjetas .usuarios-select-acceso {
     width: 100%;
+  }
+
+  .tabla-usuarios-tarjetas td.celda-acceso:has(> .chip-suave) {
+    display: none;
   }
 
   .tabla-usuarios-tarjetas td.celda-vacia {
@@ -3794,6 +3824,80 @@ a.caso-fila:hover {
     background: rgb(224 161 0 / 7%);
     border-radius: 0.6rem;
   }
+
+  /* Asignación: cada ticket pendiente es una tarjeta con el selector de técnico abajo. */
+  .tabla-asig-tarjetas,
+  .tabla-asig-tarjetas tbody {
+    display: block;
+    width: 100%;
+    white-space: normal;
+  }
+
+  .tabla-asig-tarjetas thead {
+    display: none;
+  }
+
+  .tabla-asig-tarjetas tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem 0.6rem;
+    padding: 0.75rem 0.3rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tabla-asig-tarjetas tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .tabla-asig-tarjetas td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .tabla-asig-tarjetas td.celda-marca,
+  .tabla-tarjetas td.celda-marca { order: 0; width: auto !important; padding: 0 !important; line-height: 1; }
+  .tabla-asig-tarjetas td.celda-ticket { order: 1; font-weight: 700; }
+  .tabla-asig-tarjetas td.celda-nivel { order: 2; margin-left: auto; }
+  .tabla-asig-tarjetas td.celda-asunto-asig { order: 3; flex: 1 0 100%; font-weight: 600; }
+  .tabla-asig-tarjetas td.celda-sede { order: 4; flex: 1 0 100%; color: var(--text-muted); font-size: 0.86rem; }
+  .tabla-asig-tarjetas td.celda-asignar { order: 5; flex: 1 0 100%; }
+  .tabla-asig-tarjetas td.celda-asignar .ant-select { width: 100% !important; min-width: 0 !important; }
+
+  /* Carga del equipo: una línea por persona. */
+  .tabla-carga-tarjetas,
+  .tabla-carga-tarjetas tbody {
+    display: block;
+    width: 100%;
+    white-space: normal;
+  }
+
+  .tabla-carga-tarjetas thead {
+    display: none;
+  }
+
+  .tabla-carga-tarjetas tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.2rem 0.5rem;
+    padding: 0.55rem 0.3rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .tabla-carga-tarjetas td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .tabla-carga-tarjetas td:nth-child(1) { order: 1; flex: 1 1 auto; font-weight: 600; }
+  .tabla-carga-tarjetas td:nth-child(4) { order: 2; margin-left: auto; }
+  .tabla-carga-tarjetas td:nth-child(4)::after { content: ' abiertos'; color: var(--text-muted); font-size: 0.82rem; }
+  .tabla-carga-tarjetas td:nth-child(3) { order: 3; }
+  .tabla-carga-tarjetas td:nth-child(2) { order: 4; margin-left: auto; color: var(--text-muted); font-size: 0.82rem; }
 
   .panel-tarjeta,
   .tabla-caja {
@@ -4377,6 +4481,131 @@ input.campo-mayusculas {
   background: rgb(224 161 0 / 7%);
 }
 
+/* Borrar tickets: casillas y barra de botones */
+.borrar-barra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.tabla-sis th.celda-marca,
+.tabla-sis td.celda-marca {
+  width: 1%;
+  padding-right: 0;
+}
+
+/* Usuarios: encabezado con icono, filtros, lápiz y pie con paginación */
+.usuarios-cabecera {
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.9rem;
+}
+
+.usuarios-icono {
+  font-size: 2.4rem;
+  color: var(--primary-bright);
+}
+
+.usuarios-barra {
+  justify-content: space-between;
+}
+
+.usuarios-boton-filtros {
+  border-radius: 66.6rem;
+}
+
+.usuarios-filtros {
+  display: grid;
+  gap: 0.9rem;
+  min-width: 14rem;
+}
+
+.usuarios-filtros .ant-radio-group {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.usuarios-filtro-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.solo-lector {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.tabla-usuarios th.celda-lapiz,
+.tabla-usuarios td.celda-lapiz {
+  width: 1%;
+  text-align: right;
+}
+
+.boton-lapiz.ant-btn {
+  width: 2.1rem;
+  height: 2.1rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.6rem;
+  color: #fff;
+  background: var(--primary);
+}
+
+.boton-lapiz.ant-btn:hover {
+  color: #fff;
+  background: var(--primary-bright);
+}
+
+.chip-estado::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.fila-inactiva td:not(.celda-lapiz) {
+  opacity: 0.6;
+}
+
+.usuarios-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.7rem 0.4rem 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
+.usuarios-pie .ant-pagination-item,
+.usuarios-pie .ant-pagination-prev .ant-pagination-item-link,
+.usuarios-pie .ant-pagination-next .ant-pagination-item-link {
+  border-radius: 50%;
+}
+
+.usuarios-modal-datos {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.usuarios-modal-fila {
+  display: flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 /* Usuarios: cada fila en una sola línea, todo centrado en vertical */
 .tabla-usuarios td {
   vertical-align: middle;
@@ -4392,15 +4621,45 @@ input.campo-mayusculas {
 }
 
 .usuarios-select-rol {
-  width: 11rem;
+  width: 9.6rem;
 }
 
 .usuarios-select-niveles {
-  width: 14rem;
+  width: 13rem;
+}
+
+/* Usuario y sede en una sola columna: el nombre arriba y la sede debajo */
+.tabla-usuarios .usuario-sede {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  margin-top: 0.1rem;
+}
+
+.tabla-usuarios th,
+.tabla-usuarios td {
+  padding-inline: 0.55rem;
 }
 
 .usuarios-select-niveles.ant-select-multiple .ant-select-selector {
   flex-wrap: nowrap;
+}
+
+/* Servidor y empresa: compactos, con «Todos» / «Todas» mientras no se defina nada */
+.usuarios-select-acceso {
+  width: 10.4rem;
+}
+
+.usuarios-select-acceso .ant-select-selection-item {
+  max-width: 5rem;
+}
+
+.usuarios-select-acceso .ant-select-selector {
+  overflow: hidden;
+}
+
+.usuarios-select-acceso.ant-select-multiple .ant-select-selector,
+.usuarios-select-acceso .ant-select-selection-overflow {
+  flex-wrap: nowrap !important;
 }
 
 /* Aviso de «cargando» igual en todas las pantallas */
@@ -4417,8 +4676,12 @@ input.campo-mayusculas {
 .externas-segunda h2 { margin: 0; font-size: 1.1rem; }
 .externas-acciones { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
 .externas-filtro { min-width: 14rem; }
-.acciones-externas { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
-.tabla-externas td.acciones-externas { white-space: normal; }
+.tabla-externas td.acciones-externas { white-space: normal; text-align: right; vertical-align: middle; }
+.acciones-caja { display: flex; flex-wrap: wrap; gap: 0.4rem; justify-content: flex-end; }
+/* Todos los botones de una fila miden lo mismo, para que queden uno bajo otro en cada fila. */
+.acciones-caja .ant-btn { width: 5.8rem; padding-inline: 0.3rem; }
+.acciones-caja.acciones-largas { flex-wrap: nowrap; }
+.acciones-caja.acciones-largas .ant-btn { width: 6.6rem; }
 .tabla-externas .chip { white-space: nowrap; }
 .modal-form .ant-radio-wrapper { font-weight: 500; color: inherit; }
 .modal-form { display: grid; gap: 0.85rem; }
@@ -4459,6 +4722,8 @@ input.campo-mayusculas {
   .tabla-externas-tarjetas td:nth-child(2),
   .tabla-externas-tarjetas td:nth-child(3),
   .tabla-externas-tarjetas td:nth-child(4) { flex: 1 0 100%; color: var(--text-muted); font-size: 0.88rem; }
-  .tabla-externas-tarjetas td.acciones-externas { flex: 1 0 100%; justify-content: flex-start; }
+  .tabla-externas-tarjetas td.acciones-externas { flex: 1 0 100%; text-align: left; }
+  .tabla-externas-tarjetas .acciones-caja { justify-content: flex-start; }
+  .tabla-externas-tarjetas .acciones-caja.acciones-largas { flex-wrap: wrap; }
   .externas-filtro { min-width: 0; width: 100%; }
 }

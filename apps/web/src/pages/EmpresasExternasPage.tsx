@@ -231,23 +231,25 @@ export function EmpresasExternasPage() {
                       </span>
                     </td>
                     <td className="acciones-externas">
-                      <Button
-                        size="small"
-                        onClick={() => {
-                          setError('');
-                          setEmpresaForm({
-                            id: empresa.id,
-                            nombre: empresa.nombre,
-                            nit: empresa.nit ?? '',
-                            contacto: empresa.contacto ?? '',
-                          });
-                        }}
-                      >
-                        Editar
-                      </Button>
-                      <Button size="small" onClick={() => preguntarEmpresa(empresa)}>
-                        {empresa.activo ? 'Desactivar' : 'Activar'}
-                      </Button>
+                      <div className="acciones-caja">
+                        <Button
+                          size="small"
+                          onClick={() => {
+                            setError('');
+                            setEmpresaForm({
+                              id: empresa.id,
+                              nombre: empresa.nombre,
+                              nit: empresa.nit ?? '',
+                              contacto: empresa.contacto ?? '',
+                            });
+                          }}
+                        >
+                          Editar
+                        </Button>
+                        <Button size="small" onClick={() => preguntarEmpresa(empresa)}>
+                          {empresa.activo ? 'Desactivar' : 'Activar'}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -323,15 +325,17 @@ export function EmpresasExternasPage() {
                       </span>
                     </td>
                     <td className="acciones-externas">
-                      <Button size="small" onClick={() => preguntarAcceso(cuenta, 'ENLACE')}>
-                        Enlace nuevo
-                      </Button>
-                      <Button size="small" onClick={() => preguntarAcceso(cuenta, 'CLAVE')}>
-                        Clave temporal
-                      </Button>
-                      <Button size="small" onClick={() => preguntarEstado(cuenta)}>
-                        {cuenta.activo ? 'Desactivar' : 'Activar'}
-                      </Button>
+                      <div className="acciones-caja acciones-largas">
+                        <Button size="small" onClick={() => preguntarAcceso(cuenta, 'ENLACE')}>
+                          Enlace nuevo
+                        </Button>
+                        <Button size="small" onClick={() => preguntarAcceso(cuenta, 'CLAVE')}>
+                          Clave temporal
+                        </Button>
+                        <Button size="small" onClick={() => preguntarEstado(cuenta)}>
+                          {cuenta.activo ? 'Desactivar' : 'Activar'}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

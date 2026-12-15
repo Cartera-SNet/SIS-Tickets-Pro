@@ -33,6 +33,7 @@ describe('leerEntorno', () => {
       GOOGLE_CLIENT_SECRET: 'secreto',
       GOOGLE_REDIRECT_URI: 'https://mesa.test/auth/google/callback',
       ESCULAPIO_API_KEY: 'clave',
+      ESCULAPIO_INSECURE_TLS: 'false',
     });
     expect(avisosProduccion(real)).toEqual([]);
     const sinClave = leerEntorno({
@@ -45,6 +46,7 @@ describe('leerEntorno', () => {
     });
     expect(avisosProduccion(sinClave)).toEqual([
       expect.stringContaining('ESCULAPIO_API_KEY'),
+      expect.stringContaining('ESCULAPIO_INSECURE_TLS'),
       expect.stringContaining('GOOGLE_CLIENT_ID'),
     ]);
   });
@@ -56,12 +58,18 @@ describe('leerEntorno', () => {
   });
 
   it('con Claude no pide LLM_BASE_URL, pero sí la clave y el modelo', () => {
-    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x' };
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x', ESCULAPIO_INSECURE_TLS: 'false' };
     const completo = leerEntorno({ ...base, LLM_MODE: 'real', LLM_PROVIDER: 'anthropic', LLM_API_KEY: 'k', LLM_MODEL: 'm' });
     expect(completo.llmProveedor).toBe('anthropic');
     expect(avisosProduccion(completo)).toEqual([]);
     const sinClave = leerEntorno({ ...base, LLM_MODE: 'real', LLM_PROVIDER: 'anthropic' });
     expect(avisosProduccion(sinClave)).toEqual([expect.stringContaining('LLM_PROVIDER=anthropic')]);
     expect(leerEntorno({}).llmProveedor).toBe('openai');
+  });
+
+  it('avisa si no se verifica el certificado de Esculapio', () => {
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x' };
+    expect(avisosProduccion(leerEntorno(base))).toEqual([expect.stringContaining('ESCULAPIO_INSECURE_TLS')]);
+    expect(avisosProduccion(leerEntorno({ ...base, ESCULAPIO_INSECURE_TLS: 'false' }))).toEqual([]);
   });
 });

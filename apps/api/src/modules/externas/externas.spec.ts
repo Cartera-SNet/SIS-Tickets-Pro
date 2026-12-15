@@ -228,6 +228,36 @@ describe('empresas externas', () => {
     await expect(servicio.crearEmpresa({ nombre: 'salud net de colombia sas' })).rejects.toMatchObject({ status: 409 });
   });
 
+  it('guarda nombres y apellidos con inicial mayúscula aunque se escriban en mayúsculas', async () => {
+    let guardado: Record<string, unknown> = {};
+    const prisma = {
+      sede: { findFirst: async () => ({ id: 's1' }) },
+      tipoPersonal: { findFirst: async () => ({ id: 't1' }) },
+      invitacionCuenta: {
+        updateMany: async () => ({ count: 0 }),
+        create: async () => ({}),
+      },
+      usuario: {
+        findFirst: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          guardado = data;
+          return { id: 'u9' };
+        },
+        update: async () => ({}),
+      },
+      $transaction: async (pasos: unknown[]) => Promise.all(pasos),
+    };
+    const servicio = new ExternasService(prisma as never);
+    await servicio.crearCuenta({
+      empresaId: 's1',
+      nombres: 'VICTOR',
+      apellidos: 'YEPES',
+      correo: 'victor@grupo.com',
+      modo: 'ENLACE',
+    });
+    expect(guardado).toMatchObject({ nombres: 'Victor', apellidos: 'Yepes', nombre: 'Victor Yepes', externa: true });
+  });
+
   it('no deja crear una cuenta con el correo o usuario de una persona del grupo', async () => {
     let consulta: { where: { OR: Record<string, unknown>[] } } | null = null;
     const prisma = {
