@@ -74,6 +74,10 @@ class CrearTicketDto {
 
   @IsOptional()
   @IsUUID()
+  sedeId?: string;
+
+  @IsOptional()
+  @IsUUID()
   areaId?: string;
 
   @IsOptional()
@@ -203,6 +207,13 @@ export class TicketsController {
   @CualquierPermiso('tickets.borrar')
   borrar(@Req() peticion: Request, @Body() cuerpo: BorrarDto) {
     return this.tickets.borrar(principalDe(peticion), cuerpo.ids, cuerpo.confirmacion);
+  }
+
+  /** Empresas para las que la persona puede abrir un ticket (si es más de una, elige en «Nuevo ticket»). */
+  @Get('empresas-para-crear')
+  @CualquierPermiso('tickets.crear')
+  empresasParaCrear(@Req() peticion: Request) {
+    return this.tickets.sedesPermitidasParaCrear(peticion.usuario!.id);
   }
 
   @Get('asignacion/carga')
@@ -348,9 +359,15 @@ export class TicketsController {
       observacion?: string;
       motivo?: string;
       acciones?: string;
+      empresaServidor?: string;
+      empresaCod?: string;
     },
   ) {
-    return this.tickets.escalar(principalDe(peticion), id, cuerpo);
+    const empresa =
+      cuerpo.empresaServidor && cuerpo.empresaCod
+        ? { servidor: String(cuerpo.empresaServidor), cod: String(cuerpo.empresaCod) }
+        : undefined;
+    return this.tickets.escalar(principalDe(peticion), id, { ...cuerpo, empresa });
   }
 
   @Get(':id/ruta')
@@ -361,8 +378,16 @@ export class TicketsController {
 
   @Post(':id/asignar')
   @CualquierPermiso('tickets.asignar')
-  asignar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: { responsableId: string }) {
-    return this.tickets.asignar(principalDe(peticion), id, cuerpo.responsableId);
+  asignar(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() cuerpo: { responsableId: string; empresaServidor?: string; empresaCod?: string },
+  ) {
+    const empresa =
+      cuerpo.empresaServidor && cuerpo.empresaCod
+        ? { servidor: String(cuerpo.empresaServidor), cod: String(cuerpo.empresaCod) }
+        : undefined;
+    return this.tickets.asignar(principalDe(peticion), id, cuerpo.responsableId, empresa);
   }
 
   @Post(':id/reabrir-descarte')

@@ -9,6 +9,7 @@ import { marcaTecnicoPedido, quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
 import { useBorrarTickets } from '../components/BorrarTicketsModal';
 import { PantallaVacia } from '../components/PantallaVacia';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { TablaCargando } from '../components/TablaCargando';
 
 type Ticket = {
@@ -79,6 +80,7 @@ export function TicketsPage() {
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
   const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
   const [marcados, setMarcados] = useState<string[]>([]);
+  const { sedeId: sedeActiva } = useEmpresaActiva();
   const { pedirBorrar, ventana } = useBorrarTickets(() => {
     setMarcados([]);
     cargar({ estado, nivel, canal, q: busqueda });
@@ -89,6 +91,7 @@ export function TicketsPage() {
     if (filtros.estado) consulta.set('estado', filtros.estado);
     if (filtros.nivel) consulta.set('nivel', filtros.nivel);
     if (filtros.canal) consulta.set('canal', filtros.canal);
+    if (sedeActiva) consulta.set('sedeId', sedeActiva);
     const texto = (filtros.q ?? busqueda).trim();
     if (texto) consulta.set('q', texto);
     if (texto) consulta.set('limit', '50');
@@ -114,7 +117,7 @@ export function TicketsPage() {
       return;
     }
     cargar({ estado, nivel, canal });
-  }, [params]);
+  }, [params, sedeActiva]);
 
   function ordenarPor(columna: Columna) {
     const siguiente: Orden =

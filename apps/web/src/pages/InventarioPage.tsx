@@ -1,6 +1,7 @@
 import { Button, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -68,7 +69,14 @@ const ROLES = [
 
 type Vista = 'equipos' | 'esquema' | 'importar';
 
+/** Arma «?empresaId=…&sede=…» con lo que haya elegido. */
+function consultaInventario(empresaId?: string, sedeId?: string) {
+  const partes = [empresaId ? `empresaId=${empresaId}` : '', sedeId ? `sede=${sedeId}` : ''].filter(Boolean);
+  return partes.length ? `?${partes.join('&')}` : '';
+}
+
 export function InventarioPage() {
+  const { sedeId: sedeActiva } = useEmpresaActiva();
   const sesion = useOutletContext<Sesion | null>();
   const avisar = useAvisarEnVista();
   const puedeEditar = Boolean(sesion?.permisos.includes('catalogos.editar'));
@@ -124,9 +132,9 @@ export function InventarioPage() {
   async function cargar(empresaSeleccionada?: string) {
     try {
       const [listaEmpresas, listaEsquemas, listaEquipos] = await Promise.all([
-        api<Empresa[]>('/api/inventario/empresas'),
-        api<Esquema[]>(`/api/inventario/esquemas${empresaSeleccionada ? `?empresaId=${empresaSeleccionada}` : ''}`),
-        api<Equipo[]>(`/api/inventario/equipos${empresaSeleccionada ? `?empresaId=${empresaSeleccionada}` : ''}`),
+        api<Empresa[]>(`/api/inventario/empresas${sedeActiva ? `?sede=${sedeActiva}` : ''}`),
+        api<Esquema[]>(`/api/inventario/esquemas${consultaInventario(empresaSeleccionada, sedeActiva)}`),
+        api<Equipo[]>(`/api/inventario/equipos${consultaInventario(empresaSeleccionada, sedeActiva)}`),
       ]);
       setEmpresas(listaEmpresas);
       setEsquemas(listaEsquemas);
@@ -151,11 +159,13 @@ export function InventarioPage() {
 
   useEffect(() => {
     void cargar();
-  }, []);
+  }, [sedeActiva]);
 
   useEffect(() => {
     if (!esquemaActivo) return;
-    setCamposDraft(esquemaActivo.campos.map((campo) => ({ ...campo, opciones: (campo.opciones as string[] | null) ?? [] })));
+    setCamposDraft(
+      esquemaActivo.campos.map((campo) => ({ ...campo, opciones: (campo.opciones as string[] | null) ?? [] })),
+    );
   }, [esquemaActivo]);
 
   async function crearEmpresa(valores: { codigo: string; nombre: string }) {
@@ -186,7 +196,7 @@ export function InventarioPage() {
           campos: camposDraft.map((campo, indice) => ({
             ...campo,
             orden: indice + 1,
-            opciones: campo.tipo === 'LISTA' ? campo.opciones ?? [] : undefined,
+            opciones: campo.tipo === 'LISTA' ? (campo.opciones ?? []) : undefined,
           })),
         },
       });
@@ -397,12 +407,16 @@ export function InventarioPage() {
                       key={equipo.id}
                       className="fila-click"
                       onClick={() => setEquipoSeleccionado(equipo)}
-                      style={equipoSeleccionado?.id === equipo.id ? { outline: '1px solid var(--sis-acento, #2dd4bf)' } : undefined}
+                      style={
+                        equipoSeleccionado?.id === equipo.id
+                          ? { outline: '1px solid var(--sis-acento, #2dd4bf)' }
+                          : undefined
+                      }
                     >
                       {camposVisibles.length > 0 ? (
-                        camposVisibles.slice(0, 10).map((campo) => (
-                          <td key={campo.clave}>{valorCampo(equipo, campo) || '—'}</td>
-                        ))
+                        camposVisibles
+                          .slice(0, 10)
+                          .map((campo) => <td key={campo.clave}>{valorCampo(equipo, campo) || '—'}</td>)
                       ) : (
                         <>
                           <td>{[equipo.placa, equipo.serial].filter(Boolean).join(' · ') || 'Sin ID'}</td>
@@ -419,14 +433,17 @@ export function InventarioPage() {
             </div>
             {equipos.length === 0 && (
               <p>
-                Sin equipos. Importa el Excel en la pestaña <Button type="link" onClick={() => setVista('importar')}>Importar Excel</Button> y
-                confirma la carga, o usa el alta manual.
+                Sin equipos. Importa el Excel en la pestaña{' '}
+                <Button type="link" onClick={() => setVista('importar')}>
+                  Importar Excel
+                </Button>{' '}
+                y confirma la carga, o usa el alta manual.
               </p>
             )}
             {equipos.length === 1 && equipos[0]?.serial === 'SN-EJEMPLO-1001' && (
               <div className="info-discreta">
-                Solo aparece el equipo de ejemplo. Si subiste un Excel, ve a <strong>Importar Excel</strong>, revisa el mapeo y pulsa{' '}
-                <strong>Confirmar importación</strong>.
+                Solo aparece el equipo de ejemplo. Si subiste un Excel, ve a <strong>Importar Excel</strong>, revisa el
+                mapeo y pulsa <strong>Confirmar importación</strong>.
               </div>
             )}
           </article>
@@ -435,7 +452,8 @@ export function InventarioPage() {
             <article className="panel-tarjeta">
               <div className="pagina-cabecera" style={{ marginBottom: 8 }}>
                 <h2 style={{ margin: 0 }}>
-                  Detalle · {[equipoSeleccionado.placa, equipoSeleccionado.serial].filter(Boolean).join(' · ') || 'Equipo'}
+                  Detalle ·{' '}
+                  {[equipoSeleccionado.placa, equipoSeleccionado.serial].filter(Boolean).join(' · ') || 'Equipo'}
                 </h2>
                 <div className="filtros-fila">
                   <Link to={`/preventivo/equipos/${equipoSeleccionado.id}`}>Historial preventivo</Link>
@@ -451,9 +469,30 @@ export function InventarioPage() {
                     {(camposVisibles.length
                       ? camposVisibles
                       : [
-                          { clave: 'placa', etiqueta: 'Placa', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_PLACA', orden: 1 },
-                          { clave: 'serial', etiqueta: 'Serial', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'IDENTIFICADOR_SERIAL', orden: 2 },
-                          { clave: 'tipo', etiqueta: 'Tipo', tipo: 'TEXTO' as const, obligatorio: false, rolSistema: 'TIPO_EQUIPO', orden: 3 },
+                          {
+                            clave: 'placa',
+                            etiqueta: 'Placa',
+                            tipo: 'TEXTO' as const,
+                            obligatorio: false,
+                            rolSistema: 'IDENTIFICADOR_PLACA',
+                            orden: 1,
+                          },
+                          {
+                            clave: 'serial',
+                            etiqueta: 'Serial',
+                            tipo: 'TEXTO' as const,
+                            obligatorio: false,
+                            rolSistema: 'IDENTIFICADOR_SERIAL',
+                            orden: 2,
+                          },
+                          {
+                            clave: 'tipo',
+                            etiqueta: 'Tipo',
+                            tipo: 'TEXTO' as const,
+                            obligatorio: false,
+                            rolSistema: 'TIPO_EQUIPO',
+                            orden: 3,
+                          },
                         ]
                     ).map((campo) => (
                       <tr key={campo.clave}>
@@ -494,7 +533,10 @@ export function InventarioPage() {
                   >
                     {campo.tipo === 'LISTA' ? (
                       <Select
-                        options={((campo.opciones as string[]) ?? []).map((opcion) => ({ value: opcion, label: opcion }))}
+                        options={((campo.opciones as string[]) ?? []).map((opcion) => ({
+                          value: opcion,
+                          label: opcion,
+                        }))}
                         allowClear
                       />
                     ) : campo.tipo === 'NUMERO' ? (
@@ -727,9 +769,7 @@ export function InventarioPage() {
                     </tbody>
                   </table>
                   <h3 style={{ marginTop: 16 }}>Muestra</h3>
-                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>
-                    {JSON.stringify(preview.muestra, null, 2)}
-                  </pre>
+                  <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(preview.muestra, null, 2)}</pre>
                   <Button type="primary" loading={guardando} onClick={() => void confirmarImportacion()}>
                     Confirmar importación
                   </Button>

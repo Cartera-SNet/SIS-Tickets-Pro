@@ -8,6 +8,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { claseAns, claseNivel, restanteAns } from '../../ui/etiquetas';
 import { FilaKpis } from './Kpi';
+import { useEmpresaActiva } from '../../ui/empresa-activa';
 import { usePanel } from './usePanel';
 
 type PanelTecnico = {
@@ -33,7 +34,11 @@ function diaCorto(fecha: string): string {
 
 export function InicioTecnico() {
   const navigate = useNavigate();
-  const panel = usePanel<PanelTecnico>('/api/panel/mio', 'No se pudo cargar tu resumen.');
+  const { sedeId } = useEmpresaActiva();
+  const panel = usePanel<PanelTecnico>(
+    `/api/panel/mio${sedeId ? `?sede=${encodeURIComponent(sedeId)}` : ''}`,
+    'No se pudo cargar tu resumen.',
+  );
   if (!panel) return null;
 
   return (

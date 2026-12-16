@@ -336,3 +336,26 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - Quien no usa el programa por 24 horas debe volver a ingresar. **No aplica a administradores.** Regla: `sesionPorInactividad` (`auth/reglas-acceso.ts`), aplicada en `AuthService.resolver`.
 - Nueva columna `sesiones.ultima_actividad` (migración `20261216100000_sesiones_ultima_actividad`, repetible y sin BOM). Se actualiza como máximo cada 5 minutos; la conexión de tiempo real no cuenta como uso.
 - Log: `sesion_inactiva` (info) trae el `usuario` cuya sesión se cerró. La migración corre sola al desplegar.
+
+## 28. Empresa del ticket al asignarlo
+
+- Un técnico puede atender varias empresas (Configuración → Usuarios → Servidores y empresas). Al asignarle o escalarle un ticket, el sistema pregunta **para cuál empresa es**: ventana centrada con la lista de sus empresas. La empresa del ticket sale marcada si el técnico la atiende.
+- No pregunta si el técnico tiene una sola empresa, si atiende todas (no tiene empresas marcadas) o si es de una empresa externa.
+- Qué queda: el ticket muestra «Empresa a atender»; el técnico recibe la notificación «Tienes el ticket MA-0030 para C30 - Fundacion Campbell»; el historial lo anota; «Carga del equipo» lista las empresas de cada técnico.
+- Nueva migración `20261216110000_tickets_empresa_atencion` (3 columnas en `tickets`, repetible y sin BOM). Corre sola al desplegar; no hay variables nuevas en Railway.
+
+## 29. Notificaciones necesarias, empresa activa y empresa al crear el ticket
+
+- **Notificaciones:** solo salen las que piden acción. Técnico: le asignan o escalan un ticket (con la empresa), el solicitante responde, un ticket suyo está por vencer. Solicitante: su ticket está listo para confirmar o hay un mensaje nuevo. Administrador: casos sin técnico por más de 4 horas, casos que ASIS deriva, casos liberados, actas y firmas. Ya no hay aviso por crear un ticket, por cambio de nivel, ni a administradores por cada mensaje o validación. Los mensajes seguidos de un ticket se juntan en un solo aviso. En Configuración → Matriz desaparecen «Ticket creado» y «Cambio de nivel».
+- **Empresa activa:** junto al nombre (arriba) hay una lista para cambiar de empresa a quien tiene varias (administradores del grupo: todas; técnicos: las suyas). Filtra Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes. En el celular la lista sale arriba de la pantalla. Se recuerda por persona.
+- **Empresa al crear el ticket:** «Nuevo ticket» pregunta la empresa solo si la persona puede abrir tickets para más de una (administradores y técnicos del grupo: todas; solicitantes: la suya y las que tengan asignadas en Esculapio). No hay que asignarle servidores ni empresas a cada solicitante.
+- **Asignar:** «Asignar a» muestra los técnicos del nivel que atienden la empresa del ticket (si ninguno la atiende, salen todos los del nivel y se pregunta la empresa). Si el técnico atiende la empresa del ticket, no se pregunta nada.
+- Sin migraciones ni variables nuevas en Railway.
+
+## 30. Cada empresa ve solo lo suyo (Inventario, Preventivo, Actas y Reportes)
+
+- **Empresa externa:** el administrador o técnico de una empresa externa ve únicamente los equipos, planes, órdenes, calendario, cumplimiento, actas y reportes de su empresa. Lo limita el servidor, no solo la pantalla: si pide datos de otra empresa, no los recibe; si abre un acta u orden de otra, sale «No se encontró».
+- **Administrador del grupo:** ve todo y puede acotar con la «Empresa activa» (junto al nombre). Esa elección también filtra Inventario, Mantenimiento preventivo, Actas y Reportes (incluido el informe de Excel).
+- **Solicitante:** en Actas solo ve las de sus tickets o de equipos a su cargo.
+- La generación automática de órdenes preventivas sigue siendo global (corre sola para todas las empresas).
+- Sin migraciones ni variables nuevas en Railway.

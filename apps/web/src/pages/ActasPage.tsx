@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { Link } from 'react-router-dom';
 import { mostrarAlerta } from '../ui/alerta';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { PantallaVacia } from '../components/PantallaVacia';
 
 type Acta = {
@@ -31,6 +32,7 @@ function claseActa(estado: string): string {
 }
 
 export function ActasPage() {
+  const { sedeId: sedeActiva } = useEmpresaActiva();
   const [actas, setActas] = useState<Acta[]>([]);
   const [filtro, setFiltro] = useState<string>();
   const [busqueda, setBusqueda] = useState('');
@@ -39,6 +41,7 @@ export function ActasPage() {
     const consulta = new URLSearchParams();
     const q = texto.trim();
     if (q) consulta.set('q', q);
+    if (sedeActiva) consulta.set('sede', sedeActiva);
     const qs = consulta.toString();
     api<Acta[]>(`/api/actas${qs ? `?${qs}` : ''}`)
       .then(setActas)
@@ -48,8 +51,8 @@ export function ActasPage() {
   }
 
   useEffect(() => {
-    cargar('');
-  }, []);
+    cargar();
+  }, [sedeActiva]);
 
   async function generar(valores: {
     ticketId: string;

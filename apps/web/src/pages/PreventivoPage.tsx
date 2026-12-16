@@ -1,6 +1,7 @@
 import { Button, Form, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 
@@ -73,6 +74,9 @@ function checklistBase(tipo: string) {
 }
 
 export function PreventivoPage() {
+  const { sedeId: sedeActiva } = useEmpresaActiva();
+  const sede = sedeActiva ? `sede=${sedeActiva}` : '';
+  const conSede = (ruta: string) => (sede ? `${ruta}${ruta.includes('?') ? '&' : '?'}${sede}` : ruta);
   const sesion = useOutletContext<Sesion | null>();
   const [equipos, setEquipos] = useState<Equipo[]>([]);
   const [planes, setPlanes] = useState<Plan[]>([]);
@@ -92,31 +96,37 @@ export function PreventivoPage() {
   const nombreMes = ahora.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
   const puedeEditar = Boolean(
     sesion?.permisos.includes('catalogos.editar') ||
-      sesion?.permisos.includes('configuracion.editar') ||
-      sesion?.permisos.includes('preventivo.ejecutar'),
+    sesion?.permisos.includes('configuracion.editar') ||
+    sesion?.permisos.includes('preventivo.ejecutar'),
   );
 
   function cargar() {
-    api<Equipo[]>('/api/preventivo/equipos').then(setEquipos).catch(() => setEquipos([]));
-    api<Plan[]>('/api/preventivo/planes').then(setPlanes).catch(() => setPlanes([]));
-    api<TipoInventario[]>('/api/preventivo/tipos').then(setTipos).catch(() => setTipos([]));
+    api<Equipo[]>(conSede('/api/preventivo/equipos'))
+      .then(setEquipos)
+      .catch(() => setEquipos([]));
+    api<Plan[]>(conSede('/api/preventivo/planes'))
+      .then(setPlanes)
+      .catch(() => setPlanes([]));
+    api<TipoInventario[]>(conSede('/api/preventivo/tipos'))
+      .then(setTipos)
+      .catch(() => setTipos([]));
     api<Parametros>('/api/preventivo/parametros')
       .then(setParametros)
       .catch(() => setParametros({ anticipacionOrdenesDias: 15 }));
     Promise.all([
-      api<Dia[]>(`/api/preventivo/calendario?mes=${mes}`),
-      api<Dia[]>(`/api/preventivo/calendario?mes=${mesSiguiente}`),
+      api<Dia[]>(conSede(`/api/preventivo/calendario?mes=${mes}`)),
+      api<Dia[]>(conSede(`/api/preventivo/calendario?mes=${mesSiguiente}`)),
     ])
       .then(([actual, proximo]) => setDias([...actual, ...proximo]))
       .catch(() => setDias([]));
-    api<Medida>(`/api/preventivo/cumplimiento?desde=${mes}-01&hasta=${mesSiguiente}-01`)
+    api<Medida>(conSede(`/api/preventivo/cumplimiento?desde=${mes}-01&hasta=${mesSiguiente}-01`))
       .then(setMedida)
       .catch(() => setMedida(null));
   }
 
   useEffect(() => {
     cargar();
-  }, []);
+  }, [sedeActiva]);
 
   useEffect(() => {
     if (!tipos.length) return;
@@ -252,20 +262,38 @@ export function PreventivoPage() {
       </div>
 
       <ol className="flujo-pasos">
-        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoInventario ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)' }}>
+        <li
+          className="panel-tarjeta"
+          style={{
+            margin: 0,
+            borderLeft: pasoInventario ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)',
+          }}
+        >
           <strong>1. Inventario</strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
             {pasoInventario ? `${equipos.length} equipo(s)` : 'Falta cargar equipos'} ·{' '}
             <Link to="/inventario">Abrir inventario</Link>
           </p>
         </li>
-        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoPlanes ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)' }}>
+        <li
+          className="panel-tarjeta"
+          style={{
+            margin: 0,
+            borderLeft: pasoPlanes ? '3px solid var(--success, #22c55e)' : '3px solid var(--warning, #f59e0b)',
+          }}
+        >
           <strong>2. Planes</strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
             {pasoPlanes ? `${planes.length} plan(es)` : 'Crea el plan abajo'} · tipo + frecuencia + checklist
           </p>
         </li>
-        <li className="panel-tarjeta" style={{ margin: 0, borderLeft: pasoOrdenes ? '3px solid var(--success, #22c55e)' : '3px solid var(--text-muted)' }}>
+        <li
+          className="panel-tarjeta"
+          style={{
+            margin: 0,
+            borderLeft: pasoOrdenes ? '3px solid var(--success, #22c55e)' : '3px solid var(--text-muted)',
+          }}
+        >
           <strong>3. Órdenes</strong>
           <p style={{ margin: '6px 0 0', fontSize: 13 }}>
             Automáticas {parametros.anticipacionOrdenesDias} d antes · {dias.length} en calendario
@@ -273,7 +301,9 @@ export function PreventivoPage() {
         </li>
         <li className="panel-tarjeta" style={{ margin: 0 }}>
           <strong>4. Checklist y acta</strong>
-          <p style={{ margin: '6px 0 0', fontSize: 13 }}>El técnico completa la orden; el acta exige ítems obligatorios.</p>
+          <p style={{ margin: '6px 0 0', fontSize: 13 }}>
+            El técnico completa la orden; el acta exige ítems obligatorios.
+          </p>
         </li>
       </ol>
 
@@ -351,7 +381,9 @@ export function PreventivoPage() {
           </tbody>
         </table>
         {planes.length === 0 && (
-          <div className="info-discreta">Aún no hay planes. Configura uno con un tipo que ya exista en el inventario.</div>
+          <div className="info-discreta">
+            Aún no hay planes. Configura uno con un tipo que ya exista en el inventario.
+          </div>
         )}
         {tiposSinPlan.length > 0 && (
           <div className="info-discreta">
@@ -412,10 +444,7 @@ export function PreventivoPage() {
               <Button type="primary" htmlType="submit" loading={creandoPlan} size="large">
                 Guardar plan
               </Button>
-              <Button
-                onClick={() => void generarOrdenes()}
-                disabled={!pasoPlanes && planes.length === 0}
-              >
+              <Button onClick={() => void generarOrdenes()} disabled={!pasoPlanes && planes.length === 0}>
                 Generar órdenes ahora
               </Button>
             </div>
@@ -475,11 +504,7 @@ export function PreventivoPage() {
               Cerrar
             </Button>,
           ]}
-          title={
-            diaModal
-              ? `Programación · ${diaModal.numero} de ${nombreMes}`
-              : 'Programación'
-          }
+          title={diaModal ? `Programación · ${diaModal.numero} de ${nombreMes}` : 'Programación'}
           width={560}
           destroyOnClose
         >
@@ -552,9 +577,7 @@ export function PreventivoPage() {
               {equipos.slice(0, 10).map((equipo) => (
                 <tr key={equipo.id}>
                   <td>
-                    <Link to={`/preventivo/equipos/${equipo.id}`}>
-                      {equipo.placa ?? equipo.serial ?? 'Sin placa'}
-                    </Link>
+                    <Link to={`/preventivo/equipos/${equipo.id}`}>{equipo.placa ?? equipo.serial ?? 'Sin placa'}</Link>
                   </td>
                   <td>{equipo.tipo}</td>
                   <td>{equipo.sede?.nombre ?? '—'}</td>

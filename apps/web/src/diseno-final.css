@@ -752,3 +752,101 @@ th[aria-sort='descending'] .th-flecha { opacity: 1; }
     margin: 0.3rem 0 0;
   }
 }
+
+/* ---- Elegir la empresa de un ticket al asignarlo ---- */
+.elegir-empresa p {
+  margin: 0 0 0.8rem;
+  text-align: center;
+}
+.elegir-empresa-lista {
+  display: grid;
+  gap: 0.5rem;
+  max-height: min(50vh, 20rem);
+  overflow-y: auto;
+  padding: 3px;
+}
+.elegir-empresa-opcion {
+  display: grid;
+  grid-template-columns: 4.2rem 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.6rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 0.6rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.elegir-empresa-opcion strong {
+  text-align: center;
+}
+.elegir-empresa-opcion:hover,
+.elegir-empresa-opcion:focus-visible {
+  border-color: var(--primary);
+}
+.elegir-empresa-opcion.activa {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+  font-weight: 600;
+}
+.dato-fila .empresa-atencion {
+  font-weight: 600;
+}
+
+/* ---- Empresa activa: lista junto al nombre (escritorio) y fila arriba (celular) ---- */
+.quien-linea {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  white-space: nowrap;
+}
+.quien-linea .selector-empresa.ant-select {
+  min-width: 9rem;
+  max-width: 17rem;
+}
+.quien-linea .selector-empresa .ant-select-selector {
+  padding: 0 !important;
+  height: auto !important;
+  min-height: 0 !important;
+}
+.quien-linea .selector-empresa .ant-select-selection-item {
+  color: var(--primary-bright);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.quien-linea .selector-empresa .ant-select-arrow {
+  color: var(--primary-bright);
+  inset-inline-end: 0;
+}
+.empresa-movil {
+  display: none;
+}
+@media (max-width: 760px) {
+  .empresa-movil {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    margin: 0 0 0.8rem;
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--border);
+    border-radius: 0.8rem;
+    background: var(--bg-card);
+  }
+  .empresa-movil > span {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
+  .empresa-movil .selector-empresa.ant-select {
+    min-width: 0;
+    flex: 1;
+    max-width: 18rem;
+  }
+  .empresa-movil .selector-empresa .ant-select-selection-item {
+    font-weight: 600;
+  }
+}

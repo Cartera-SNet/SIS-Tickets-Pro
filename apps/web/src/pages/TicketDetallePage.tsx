@@ -12,6 +12,7 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { useToasts } from '../ui/Toasts';
 import { ZonaArchivos } from '../ui/ZonaArchivos';
 import { Cargando, CargandoOError } from '../ui/Cargando';
+import { type EmpresaOpcion, etiquetaEmpresa, useElegirEmpresa } from '../components/EmpresaAsignarModal';
 
 type Adjunto = {
   id: string;
@@ -50,7 +51,10 @@ type Detalle = {
   solucionAplicada: string | null;
   solicitante: { id: string; nombre: string };
   prioridad: { nombre: string } | null;
-  sede: { nombre: string } | null;
+  sede: { nombre: string; codigoEsculapio?: string | null } | null;
+  empresaAtencionServidor?: string | null;
+  empresaAtencionCod?: string | null;
+  empresaAtencionNombre?: string | null;
   ubicacion: { nombre: string; piso?: string | null } | null;
   categoria?: { nombre: string } | null;
   subcategoria?: { nombre: string } | null;
@@ -90,7 +94,10 @@ export function TicketDetallePage() {
   const [enviandoChat, setEnviandoChat] = useState(false);
   const [calificacion, setCalificacion] = useState<number>(5);
   const [comentarioRechazo, setComentarioRechazo] = useState('');
-  const [tecnicos, setTecnicos] = useState<{ id: string; nombre: string; niveles: string[] }[]>([]);
+  const [tecnicos, setTecnicos] = useState<
+    { id: string; nombre: string; niveles: string[]; empresas?: EmpresaOpcion[] }[]
+  >([]);
+  const { elegir: elegirEmpresa, ventana: ventanaEmpresa } = useElegirEmpresa();
   const hiloRef = useRef<HTMLDivElement | null>(null);
   const actaRef = useRef<HTMLElement | null>(null);
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
@@ -150,7 +157,9 @@ export function TicketDetallePage() {
   useEffect(() => {
     cargar();
     if (sesion?.permisos.includes('tickets.escalar') || sesion?.permisos.includes('tickets.asignar')) {
-      api<{ tecnicos: { id: string; nombre: string; niveles: string[] }[] }>('/api/tickets/asignacion/carga')
+      api<{ tecnicos: { id: string; nombre: string; niveles: string[]; empresas?: EmpresaOpcion[] }[] }>(
+        '/api/tickets/asignacion/carga',
+      )
         .then((cuerpo) => {
           setTecnicos(cuerpo.tecnicos);
           setEscalaResponsable((actual) => actual || cuerpo.tecnicos[0]?.id || '');
@@ -592,10 +601,18 @@ export function TicketDetallePage() {
       avisarEnVista('Elige el técnico responsable.', 'asignar-responsable');
       return;
     }
+    const tecnico = tecnicos.find((fila) => fila.id === responsableId);
+    const empresa = await elegirEmpresa({
+      ticket: ticket?.numero ?? 'este ticket',
+      tecnico: tecnico?.nombre ?? 'El técnico',
+      empresas: tecnico?.empresas ?? [],
+      sugerida: ticket?.sede?.codigoEsculapio ?? null,
+    });
+    if (!empresa) return;
     try {
       await api(`/api/tickets/${id}/asignar`, {
         method: 'POST',
-        body: { responsableId },
+        body: { responsableId, ...empresa },
       });
       setAsignarResponsableId('');
       avisarEnVista(
@@ -671,6 +688,14 @@ export function TicketDetallePage() {
     }
     const observacion = escalaObservacion.trim();
     const nivelDestino = ticket?.nivel === 'N2' ? 'N3' : escalaNivel;
+    const tecnicoEscala = tecnicos.find((fila) => fila.id === escalaResponsable);
+    const empresaEscala = await elegirEmpresa({
+      ticket: ticket?.numero ?? 'este ticket',
+      tecnico: tecnicoEscala?.nombre ?? 'El técnico',
+      empresas: tecnicoEscala?.empresas ?? [],
+      sugerida: ticket?.sede?.codigoEsculapio ?? null,
+    });
+    if (!empresaEscala) return;
     try {
       await api(`/api/tickets/${id}/escalar`, {
         method: 'POST',
@@ -678,6 +703,7 @@ export function TicketDetallePage() {
           nivelDestino,
           observacion: observacion || undefined,
           responsableId: escalaResponsable,
+          ...empresaEscala,
         },
       });
       setEscalaObservacion('');
@@ -1082,6 +1108,17 @@ export function TicketDetallePage() {
                 <span>Responsable</span>
                 <span>{quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })}</span>
               </div>
+              {ticket.empresaAtencionCod && (
+                <div className="dato-fila">
+                  <span>Empresa a atender</span>
+                  <span className="empresa-atencion">
+                    {etiquetaEmpresa({
+                      cod: ticket.empresaAtencionCod,
+                      nombre: ticket.empresaAtencionNombre ?? ticket.empresaAtencionCod,
+                    })}
+                  </span>
+                </div>
+              )}
               <div className="dato-fila">
                 <span>Canal de origen</span>
                 <span>{ticket.canal === 'WHATSAPP' ? 'WhatsApp · agente IA' : 'Web'}</span>
@@ -1556,6 +1593,7 @@ export function TicketDetallePage() {
       >
         <p style={{ margin: 0 }}>Si ya quedó, cerramos tu solicitud.</p>
       </Modal>
+      {ventanaEmpresa}
     </section>
   );
 }

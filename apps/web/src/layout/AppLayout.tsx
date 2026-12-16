@@ -1,3 +1,4 @@
+import { EmpresaActivaProvider, SelectorEmpresaActiva, useEmpresaActiva } from '../ui/empresa-activa';
 import {
   BellOutlined,
   BookOutlined,
@@ -60,6 +61,25 @@ const ETIQUETA_ROL: Record<string, string> = {
   TECNICO: 'Técnico',
   ADMINISTRADOR: 'Administrador',
 };
+
+/** Junto al nombre: la empresa de la persona, o una lista para cambiar de empresa si tiene varias. */
+function EmpresaDeLaCabecera({ sesion }: { sesion: Sesion }) {
+  const { opciones } = useEmpresaActiva();
+  if (opciones.length > 1) return <SelectorEmpresaActiva rol={sesion.rol} />;
+  return <>{empresaDeSesion(sesion) || 'Sin sede'}</>;
+}
+
+/** En el celular el nombre no se ve en la cabecera: la lista de empresas sale arriba de la pantalla. */
+function FilaEmpresaMovil({ rol }: { rol: string }) {
+  const { opciones } = useEmpresaActiva();
+  if (opciones.length < 2) return null;
+  return (
+    <div className="empresa-movil">
+      <span>Empresa</span>
+      <SelectorEmpresaActiva rol={rol} className="selector-empresa selector-empresa-movil" />
+    </div>
+  );
+}
 
 const CLAVE_AVISOS_INGRESO = 'sis:avisos-ingreso:';
 
@@ -279,30 +299,78 @@ export function AppLayout() {
   }
 
   return (
-    <Layout className="shell-app">
-      <a className="saltar" href="#contenido">
-        Saltar al contenido
-      </a>
-      <Sider
-        className="sider-app"
-        breakpoint="lg"
-        collapsedWidth={0}
-        collapsed={colapsado}
-        trigger={null}
-        onBreakpoint={(pequena) => {
-          setEsMovil(pequena);
-          setColapsado(pequena);
-        }}
-        width={px(232, escala)}
-      >
-        <div className="sider-cuerpo">
-          <MarcaSis lema="Soporte de hardware, redes y apps básicas" />
-          {esMovil && (
+    <EmpresaActivaProvider sesion={sesion}>
+      <Layout className="shell-app">
+        <a className="saltar" href="#contenido">
+          Saltar al contenido
+        </a>
+        <Sider
+          className="sider-app"
+          breakpoint="lg"
+          collapsedWidth={0}
+          collapsed={colapsado}
+          trigger={null}
+          onBreakpoint={(pequena) => {
+            setEsMovil(pequena);
+            setColapsado(pequena);
+          }}
+          width={px(232, escala)}
+        >
+          <div className="sider-cuerpo">
+            <MarcaSis lema="Soporte de hardware, redes y apps básicas" />
+            {esMovil && (
+              <form
+                className="sider-buscar"
+                onSubmit={(evento) => {
+                  evento.preventDefault();
+                  setColapsado(true);
+                  buscar();
+                }}
+              >
+                <Input
+                  allowClear
+                  prefix={<SearchOutlined />}
+                  placeholder={textoBuscar}
+                  value={busqueda}
+                  onChange={(evento) => setBusqueda(evento.target.value)}
+                  aria-label="Buscar"
+                />
+              </form>
+            )}
+            <Menu
+              mode="inline"
+              theme="dark"
+              selectedKeys={[location.pathname]}
+              items={menuVisible(sesion?.permisos ?? []).map((item) => ({
+                key: item.ruta,
+                icon: ICONOS[item.ruta],
+                label: item.etiqueta,
+              }))}
+              onClick={({ key }) => navigate(key)}
+            />
+            <div className="sider-pie">
+              <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
+              <div>
+                <strong>{enVivo || conectado ? 'Sistema en vivo' : 'Sin conexión'}</strong>
+                <small>{empresaDeSesion(sesion) || 'Sin sede asignada'}</small>
+              </div>
+            </div>
+          </div>
+        </Sider>
+        {esMovil && !colapsado && <div className="sider-fondo" onClick={() => setColapsado(true)} aria-hidden="true" />}
+        <Layout className="shell-principal">
+          <Header className="cabecera-app">
+            <Button
+              type="text"
+              className="cabecera-icono cabecera-menu"
+              aria-label={colapsado ? 'Abrir el menú' : 'Cerrar el menú'}
+              icon={<MenuOutlined style={{ fontSize: 18 }} />}
+              onClick={() => setColapsado((valor) => !valor)}
+            />
             <form
-              className="sider-buscar"
+              className="cabecera-buscar"
               onSubmit={(evento) => {
                 evento.preventDefault();
-                setColapsado(true);
                 buscar();
               }}
             >
@@ -315,197 +383,157 @@ export function AppLayout() {
                 aria-label="Buscar"
               />
             </form>
-          )}
-          <Menu
-            mode="inline"
-            theme="dark"
-            selectedKeys={[location.pathname]}
-            items={menuVisible(sesion?.permisos ?? []).map((item) => ({
-              key: item.ruta,
-              icon: ICONOS[item.ruta],
-              label: item.etiqueta,
-            }))}
-            onClick={({ key }) => navigate(key)}
-          />
-          <div className="sider-pie">
-            <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
-            <div>
-              <strong>{enVivo || conectado ? 'Sistema en vivo' : 'Sin conexión'}</strong>
-              <small>{empresaDeSesion(sesion) || 'Sin sede asignada'}</small>
-            </div>
-          </div>
-        </div>
-      </Sider>
-      {esMovil && !colapsado && <div className="sider-fondo" onClick={() => setColapsado(true)} aria-hidden="true" />}
-      <Layout className="shell-principal">
-        <Header className="cabecera-app">
-          <Button
-            type="text"
-            className="cabecera-icono cabecera-menu"
-            aria-label={colapsado ? 'Abrir el menú' : 'Cerrar el menú'}
-            icon={<MenuOutlined style={{ fontSize: 18 }} />}
-            onClick={() => setColapsado((valor) => !valor)}
-          />
-          <form
-            className="cabecera-buscar"
-            onSubmit={(evento) => {
-              evento.preventDefault();
-              buscar();
-            }}
-          >
-            <Input
-              allowClear
-              prefix={<SearchOutlined />}
-              placeholder={textoBuscar}
-              value={busqueda}
-              onChange={(evento) => setBusqueda(evento.target.value)}
-              aria-label="Buscar"
-            />
-          </form>
-          <div className="cabecera-acciones">
-            <div className="en-vivo solo-movil">
-              <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
-              <span>{enVivo || conectado ? 'En vivo' : 'Sin conexión'}</span>
-            </div>
-            <Button
-              type="text"
-              className="cabecera-icono"
-              aria-label={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-              title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
-              icon={
-                tema === 'claro' ? <MoonOutlined style={{ fontSize: 18 }} /> : <SunOutlined style={{ fontSize: 18 }} />
-              }
-              onClick={() => cambiarTema(tema === 'claro' ? 'oscuro' : 'claro')}
-            />
-            <Button
-              type="text"
-              className="cabecera-icono"
-              aria-label={sonido ? 'Silenciar el sonido de los avisos' : 'Activar el sonido de los avisos'}
-              title={
-                sonido
-                  ? 'Sonido de avisos activado (clic para silenciar)'
-                  : 'Sonido de avisos silenciado (clic para activar)'
-              }
-              icon={
-                sonido ? <SoundOutlined style={{ fontSize: 18 }} /> : <AudioMutedOutlined style={{ fontSize: 18 }} />
-              }
-              onClick={() => {
-                cambiarSonido(!sonido);
-                if (!sonido) {
-                  tocarTimbreNotificacion(true);
-                }
-              }}
-            />
-            <Badge count={noLeidas} showZero={false}>
+            <div className="cabecera-acciones">
+              <div className="en-vivo solo-movil">
+                <span className={enVivo || conectado ? 'punto punto-ok' : 'punto'} aria-hidden="true" />
+                <span>{enVivo || conectado ? 'En vivo' : 'Sin conexión'}</span>
+              </div>
               <Button
                 type="text"
                 className="cabecera-icono"
-                aria-label="Notificaciones"
-                icon={<BellOutlined style={{ fontSize: 18 }} />}
+                aria-label={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+                title={tema === 'claro' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+                icon={
+                  tema === 'claro' ? (
+                    <MoonOutlined style={{ fontSize: 18 }} />
+                  ) : (
+                    <SunOutlined style={{ fontSize: 18 }} />
+                  )
+                }
+                onClick={() => cambiarTema(tema === 'claro' ? 'oscuro' : 'claro')}
+              />
+              <Button
+                type="text"
+                className="cabecera-icono"
+                aria-label={sonido ? 'Silenciar el sonido de los avisos' : 'Activar el sonido de los avisos'}
+                title={
+                  sonido
+                    ? 'Sonido de avisos activado (clic para silenciar)'
+                    : 'Sonido de avisos silenciado (clic para activar)'
+                }
+                icon={
+                  sonido ? <SoundOutlined style={{ fontSize: 18 }} /> : <AudioMutedOutlined style={{ fontSize: 18 }} />
+                }
                 onClick={() => {
-                  setNoLeidas(0);
-                  navigate('/notificaciones');
+                  cambiarSonido(!sonido);
+                  if (!sonido) {
+                    tocarTimbreNotificacion(true);
+                  }
                 }}
               />
-            </Badge>
-            {logoEmpresa && (
-              <img
-                className="cabecera-logo-empresa"
-                src={logoEmpresa}
-                alt={`Logo de ${sesion?.sedeNombre ?? 'la empresa'}`}
-              />
-            )}
-            <div className="quien-chip">
-              <Avatar style={{ background: '#14a3a3' }}>{iniciales}</Avatar>
-              <div className="quien">
-                <strong>{sesion?.nombre ?? 'Invitado'}</strong>
-                <span>
-                  {sesion
-                    ? `${ETIQUETA_ROL[sesion.rol] ?? sesion.rol}${sesion.externa ? ' · Externa' : ''} · ${empresaDeSesion(sesion) || 'Sin sede'}`
-                    : 'Sin sesión · Sin sede'}
-                </span>
+              <Badge count={noLeidas} showZero={false}>
+                <Button
+                  type="text"
+                  className="cabecera-icono"
+                  aria-label="Notificaciones"
+                  icon={<BellOutlined style={{ fontSize: 18 }} />}
+                  onClick={() => {
+                    setNoLeidas(0);
+                    navigate('/notificaciones');
+                  }}
+                />
+              </Badge>
+              {logoEmpresa && (
+                <img
+                  className="cabecera-logo-empresa"
+                  src={logoEmpresa}
+                  alt={`Logo de ${sesion?.sedeNombre ?? 'la empresa'}`}
+                />
+              )}
+              <div className="quien-chip">
+                <Avatar style={{ background: '#14a3a3' }}>{iniciales}</Avatar>
+                <div className="quien">
+                  <strong>{sesion?.nombre ?? 'Invitado'}</strong>
+                  <span className="quien-linea">
+                    {sesion
+                      ? `${ETIQUETA_ROL[sesion.rol] ?? sesion.rol}${sesion.externa ? ' · Externa' : ''} · `
+                      : 'Sin sesión · Sin sede'}
+                    {sesion && <EmpresaDeLaCabecera sesion={sesion} />}
+                  </span>
+                </div>
               </div>
-            </div>
-            <Button
-              onClick={() => {
-                try {
-                  for (const clave of Object.keys(window.sessionStorage)) {
-                    if (clave.startsWith(CLAVE_AVISOS_INGRESO)) window.sessionStorage.removeItem(clave);
+              <Button
+                onClick={() => {
+                  try {
+                    for (const clave of Object.keys(window.sessionStorage)) {
+                      if (clave.startsWith(CLAVE_AVISOS_INGRESO)) window.sessionStorage.removeItem(clave);
+                    }
+                  } catch {
+                    // Sin almacenamiento: no hay nada que limpiar.
                   }
-                } catch {
-                  // Sin almacenamiento: no hay nada que limpiar.
-                }
-                void api('/api/auth/logout', { method: 'POST' }).finally(() => navigate('/login'));
-              }}
+                  void api('/api/auth/logout', { method: 'POST' }).finally(() => navigate('/login'));
+                }}
+              >
+                Salir
+              </Button>
+            </div>
+          </Header>
+          <Content id="contenido" className="contenido-app">
+            {sesion && <FilaEmpresaMovil rol={sesion.rol} />}
+            {sesion && !rutaPermitida(location.pathname, sesion.permisos) ? (
+              <p>Esta pantalla no está en tu rol. Tus solicitudes están en Tickets.</p>
+            ) : (
+              <Outlet context={sesion} key={recarga} />
+            )}
+          </Content>
+        </Layout>
+
+        {esSolicitante && !sesion?.faltaNombre && sinTitulo.length > 0 && (
+          <ModalTitulos
+            tickets={sinTitulo}
+            alGuardar={(id) => {
+              const quedan = sinTitulo.filter((ticket) => ticket.id !== id);
+              setSinTitulo(quedan);
+              // Al terminar, la pantalla abierta se vuelve a cargar para mostrar los títulos nuevos.
+              if (quedan.length === 0) setRecarga((n) => n + 1);
+            }}
+          />
+        )}
+
+        {listaIngreso && (
+          <AvisosIngreso
+            avisos={listaIngreso}
+            alCerrar={() => setListaIngreso(null)}
+            alVerTodas={() => {
+              setListaIngreso(null);
+              navigate('/notificaciones');
+            }}
+            alMarcarTodas={() => {
+              setListaIngreso(null);
+              setNoLeidas(0);
+              void api('/api/notificaciones/leidas-todas', { method: 'POST' }).catch(() => undefined);
+            }}
+            alAbrir={(aviso) => {
+              marcarLeida(aviso.id);
+              setListaIngreso(null);
+              navigate(enlaceDeNotificacion(aviso) ?? '/notificaciones');
+            }}
+          />
+        )}
+
+        {sesion && !esSolicitante && (
+          <ChatAsistente
+            visible={chatAbierto && location.pathname !== '/agente'}
+            esMesa={esMesa}
+            onCerrar={() => setChatAbierto(false)}
+            onSupervision={() => navigate('/agente')}
+          />
+        )}
+
+        {sesion && !esSolicitante && location.pathname !== '/agente' && (
+          <>
+            <SaludoAsistente permitido={!chatAbierto && !sesion.faltaNombre} onAbrir={() => setChatAbierto(true)} />
+            <button
+              type="button"
+              className={`fab-agente${chatAbierto ? ' abierto' : ''}`}
+              aria-label={chatAbierto ? 'Cerrar asistente' : 'Abrir agente web AI'}
+              onClick={() => setChatAbierto((valor) => !valor)}
             >
-              Salir
-            </Button>
-          </div>
-        </Header>
-        <Content id="contenido" className="contenido-app">
-          {sesion && !rutaPermitida(location.pathname, sesion.permisos) ? (
-            <p>Esta pantalla no está en tu rol. Tus solicitudes están en Tickets.</p>
-          ) : (
-            <Outlet context={sesion} key={recarga} />
-          )}
-        </Content>
+              {chatAbierto ? <CloseOutlined /> : <IconoAsistente />}
+            </button>
+          </>
+        )}
       </Layout>
-
-      {esSolicitante && !sesion?.faltaNombre && sinTitulo.length > 0 && (
-        <ModalTitulos
-          tickets={sinTitulo}
-          alGuardar={(id) => {
-            const quedan = sinTitulo.filter((ticket) => ticket.id !== id);
-            setSinTitulo(quedan);
-            // Al terminar, la pantalla abierta se vuelve a cargar para mostrar los títulos nuevos.
-            if (quedan.length === 0) setRecarga((n) => n + 1);
-          }}
-        />
-      )}
-
-      {listaIngreso && (
-        <AvisosIngreso
-          avisos={listaIngreso}
-          alCerrar={() => setListaIngreso(null)}
-          alVerTodas={() => {
-            setListaIngreso(null);
-            navigate('/notificaciones');
-          }}
-          alMarcarTodas={() => {
-            setListaIngreso(null);
-            setNoLeidas(0);
-            void api('/api/notificaciones/leidas-todas', { method: 'POST' }).catch(() => undefined);
-          }}
-          alAbrir={(aviso) => {
-            marcarLeida(aviso.id);
-            setListaIngreso(null);
-            navigate(enlaceDeNotificacion(aviso) ?? '/notificaciones');
-          }}
-        />
-      )}
-
-      {sesion && !esSolicitante && (
-        <ChatAsistente
-          visible={chatAbierto && location.pathname !== '/agente'}
-          esMesa={esMesa}
-          onCerrar={() => setChatAbierto(false)}
-          onSupervision={() => navigate('/agente')}
-        />
-      )}
-
-      {sesion && !esSolicitante && location.pathname !== '/agente' && (
-        <>
-          <SaludoAsistente permitido={!chatAbierto && !sesion.faltaNombre} onAbrir={() => setChatAbierto(true)} />
-          <button
-            type="button"
-            className={`fab-agente${chatAbierto ? ' abierto' : ''}`}
-            aria-label={chatAbierto ? 'Cerrar asistente' : 'Abrir agente web AI'}
-            onClick={() => setChatAbierto((valor) => !valor)}
-          >
-            {chatAbierto ? <CloseOutlined /> : <IconoAsistente />}
-          </button>
-        </>
-      )}
-    </Layout>
+    </EmpresaActivaProvider>
   );
 }

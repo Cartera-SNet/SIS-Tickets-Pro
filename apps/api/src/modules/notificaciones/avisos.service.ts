@@ -68,6 +68,8 @@ export class AvisosService {
     clave?: (usuarioId: string) => string;
     ticketId?: string;
     enlace?: string;
+    /** Prefijo para juntar avisos seguidos: si la persona aún no leyó uno con este prefijo, se actualiza ese en vez de crear otro. */
+    agrupar?: { prefijo: string; titulo: string };
   }): Promise<void> {
     const matriz = await this.leerMatriz();
     const fila = matriz.find((item) => item.evento === entrada.evento);
@@ -83,6 +85,29 @@ export class AvisosService {
       if (clave) {
         const existe = await this.prisma.notificacion.findFirst({ where: { usuarioId: persona.id, evento: clave } });
         if (existe) {
+          continue;
+        }
+      }
+      if (entrada.agrupar) {
+        const pendiente = await this.prisma.notificacion.findFirst({
+          where: {
+            usuarioId: persona.id,
+            evento: { startsWith: entrada.agrupar.prefijo },
+            lecturas: { none: { usuarioId: persona.id } },
+          },
+          orderBy: { fecha: 'desc' },
+          select: { id: true },
+        });
+        if (pendiente) {
+          await this.prisma.notificacion.update({
+            where: { id: pendiente.id },
+            data: {
+              titulo: entrada.agrupar.titulo,
+              cuerpo: entrada.cuerpo,
+              evento: clave ?? entrada.evento,
+              fecha: new Date(),
+            },
+          });
           continue;
         }
       }
@@ -106,9 +131,7 @@ export class AvisosService {
         await this.prisma.notificacionEntrega.create({
           data: { notificacionId: aviso.id, canal: 'WEB', estado: 'PENDIENTE' },
         });
-        const enlace =
-          entrada.enlace ??
-          (entrada.ticketId ? `/tickets/${entrada.ticketId}?tab=hilo` : undefined);
+        const enlace = entrada.enlace ?? (entrada.ticketId ? `/tickets/${entrada.ticketId}?tab=hilo` : undefined);
         this.tiempo.emitir(persona.id, 'notificacion', {
           id: aviso.id,
           titulo: entrada.titulo,
@@ -119,7 +142,10 @@ export class AvisosService {
       }
       if (destino.whatsapp && persona.celular && entrada.evento !== 'whatsapp_fallo') {
         try {
-          await this.cola.encolar('whatsapp', { destino: persona.celular, texto: `${entrada.titulo}. ${entrada.cuerpo}` });
+          await this.cola.encolar('whatsapp', {
+            destino: persona.celular,
+            texto: `${entrada.titulo}. ${entrada.cuerpo}`,
+          });
           await this.prisma.notificacionEntrega.create({
             data: { notificacionId: aviso.id, canal: 'WHATSAPP', estado: 'ENVIADO' },
           });

@@ -1,6 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { empresasDeAtencion } from '../tickets/empresa-atencion';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizarNombre } from '../actas/logo-empresa';
 
@@ -46,6 +47,51 @@ export class CatalogosService {
       where: { deletedAt: null, activo: true },
       orderBy: { nombre: 'asc' },
       include: { ubicaciones: { where: { deletedAt: null, activo: true } } },
+    });
+  }
+
+  /**
+   * Empresas entre las que la persona puede cambiar la vista («empresa activa»):
+   * - administrador del grupo: todas;
+   * - técnico: las de sus empresas asignadas (o las de sus servidores) y, si no tiene nada marcado, las de sus tickets;
+   * - los demás: ninguna (ven una sola empresa fija).
+   */
+  async empresasActivas(principal: { id: string; rol: string; externa?: boolean }) {
+    const elegir = { id: true, nombre: true, codigo: true, codigoEsculapio: true } as const;
+    if (principal.rol === 'ADMINISTRADOR' && !principal.externa) {
+      return this.prisma.sede.findMany({
+        where: { deletedAt: null, activo: true },
+        orderBy: { nombre: 'asc' },
+        select: elegir,
+      });
+    }
+    if (principal.rol !== 'TECNICO' || principal.externa) return [];
+    const persona = await this.prisma.usuario.findFirst({
+      where: { id: principal.id },
+      select: {
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+      },
+    });
+    const catalogo = persona?.servidoresAsignados.length
+      ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
+      : [];
+    const asignadas = empresasDeAtencion(persona ?? {}, catalogo);
+    if (asignadas.length > 0) {
+      return this.prisma.sede.findMany({
+        where: { deletedAt: null, activo: true, codigoEsculapio: { in: asignadas.map((fila) => fila.cod) } },
+        orderBy: { nombre: 'asc' },
+        select: elegir,
+      });
+    }
+    return this.prisma.sede.findMany({
+      where: {
+        deletedAt: null,
+        activo: true,
+        tickets: { some: { deletedAt: null, OR: [{ responsableId: principal.id }, { solicitanteId: principal.id }] } },
+      },
+      orderBy: { nombre: 'asc' },
+      select: elegir,
     });
   }
 
@@ -166,10 +212,7 @@ export class CatalogosService {
     });
   }
 
-  async editarTipoPersonal(
-    id: string,
-    entrada: { nombre?: string; celularPermitido?: boolean; activo?: boolean },
-  ) {
+  async editarTipoPersonal(id: string, entrada: { nombre?: string; celularPermitido?: boolean; activo?: boolean }) {
     return this.prisma.tipoPersonal.update({
       where: { id },
       data: {
@@ -182,7 +225,11 @@ export class CatalogosService {
   }
 
   prioridades() {
-    return this.prisma.prioridad.findMany({ where: { activo: true }, orderBy: { codigo: 'asc' }, include: { versiones: { orderBy: { version: 'desc' }, take: 5 } } });
+    return this.prisma.prioridad.findMany({
+      where: { activo: true },
+      orderBy: { codigo: 'asc' },
+      include: { versiones: { orderBy: { version: 'desc' }, take: 5 } },
+    });
   }
 
   async actualizarAns(
@@ -293,7 +340,9 @@ function actualizarIndiceLogos(carpeta: string, archivo: string, nombreSede: str
   const empresas = lista.empresas ?? [];
   const alias = nombreSede.trim();
   const clave = normalizarNombre(alias);
-  const existente = empresas.find((fila) => fila.logo === archivo || fila.nombres.some((n) => normalizarNombre(n) === clave));
+  const existente = empresas.find(
+    (fila) => fila.logo === archivo || fila.nombres.some((n) => normalizarNombre(n) === clave),
+  );
   if (existente) {
     existente.logo = basename(archivo);
     if (!existente.nombres.some((n) => normalizarNombre(n) === clave)) {

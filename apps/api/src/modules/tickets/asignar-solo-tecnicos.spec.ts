@@ -32,6 +32,7 @@ describe('asignación solo a técnicos', () => {
       rol: 'TECNICO',
       niveles: ['N1'],
       abiertos: 0,
+      empresas: [],
     });
   });
 

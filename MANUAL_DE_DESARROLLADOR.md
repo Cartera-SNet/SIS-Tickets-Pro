@@ -26,6 +26,10 @@ Roles: **SOLICITANTE**, **TECNICO**, **ADMINISTRADOR**. Hay personas «del grupo
 
 | Pieza | Tecnología | Dónde |
 |---|---|---|
+| 2026-12-16 | Notificaciones solo las necesarias: se retiran `ticket_creado` y `cambio_nivel`, se quitan avisos a administradores por cada validación/mensaje y a solicitantes por asignación; los mensajes seguidos se agrupan (`agrupar`). |
+| 2026-12-16 | Empresa activa junto al nombre (`ui/empresa-activa.tsx`, `GET /api/catalogos/empresas-activas`, `sedeId` en pendientes de Asignación, `?sede=` en el panel del técnico). |
+| 2026-12-16 | Empresa al crear el ticket (`sedeId` en `POST /api/tickets`, `GET /api/tickets/empresas-para-crear`) y «Asignar a» filtrado por la empresa del ticket. |
+| 2026-12-16 | Empresa de atención al asignar/escalar: migración `20261216110000_tickets_empresa_atencion`, regla `tickets/empresa-atencion.ts`, ventana `EmpresaAsignarModal`, aviso «Tienes el ticket X para (empresa)», «Empresa a atender» en el ticket y columna «Empresas» en Carga del equipo. |
 | API | NestJS 11 + Prisma 6 (PostgreSQL en Neon) | `apps/api` |
 | Web | React 19 + Vite + Ant Design 5 | `apps/web` |
 | Compartido | Permisos, roles y utilidades | `packages/shared` (se compila a `dist`: `npm run build -w @sis/shared`) |
@@ -83,6 +87,8 @@ Los permisos viven en `packages/shared/src/index.ts` (`PERMISOS`, `PERMISOS_POR_
 - Estados y transiciones: `tickets/maquina-estados.ts`. ANS: `tickets/ans.ts`. Escalamiento N1→N2→N3: `escalamiento.ts`. Vigilancia de plazos: `TicketsService.revisarPlazos` (por vencer, cierre automático, **aviso a administradores de tickets sin asignar más de 4 h**, configuración `horas_sin_asignar`).
 - Asignar: solo a técnicos con el nivel del ticket; un ticket `NUEVO/ESCALADO/REABIERTO` pasa a `ASIGNADO`.
 - **Técnico que se desactiva o deja de ser técnico:** `UsuariosController.liberarCasos` deja sus tickets abiertos sin responsable (`ASIGNADO`→`NUEVO`), anota `liberacion` en `historial` y avisa a los administradores (`casos_liberados`).
+- **Empresa de atención:** al asignar (`asignar`) o escalar (`escalar`) a un técnico se guarda la empresa para la que atiende (`tickets.empresa_atencion_servidor/cod/nombre`, migración `20261216110000_tickets_empresa_atencion`). La regla vive en `tickets/empresa-atencion.ts` (`empresasDeAtencion`, `elegirEmpresa`): opciones = empresas asignadas al técnico (o todas las de sus servidores); sin nada asignado o externo = no hay que elegir; con una sola se usa sin preguntar; con varias, si no llega elección se usa la empresa del propio ticket y, si no coincide, responde 400 «Elige la empresa de este ticket.». `GET asignacion/carga` devuelve `empresas` por técnico y `sedeCodigo` por ticket; los endpoints `POST :id/asignar` y `:id/escalar` aceptan `empresaServidor` y `empresaCod`. El aviso al técnico dice «Tienes el ticket X para C30 - Nombre» y el historial guarda `empresa`.
+- **Empresa al crear el ticket:** `POST /api/tickets` acepta `sedeId`; solo vale si está en `GET /api/tickets/empresas-para-crear` (`TicketsService.sedesPermitidasParaCrear`, regla pura `sedesParaCrear`: externo = la suya; administrador/técnico del grupo = todas las del grupo; solicitante = la suya + las asignadas en Esculapio). «Nuevo ticket» solo pregunta la empresa si hay más de una. Al asignar, la lista «Asignar a» muestra técnicos que atienden la empresa del ticket y, si el técnico la atiende, no se pregunta nada (la ventana `EmpresaAsignarModal` queda de respaldo).
 - Borrado de tickets: solo administradores del grupo; deja `ticket_borrado` en `historial`.
 - La lista `GET /api/tickets` devuelve `responsableId` y `solicitanteId` (para el filtro «Mis tickets»).
 - Marca para el administrador de casos que esperan técnico: una sola, **«Necesita técnico»** (`ui/asis.ts → marcaTecnicoPedido`), cuando ASIS derivó o la persona pidió técnico.
@@ -92,6 +98,8 @@ Los permisos viven en `packages/shared/src/index.ts` (`PERMISOS`, `PERMISOS_POR_
 `agente-ia/` y `tickets/asis-ticket*`. Debe ir directo al punto: máximo 60 palabras y 3 pasos en el chat del ticket, sin inventar; los textos base están en `agente-experto.ts` (`PROMPT_EXPERTO`), `conocimiento-ti.ts` y `asis-ticket.ts`. Los proveedores limitan `max_tokens` (`proveedores.ts`). Entrenamiento: `docs/asistente-conocimiento.md`.
 
 ## 9. Avisos y notificaciones
+
+**Regla: solo se avisa lo necesario** (2026-12-16). Técnico: le asignan/escalan un ticket (con la empresa), el solicitante responde, un ticket suyo por vencer. Solicitante: su ticket pasó a validación, o hay un mensaje en su ticket. Administrador: `sin_asignar_largo`, `tecnico_solicitado`, `casos_liberados`, actas y firmas; **no** por cada ticket nuevo, mensaje ni validación. Se retiraron los eventos `ticket_creado` y `cambio_nivel` (`EVENTOS_RETIRADOS` en `matriz.ts`: una matriz guardada que los traiga sigue siendo válida y se ignoran). `AvisosService.avisar` acepta `agrupar: { prefijo, titulo }`: si la persona aún no leyó un aviso con ese prefijo se actualiza ese en vez de crear otro (así los mensajes seguidos de un ticket son un solo aviso). Quien se asigna un ticket a sí mismo no recibe aviso. Antes de agregar un aviso nuevo, pregúntate: ¿alguien tiene que actuar?
 
 `notificaciones/avisos.service.ts` + matriz (`matriz.ts`, editable en Configuración → Matriz). Cada evento nuevo se agrega a `MATRIZ_DEFECTO` y a `EVENTOS_NUEVOS`, y se actualiza la prueba `matriz.spec.ts` (hoy 20 eventos). Los ganchos que dependen de `AuthService` viven en `aviso-usuario-nuevo.ts`. Eventos recientes: `casos_liberados`, `sin_asignar_largo`.
 
@@ -107,12 +115,15 @@ Todo va a la tabla `historial` (sin migración): `usuario` (rol/activo/niveles),
 - Bandeja (`TicketsPage.tsx`): filtros rápidos (Todos / Mis tickets / Vencidos / Sin asignar, con cifra), orden por columna y filtros recordados por persona en `localStorage` (`sis-filtros-tickets`).
 - Estilos de estos patrones: final de `diseno-final.css` (`.filtro-chip`, `.th-orden`, `.pantalla-vacia`, `.esqueleto`, `.franja-aviso`, `.celda-sub`).
 - ConfigProvider (`App.tsx`): `virtual={false}` y `popupMatchSelectWidth={false}` para que las listas se vean completas.
+- **Empresa activa** (`ui/empresa-activa.tsx`, `EmpresaActivaProvider` en `AppLayout`): filtro de vista guardado por persona en `localStorage` (`sis-empresa-activa:<id>`). Opciones desde `GET /api/catalogos/empresas-activas` (administrador del grupo: todas; técnico: sus empresas asignadas o las de sus tickets; el resto no tiene lista). La lista sale junto al nombre (escritorio) o arriba del contenido (celular, `.empresa-movil`). Se aplica en Inicio (`?sede=` del panel, también para técnicos), Tickets (`sedeId`), Asignación (filtra pendientes por `sedeId`), Inventario, Preventivo, Actas y Reportes (`?sede=`). **Aislamiento en el servidor:** `modules/auth/alcance-empresa.ts` (`sedeDeAlcance`): una persona de empresa externa queda siempre en su `sedeId` aunque pida otra; el grupo puede elegir. Inventario y Preventivo filtran por `equipo.sedeId` (los esquemas por `empresa.sedes`), Actas por `ticket.sedeId`/`orden.equipo.sedeId` (`actas/alcance-actas.ts`, y `FirmaService.asegurarEmpresa` para detalle, PDF y firmas), Reportes por `ticket.sedeId`. Pruebas: `alcance-empresa.spec`, `inventario-empresa.spec`, `preventivo-empresa.spec`, `alcance-actas.spec`, `firma-empresa.spec`, `reportes-empresa.spec`.
+- `components/EmpresaAsignarModal.tsx` (`useElegirEmpresa`): ventana centrada para elegir la empresa del ticket; devuelve `{}` si no hay nada que elegir, la elección, o `null` si se cancela. Se usa en Asignación y en el detalle del ticket (asignar, tomar y escalar).
 - Tablas de datos de personas externas: la de «Personas» junta correo y usuario en una celda (`.celda-sub`) para verse compacta.
 
 ## 12. Registro de cambios (lo más nuevo arriba)
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-16 | Inventario, Preventivo, Actas y Reportes limitados por empresa en el servidor (`?sede=` con la «Empresa activa» para el grupo; la empresa externa queda siempre en la suya) y pruebas de aislamiento. Sin migraciones ni variables. |
 | 2026-12-16 | Cierre de sesión tras 24 h sin uso (no aplica a administradores): migración `20261216100000_sesiones_ultima_actividad`, regla en `resolver`, evento de log `sesion_inactiva`. |
 | 2026-12-16 | Pantallas vacías con `PantallaVacia` en todas las pantallas de lista (Asignación, Dominios, Empresas externas, Descartes, Actas, Notificaciones, Conocimiento, Plantillas, Matriz, Agente). |
 | 2026-12-16 | Se crea este manual y su regla (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`, `npm run verificar:manuales`). Marca única «Necesita técnico»; la marca va debajo del nombre en el cuadro Responsable. Tabla de Personas externas compacta (correo y usuario en una celda). |

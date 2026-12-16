@@ -29,7 +29,12 @@ export function prioridadPorImpacto(impacto: {
   return 'BAJA';
 }
 
-export function sumarTiempoHabil(desde: Date, valor: number, unidad: Unidad, horario: HorarioHabil = HORARIO_DEFECTO): Date {
+export function sumarTiempoHabil(
+  desde: Date,
+  valor: number,
+  unidad: Unidad,
+  horario: HorarioHabil = HORARIO_DEFECTO,
+): Date {
   const minutos = aMinutosHabiles(valor, unidad, horario);
   let cursor = new Date(desde.getTime());
   cursor = saltarAHorario(cursor, horario);

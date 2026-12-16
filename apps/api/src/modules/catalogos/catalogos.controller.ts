@@ -152,6 +152,13 @@ export class CatalogosController {
     return this.catalogos.sedes();
   }
 
+  /** Empresas entre las que la persona puede cambiar su vista (junto a su nombre). */
+  @Get('empresas-activas')
+  empresasActivas(@Req() peticion: Request) {
+    const usuario = peticion.usuario!;
+    return this.catalogos.empresasActivas({ id: usuario.id, rol: usuario.rol, externa: usuario.externa });
+  }
+
   @Post('sedes')
   @CualquierPermiso('catalogos.editar')
   crearSede(@Body() cuerpo: NombreDto) {
@@ -198,7 +205,8 @@ export class CatalogosController {
 
   @Get('areas')
   areas(@Req() peticion: Request) {
-    const sedeId = typeof peticion.query.sedeId === 'string' && peticion.query.sedeId ? peticion.query.sedeId : undefined;
+    const sedeId =
+      typeof peticion.query.sedeId === 'string' && peticion.query.sedeId ? peticion.query.sedeId : undefined;
     return this.catalogos.areas(sedeId);
   }
 

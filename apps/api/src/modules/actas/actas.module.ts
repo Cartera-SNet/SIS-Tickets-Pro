@@ -5,6 +5,8 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { dondeActas } from './alcance-actas';
 import { dondeTickets, type Principal, type RolAcceso } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import { ConfiguracionModule } from '../configuracion/configuracion.module';
@@ -81,19 +83,25 @@ export class ActasService {
     return this.desdeOrden(actor, entrada.ordenId!, entrada);
   }
 
-  async listar(texto?: string) {
+  async listar(actor: Principal, texto?: string, empresaElegida?: string) {
     const horasPlazo = await this.configuracion.numero('plazo_cierre_sin_firma_horas', 48);
     const q = texto?.trim();
+    const alcance = dondeActas(actor, empresaElegida) as Prisma.ActaWhereInput;
     const filas = await this.prisma.acta.findMany({
       where: q
         ? {
-            OR: [
-              { numero: { contains: q, mode: 'insensitive' } },
-              { ticket: { numero: { contains: q, mode: 'insensitive' } } },
-              { orden: { numero: { contains: q, mode: 'insensitive' } } },
+            AND: [
+              alcance,
+              {
+                OR: [
+                  { numero: { contains: q, mode: 'insensitive' } },
+                  { ticket: { numero: { contains: q, mode: 'insensitive' } } },
+                  { orden: { numero: { contains: q, mode: 'insensitive' } } },
+                ],
+              },
             ],
           }
-        : undefined,
+        : alcance,
       orderBy: { createdAt: 'desc' },
       take: 40,
       select: {
@@ -262,8 +270,8 @@ export class ActasService {
   }
 
   private async desdeOrden(actor: Principal, ordenId: string, entrada: GenerarActaDto) {
-    const orden = await this.prisma.ordenPreventiva.findUnique({
-      where: { id: ordenId },
+    const orden = await this.prisma.ordenPreventiva.findFirst({
+      where: { id: ordenId, ...(actor.externa ? { equipo: { sedeId: sedeDeAlcance(actor)! } } : {}) },
       include: {
         equipo: { include: { sede: true, ubicacion: true, responsable: true, empresa: true } },
         plan: { select: { checklist: true } },
@@ -348,7 +356,19 @@ export class ActasController {
   @CualquierPermiso('actas.firmar', 'reportes.ver')
   listar(@Req() peticion: Request) {
     const q = typeof peticion.query.q === 'string' ? peticion.query.q : undefined;
-    return this.actas.listar(q);
+    const sede = typeof peticion.query.sede === 'string' ? peticion.query.sede : undefined;
+    const usuario = peticion.usuario!;
+    return this.actas.listar(
+      {
+        id: usuario.id,
+        rol: usuario.rol as RolAcceso,
+        sedeId: usuario.sedeId,
+        niveles: usuario.niveles,
+        externa: usuario.externa,
+      },
+      q,
+      sede,
+    );
   }
 
   @Post()

@@ -1,8 +1,7 @@
-import { Button, Select } from 'antd';
-import { useEffect, useState } from 'react';
+import { Button } from 'antd';
 import { useNavigate, useOutletContext } from 'react-router-dom';
-import { api, type Sesion } from '../api/http';
-import { etiquetaEmpresa } from '../ui/empresa';
+import { type Sesion } from '../api/http';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { InicioAdmin } from './inicio/InicioAdmin';
 import { InicioSolicitante } from './inicio/InicioSolicitante';
 import { InicioTecnico } from './inicio/InicioTecnico';
@@ -21,21 +20,10 @@ function primerNombre(sesion: Sesion): string {
   return base.split(/\s+/)[0] ?? base;
 }
 
-type SedeLista = { id: string; nombre: string; codigo?: string | null; codigoEsculapio?: string | null };
-
 export function InicioPage() {
   const sesion = useOutletContext<Sesion | null>();
   const navigate = useNavigate();
-  const [sede, setSede] = useState('');
-  const [sedes, setSedes] = useState<SedeLista[]>([]);
-  const esAdmin = sesion?.rol === 'ADMINISTRADOR';
-
-  useEffect(() => {
-    if (!esAdmin || sesion?.externa) return;
-    api<SedeLista[]>('/api/catalogos/sedes')
-      .then(setSedes)
-      .catch(() => setSedes([]));
-  }, [esAdmin]);
+  const { sedeId: sede } = useEmpresaActiva();
 
   if (!sesion) return null;
 
@@ -52,21 +40,6 @@ export function InicioPage() {
           <p>{SUBTITULO[sesion.rol] ?? ''}</p>
         </div>
         <div className="hero-acciones">
-          {esAdmin && !sesion.externa && sedes.length > 1 && (
-            <Select
-              value={sede}
-              onChange={setSede}
-              aria-label="Empresa"
-              style={{ minWidth: 200 }}
-              options={[
-                { value: '', label: 'Todas las empresas' },
-                ...sedes.map((fila) => ({
-                  value: fila.id,
-                  label: etiquetaEmpresa({ sedeNombre: fila.nombre, sedeCodigo: fila.codigoEsculapio ?? fila.codigo }),
-                })),
-              ]}
-            />
-          )}
           {puedeAsignar && <Button onClick={() => navigate('/tickets/asignacion')}>Asignar tickets</Button>}
           {puedeReportes && <Button onClick={() => navigate('/reportes')}>Ver reportes</Button>}
           {puedeCrear && (

@@ -12,11 +12,13 @@ import {
   Post,
   Put,
   Query,
+  Req,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import type { Request } from 'express';
 import { memoryStorage } from 'multer';
 import {
   IsArray,
@@ -35,6 +37,7 @@ import {
 import { Type } from 'class-transformer';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
@@ -170,9 +173,9 @@ function valorTexto(valor: unknown): string {
 export class InventarioService {
   constructor(private readonly prisma: PrismaService) {}
 
-  empresas() {
+  empresas(sedeId?: string) {
     return this.prisma.empresa.findMany({
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...(sedeId ? { sedes: { some: { id: sedeId } } } : {}) },
       orderBy: { nombre: 'asc' },
       include: {
         _count: { select: { esquemas: true, sedes: true, equipos: true } },
@@ -184,7 +187,10 @@ export class InventarioService {
     const codigo = entrada.codigo.trim().toUpperCase();
     const existe = await this.prisma.empresa.findFirst({ where: { codigo, deletedAt: null } });
     if (existe) {
-      throw new HttpException({ code: 'conflict', message: 'Ya existe una empresa con ese código.' }, HttpStatus.CONFLICT);
+      throw new HttpException(
+        { code: 'conflict', message: 'Ya existe una empresa con ese código.' },
+        HttpStatus.CONFLICT,
+      );
     }
     const empresa = await this.prisma.empresa.create({
       data: { codigo, nombre: entrada.nombre.trim() },
@@ -193,11 +199,12 @@ export class InventarioService {
     return { empresa, esquema };
   }
 
-  async esquemas(empresaId?: string) {
+  async esquemas(empresaId?: string, sedeId?: string) {
     return this.prisma.inventarioEsquema.findMany({
       where: {
         deletedAt: null,
         ...(empresaId ? { empresaId } : {}),
+        ...(sedeId ? { empresa: { sedes: { some: { id: sedeId } } } } : {}),
       },
       orderBy: { nombre: 'asc' },
       include: {
@@ -208,9 +215,13 @@ export class InventarioService {
     });
   }
 
-  async esquema(id: string) {
+  async esquema(id: string, sedeId?: string) {
     const esquema = await this.prisma.inventarioEsquema.findFirst({
-      where: { id, deletedAt: null },
+      where: {
+        id,
+        deletedAt: null,
+        ...(sedeId ? { empresa: { sedes: { some: { id: sedeId } } } } : {}),
+      },
       include: {
         empresa: { select: { id: true, codigo: true, nombre: true } },
         campos: { orderBy: { orden: 'asc' } },
@@ -273,16 +284,25 @@ export class InventarioService {
     for (const campo of campos) {
       const clave = slugify(campo.clave || campo.etiqueta);
       if (!clave) {
-        throw new HttpException({ code: 'validation_error', message: 'Cada campo necesita una clave válida.' }, HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          { code: 'validation_error', message: 'Cada campo necesita una clave válida.' },
+          HttpStatus.BAD_REQUEST,
+        );
       }
       if (claves.has(clave)) {
-        throw new HttpException({ code: 'validation_error', message: `Clave duplicada: ${clave}` }, HttpStatus.BAD_REQUEST);
+        throw new HttpException(
+          { code: 'validation_error', message: `Clave duplicada: ${clave}` },
+          HttpStatus.BAD_REQUEST,
+        );
       }
       claves.add(clave);
       if (campo.rolSistema !== 'NINGUNO') {
         if (rolesUsados.has(campo.rolSistema)) {
           throw new HttpException(
-            { code: 'validation_error', message: `El rol de sistema ${campo.rolSistema} solo puede usarse en un campo.` },
+            {
+              code: 'validation_error',
+              message: `El rol de sistema ${campo.rolSistema} solo puede usarse en un campo.`,
+            },
             HttpStatus.BAD_REQUEST,
           );
         }
@@ -321,10 +341,11 @@ export class InventarioService {
     return this.esquema(esquemaId);
   }
 
-  async listarEquipos(empresaId?: string, esquemaId?: string) {
+  async listarEquipos(empresaId?: string, esquemaId?: string, sedeId?: string) {
     return this.prisma.equipo.findMany({
       where: {
         deletedAt: null,
+        ...(sedeId ? { sedeId } : {}),
         ...(empresaId ? { empresaId } : {}),
         ...(esquemaId ? { esquemaId } : {}),
       },
@@ -356,7 +377,10 @@ export class InventarioService {
         where: { id: sedeIdExplicit, deletedAt: null, OR: [{ empresaId }, { empresaId: null }] },
       });
       if (!sede) {
-        throw new HttpException({ code: 'not_found', message: 'No se encontró la sede indicada.' }, HttpStatus.NOT_FOUND);
+        throw new HttpException(
+          { code: 'not_found', message: 'No se encontró la sede indicada.' },
+          HttpStatus.NOT_FOUND,
+        );
       }
       return sede;
     }
@@ -367,7 +391,10 @@ export class InventarioService {
         orderBy: { nombre: 'asc' },
       });
       if (!primera) {
-        throw new HttpException({ code: 'not_found', message: 'No hay sedes para asociar el equipo.' }, HttpStatus.NOT_FOUND);
+        throw new HttpException(
+          { code: 'not_found', message: 'No hay sedes para asociar el equipo.' },
+          HttpStatus.NOT_FOUND,
+        );
       }
       return primera;
     }
@@ -385,16 +412,15 @@ export class InventarioService {
       },
     });
     if (!sede) {
-      throw new HttpException({ code: 'validation_error', message: `No se reconoció la sede "${texto}".` }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: `No se reconoció la sede "${texto}".` },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     return sede;
   }
 
-  private async mapearValoresAEquipo(
-    esquemaId: string,
-    valores: Record<string, unknown>,
-    sedeIdExplicit?: string,
-  ) {
+  private async mapearValoresAEquipo(esquemaId: string, valores: Record<string, unknown>, sedeIdExplicit?: string) {
     const esquema = await this.esquema(esquemaId);
     const atributos: Record<string, unknown> = {};
     let placa = '';
@@ -480,8 +506,10 @@ export class InventarioService {
     };
   }
 
-  async crearEquipo(entrada: CrearEquipoDinamicoDto) {
-    const data = await this.mapearValoresAEquipo(entrada.esquemaId, entrada.valores, entrada.sedeId);
+  /** Con `soloSede` (personas de una empresa externa) el equipo solo se crea en su empresa. */
+  async crearEquipo(entrada: CrearEquipoDinamicoDto, soloSede?: string) {
+    if (soloSede) await this.esquema(entrada.esquemaId, soloSede);
+    const data = await this.mapearValoresAEquipo(entrada.esquemaId, entrada.valores, soloSede ?? entrada.sedeId);
     return this.prisma.equipo.create({ data });
   }
 
@@ -571,7 +599,10 @@ export class InventarioService {
       } catch (error) {
         errores.push({
           fila: indice,
-          mensaje: error instanceof HttpException ? String((error.getResponse() as { message?: string }).message ?? error.message) : 'Fila inválida',
+          mensaje:
+            error instanceof HttpException
+              ? String((error.getResponse() as { message?: string }).message ?? error.message)
+              : 'Fila inválida',
         });
       }
     }
@@ -597,8 +628,8 @@ export class InventarioController {
 
   @Get('empresas')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  empresas() {
-    return this.inventario.empresas();
+  empresas(@Req() peticion: Request, @Query('sede') sede?: string) {
+    return this.inventario.empresas(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Post('empresas')
@@ -609,14 +640,15 @@ export class InventarioController {
 
   @Get('esquemas')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  esquemas(@Query('empresaId') empresaId?: string) {
-    return this.inventario.esquemas(empresaId);
+  esquemas(@Req() peticion: Request, @Query('empresaId') empresaId?: string, @Query('sede') sede?: string) {
+    return this.inventario.esquemas(empresaId, sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('esquemas/:id')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  esquema(@Param('id', ParseUUIDPipe) id: string) {
-    return this.inventario.esquema(id);
+  esquema(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    const usuario = peticion.usuario!;
+    return this.inventario.esquema(id, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Post('esquemas')
@@ -633,14 +665,20 @@ export class InventarioController {
 
   @Get('equipos')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  equipos(@Query('empresaId') empresaId?: string, @Query('esquemaId') esquemaId?: string) {
-    return this.inventario.listarEquipos(empresaId, esquemaId);
+  equipos(
+    @Req() peticion: Request,
+    @Query('empresaId') empresaId?: string,
+    @Query('esquemaId') esquemaId?: string,
+    @Query('sede') sede?: string,
+  ) {
+    return this.inventario.listarEquipos(empresaId, esquemaId, sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Post('equipos')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar')
-  crearEquipo(@Body() cuerpo: CrearEquipoDinamicoDto) {
-    return this.inventario.crearEquipo(cuerpo);
+  crearEquipo(@Req() peticion: Request, @Body() cuerpo: CrearEquipoDinamicoDto) {
+    const usuario = peticion.usuario!;
+    return this.inventario.crearEquipo(cuerpo, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Post('importar/preview')
@@ -656,15 +694,19 @@ export class InventarioController {
     },
   ) {
     if (!archivo?.buffer?.length) {
-      throw new HttpException({ code: 'validation_error', message: 'Adjunta un Excel (.xlsx o .xls).' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'Adjunta un Excel (.xlsx o .xls).' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     if (!cuerpo.esquemaId) {
-      throw new HttpException({ code: 'validation_error', message: 'Indica el esquema destino.' }, HttpStatus.BAD_REQUEST);
+      throw new HttpException(
+        { code: 'validation_error', message: 'Indica el esquema destino.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const reemplazar =
-      cuerpo.reemplazarEsquema === true ||
-      cuerpo.reemplazarEsquema === 'true' ||
-      cuerpo.reemplazarEsquema === '1';
+      cuerpo.reemplazarEsquema === true || cuerpo.reemplazarEsquema === 'true' || cuerpo.reemplazarEsquema === '1';
     return this.inventario.previsualizarExcel(archivo.buffer, cuerpo.esquemaId, {
       hoja: cuerpo.hoja,
       reemplazarEsquema: reemplazar,

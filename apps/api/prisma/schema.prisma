@@ -546,6 +546,10 @@ model Ticket {
   descripcion                     String         @db.Text
   sedeId                          String?        @map("sede_id") @db.Uuid
   sede                            Sede?          @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  /// Empresa de Esculapio para la que el técnico atiende este ticket (se elige al asignarlo).
+  empresaAtencionServidor         String?        @map("empresa_atencion_servidor")
+  empresaAtencionCod              String?        @map("empresa_atencion_cod")
+  empresaAtencionNombre           String?        @map("empresa_atencion_nombre")
   ubicacionId                     String?        @map("ubicacion_id") @db.Uuid
   ubicacion                       Ubicacion?     @relation(fields: [ubicacionId], references: [id], onDelete: Restrict)
   equipoId                        String?        @map("equipo_id") @db.Uuid

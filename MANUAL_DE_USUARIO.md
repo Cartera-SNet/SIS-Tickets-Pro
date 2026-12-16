@@ -36,6 +36,7 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 ### Crear un ticket
 
 - Entre a «Nuevo ticket». Escriba un título corto (sale siempre en mayúsculas) y cuente qué está pasando: qué falló y en qué equipo o lugar.
+- Si puede abrir tickets para más de una empresa, elija la «Empresa» (sale marcada la suya). Si solo tiene una, no se le pregunta.
 - Elija su área. Si quiere, adjunte fotos, capturas o un PDF (hasta 5 archivos).
 - Toque «Enviar caso». Le damos un número de ticket y ASIS empieza a atenderlo en la conversación.
 - El nombre y el serial del equipo se llenan solos cuando el computador tiene instalado el script de SIS; si no, puede continuar igual.
@@ -76,6 +77,8 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
+- Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
 
 ### ASIS en su ticket
 
@@ -171,6 +174,8 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
+- Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
 
 ### ASIS, su asistente de TI
 
@@ -213,9 +218,9 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 ### Asignar tickets y niveles
 
-- En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). En la lista de cada ticket solo salen técnicos de su mismo nivel, con su nombre. Los administradores no reciben tickets. Abajo, «Carga del equipo» dice de cada persona si es del grupo o externa, su rol, sus niveles y cuántos casos abiertos tiene.
+- En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). En la lista de cada ticket solo salen técnicos de su mismo nivel que atienden la empresa del ticket, con su nombre. Los administradores no reciben tickets. Si el técnico atiende varias empresas y ninguna es la del ticket, sale una ventana «¿Para qué empresa es este ticket?»: elija la empresa y pulse «Asignar»; la ventana sale igual al escalar o asignar desde el ticket. Si atiende una sola o todas, se asigna directo. Al técnico le llega el aviso «Tienes el ticket … para (empresa)», y en el ticket aparece «Empresa a atender». Abajo, «Carga del equipo» dice de cada persona si es del grupo o externa, su rol, sus niveles, sus empresas y cuántos casos abiertos tiene.
 - Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.
-- El solicitante y el técnico reciben el aviso en cuanto asigna.
+- El técnico recibe el aviso en cuanto asigna («Tienes el ticket … para (empresa)»). El solicitante ve quién lo atiende dentro del ticket, sin aviso.
 - Si un técnico se desactiva o deja de ser técnico, sus casos abiertos quedan sin asignar y los administradores reciben un aviso para repartirlos. Si un caso lleva más de 4 horas sin responsable, también les llega un aviso (una vez al día).
 - Borrar tickets (solo administradores): marque los casos con la casilla de la izquierda, o use «Borrar todo», y toque «Borrar seleccionados». Escriba «Confirmar» para continuar. Lo mismo vale en «Tickets». Los tickets borrados dejan de verse, pero quedan guardados con quién los borró y cuándo.
 
@@ -274,7 +279,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio. Una persona externa con rol administrador no ve «Base de conocimiento», «Configuración» ni «Reportes», no puede borrar tickets y solo ve los tickets de su propia empresa. La clave temporal vale 3 días: pasado ese tiempo hay que darle otra. Después de 5 intentos fallidos el ingreso se bloquea 15 minutos y queda anotado en el historial.
 - Dominios permitidos: lista de los dominios de correo de empresas externas que pueden ingresar con Google (las empresas del grupo no usan Google). Con «Nuevo dominio» escriba el dominio y elija la empresa externa: quienes se registren con ese correo quedan en ella. «Desactivar» detiene el ingreso de ese dominio sin borrarlo y «Quitar» lo borra. Los correos públicos (como Gmail u Outlook) no se pueden agregar. Quienes se registran por primera vez entran como solicitantes y, según el ajuste de aprobación, un administrador debe aprobarlos.
 - Historial de cambios: lo último que se cambió en cuentas (rol, activar o desactivar), claves temporales entregadas, bloqueos de ingreso y tickets borrados, con quién lo hizo y cuándo. Use los botones de arriba para ver solo un tipo.
-- Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.
+- Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben los casos sin técnico por más de 4 horas, los casos que ASIS deriva a un técnico, los casos liberados, las actas firmadas y las firmas rechazadas; no reciben un aviso por cada ticket nuevo ni por cada mensaje. Los eventos «Ticket creado» y «Cambio de nivel» ya no existen.
 - Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.
 - El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.
 
@@ -292,6 +297,8 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
+- Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
 
 ### ASIS, su asistente de TI
 

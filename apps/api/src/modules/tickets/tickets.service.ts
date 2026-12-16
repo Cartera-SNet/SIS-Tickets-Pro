@@ -12,6 +12,7 @@ import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
 import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
+import { elegirEmpresa, empresasDeAtencion, etiquetaEmpresa, sedesParaCrear } from './empresa-atencion';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
@@ -169,6 +170,8 @@ export class TicketsService {
       asisAtiende?: boolean;
       descripcion: string;
       ubicacionId?: string;
+      /** Empresa para la que se abre el ticket (si la persona puede elegir). */
+      sedeId?: string;
       areaId?: string;
       equipoId?: string;
       equipoNombre?: string;
@@ -248,6 +251,15 @@ export class TicketsService {
       ).slice(0, 120),
     );
     const asisAtiende = Boolean(entrada.asisAtiende);
+    if (entrada.sedeId) {
+      const permitidas = await this.sedesPermitidasParaCrear(solicitanteId);
+      if (!permitidas.some((sede) => sede.id === entrada.sedeId)) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'No puedes abrir un ticket para esa empresa.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
     const solicitante = await this.prisma.usuario.findFirst({
       where: { id: solicitanteId },
       select: { id: true, nombre: true },
@@ -266,14 +278,16 @@ export class TicketsService {
           where: { id: solicitanteId },
           select: { sedeId: true },
         });
-        if (solicitante?.sedeId) {
+        // La empresa elegida al crear manda; si no hay, la de la persona.
+        const sedeDestino = entrada.sedeId || solicitante?.sedeId;
+        if (sedeDestino) {
           ubicacion = await tx.ubicacion.findFirst({
-            where: { sedeId: solicitante.sedeId, deletedAt: null, activo: true },
+            where: { sedeId: sedeDestino, deletedAt: null, activo: true },
             orderBy: { createdAt: 'asc' },
           });
           if (!ubicacion) {
             ubicacion = await tx.ubicacion.create({
-              data: { sedeId: solicitante.sedeId, nombre: 'General' },
+              data: { sedeId: sedeDestino, nombre: 'General' },
             });
           }
         }
@@ -374,35 +388,8 @@ export class TicketsService {
         prioridad: codigo,
       };
     });
-    const admins = await this.prisma.usuario.findMany({
-      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-      select: { id: true },
-    });
-    await this.avisos
-      .avisar({
-        evento: 'ticket_creado',
-        usuarios: [solicitanteId],
-        titulo: `${creado.numero} fue creado`,
-        cuerpo: 'Tu caso quedó registrado.',
-        clave: () => `ticket_creado:${creado.id}:solicitante`,
-        ticketId: creado.id,
-        enlace: `/tickets/${creado.id}`,
-      })
-      .catch(() => undefined);
-    // Si ASIS atiende primero, los administradores se enteran cuando hace falta un técnico.
-    if (admins.length && !asisAtiende) {
-      await this.avisos
-        .avisar({
-          evento: 'ticket_creado',
-          usuarios: admins.map((admin) => admin.id),
-          titulo: `Nuevo ticket ${creado.numero}`,
-          cuerpo: `${creado.titulo}. Requiere asignación.`,
-          clave: (usuarioId) => `ticket_creado:${creado.id}:admin:${usuarioId}`,
-          ticketId: creado.id,
-          enlace: `/tickets/${creado.id}`,
-        })
-        .catch(() => undefined);
-    }
+    // Sin aviso por cada ticket nuevo: el solicitante ya sabe que lo creó y los administradores ven las cifras de
+    // «Asignación»; si pasa mucho tiempo sin técnico, reciben el aviso «sin asignar».
 
     const payloadBandeja = {
       id: creado.id,
@@ -421,10 +408,39 @@ export class TicketsService {
     if (creado.sedeId) {
       this.tiempo.emitirSede(creado.sedeId, 'ticket:creado', payloadBandeja);
     }
-    for (const admin of admins) {
-      this.tiempo.emitir(admin.id, 'ticket:creado', payloadBandeja);
+    // La bandeja de los administradores se refresca en vivo (no es un aviso, no suena ni queda en la campana).
+    for (const adminId of await this.avisos.idsAdministradores()) {
+      this.tiempo.emitir(adminId, 'ticket:creado', payloadBandeja);
     }
     return creado;
+  }
+
+  /** Empresas para las que esta persona puede abrir un ticket (ver `sedesParaCrear`). */
+  async sedesPermitidasParaCrear(usuarioId: string) {
+    const persona = await this.prisma.usuario.findFirst({
+      where: { id: usuarioId },
+      select: {
+        rol: true,
+        externa: true,
+        sedeId: true,
+        empresasAsignadas: { select: { empresaCod: true } },
+      },
+    });
+    if (!persona) return [];
+    const sedes = await this.prisma.sede.findMany({
+      where: { deletedAt: null, activo: true },
+      orderBy: { nombre: 'asc' },
+      select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
+    });
+    const ids = sedesParaCrear(
+      persona,
+      sedes,
+      persona.empresasAsignadas.map((fila) => fila.empresaCod),
+    );
+    return ids
+      .map((id) => sedes.find((sede) => sede.id === id))
+      .filter((sede): sede is (typeof sedes)[number] => Boolean(sede))
+      .map(({ id, nombre, codigoEsculapio }) => ({ id, nombre, codigoEsculapio, porDefecto: id === persona.sedeId }));
   }
 
   async cambiarEstado(
@@ -501,17 +517,6 @@ export class TicketsService {
         })
         .catch(() => undefined);
       this.tiempo.emitir(ticket.solicitanteId, 'ticket:resuelto', payload);
-      const admins = await this.avisos.idsAdministradores([ticket.solicitanteId, actor.id]);
-      await this.avisos
-        .avisar({
-          evento: 'ticket_resuelto',
-          usuarios: admins,
-          titulo: `${ticket.numero} pasó a validación`,
-          cuerpo: 'El técnico terminó el caso y espera que el solicitante confirme.',
-          ticketId: ticket.id,
-          clave: (usuarioId) => `resuelto:${ticket.id}:${usuarioId}:${Date.now()}`,
-        })
-        .catch(() => undefined);
     }
     return payload;
   }
@@ -646,6 +651,7 @@ export class TicketsService {
         cuerpo: contenido.trim().slice(0, 160),
         clave: () => `msg:${ticketId}:${mensaje.id}`,
         ticketId,
+        agrupar: { prefijo: `msg:${ticketId}:`, titulo: `Mensajes nuevos en ${ticket.numero}` },
       })
       .catch(() => undefined);
     // Mientras ASIS atiende el caso, contesta a lo que escribe la persona.
@@ -655,7 +661,7 @@ export class TicketsService {
     return payload;
   }
 
-  /** Solicitante, responsable y admins de la sede (excepto quien escribe). */
+  /** Solicitante y responsable (excepto quien escribe). */
   private async destinosChat(ticketId: string, autorId: string): Promise<string[]> {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, deletedAt: null },
@@ -671,15 +677,7 @@ export class TicketsService {
     if (ticket.responsableId && ticket.responsableId !== autorId) {
       destinos.add(ticket.responsableId);
     }
-    const admins = await this.prisma.usuario.findMany({
-      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-      select: { id: true },
-    });
-    for (const admin of admins) {
-      if (admin.id !== autorId) {
-        destinos.add(admin.id);
-      }
-    }
+    // Los administradores ven el hilo en el ticket; no reciben un aviso por cada mensaje.
     return [...destinos];
   }
 
@@ -811,6 +809,7 @@ export class TicketsService {
         cuerpo: contenido.slice(0, 160),
         clave: () => `msg:${ticketId}:${mensaje.id}`,
         ticketId,
+        agrupar: { prefijo: `msg:${ticketId}:`, titulo: `Mensajes nuevos en ${ticket.numero}` },
       })
       .catch(() => undefined);
 
@@ -1072,12 +1071,9 @@ export class TicketsService {
       }
       if (ticket.fechaObjetivoSolucion && estaPorVencer(ticket.fechaObjetivoSolucion, ahora, 30, ticket.estado)) {
         const eventoBase = `por_vencer:${ticket.id}`;
-        const destinos = [ticket.responsableId].filter((id): id is string => Boolean(id));
-        const admins = await this.prisma.usuario.findMany({
-          where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-          select: { id: true },
-        });
-        for (const usuarioId of [...destinos, ...admins.map((admin) => admin.id)]) {
+        // Lo recibe quien tiene el caso; si nadie lo tiene, los administradores.
+        const destinos = ticket.responsableId ? [ticket.responsableId] : await this.avisos.idsAdministradores();
+        for (const usuarioId of destinos) {
           const evento = `${eventoBase}:${usuarioId}`;
           const existe = await this.prisma.notificacion.findFirst({ where: { evento } });
           if (!existe) {
@@ -1137,11 +1133,12 @@ export class TicketsService {
       observacion?: string;
       motivo?: string;
       acciones?: string;
+      empresa?: { servidor: string; cod: string };
     },
   ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
-      include: { prioridad: true, solicitante: true },
+      include: { prioridad: true, solicitante: true, sede: { select: { codigoEsculapio: true } } },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
@@ -1165,6 +1162,10 @@ export class TicketsService {
         rol: 'TECNICO',
         niveles: { some: { nivel: entrada.nivelDestino } },
       },
+      include: {
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+      },
     });
     if (!responsable) {
       throw new HttpException(
@@ -1172,6 +1173,16 @@ export class TicketsService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    const catalogo = await this.catalogoSiHaceFalta([responsable]);
+    const eleccion = elegirEmpresa(
+      empresasDeAtencion(responsable, catalogo),
+      entrada.empresa,
+      ticket.sede?.codigoEsculapio,
+    );
+    if (!eleccion.ok) {
+      throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);
+    }
+    const empresa = eleccion.empresa;
     await this.prisma.escalamiento.create({
       data: {
         ticketId,
@@ -1191,6 +1202,9 @@ export class TicketsService {
         estado,
         responsableId: responsable.id,
         asisEstado: veniaDeAsis ? null : undefined,
+        empresaAtencionServidor: empresa?.servidor ?? null,
+        empresaAtencionCod: empresa?.cod ?? null,
+        empresaAtencionNombre: empresa?.nombre ?? null,
       },
     });
     if (veniaDeAsis) {
@@ -1208,18 +1222,27 @@ export class TicketsService {
           responsableId: responsable.id,
           responsableNombre: responsable.nombre,
           asignadoPorId: actor.id,
+          empresa: empresa ? etiquetaEmpresa(empresa) : null,
           observacion,
         },
       },
     });
-    const adminsEscalamiento = await this.avisos.idsAdministradores([ticket.solicitanteId, responsable.id, actor.id]);
-    await this.avisos.avisar({
-      evento: 'cambio_nivel',
-      usuarios: [ticket.solicitanteId, responsable.id, ...adminsEscalamiento],
-      titulo: `${ticket.numero} escaló a ${entrada.nivelDestino}`,
-      cuerpo: `Quedó asignado a ${responsable.nombre}.`,
-      clave: () => `nivel:${ticketId}:${entrada.nivelDestino}:${Date.now()}`,
-    });
+    // Solo el técnico que recibe el caso recibe aviso.
+    if (responsable.id !== actor.id) {
+      await this.avisos
+        .avisar({
+          evento: 'ticket_asignado',
+          usuarios: [responsable.id],
+          titulo: empresa
+            ? `Tienes el ticket ${ticket.numero} para ${etiquetaEmpresa(empresa)}`
+            : `${ticket.numero} escaló a ${entrada.nivelDestino} y es tuyo`,
+          cuerpo: ticket.titulo,
+          clave: () => `nivel:${ticketId}:${entrada.nivelDestino}:${Date.now()}`,
+          ticketId,
+          enlace: `/tickets/${ticketId}`,
+        })
+        .catch(() => undefined);
+    }
     this.tiempo.emitir(responsable.id, 'ticket:asignado', {
       ticketId,
       numero: ticket.numero,
@@ -1282,7 +1305,8 @@ export class TicketsService {
         nivel: true,
         estado: true,
         asisEstado: true,
-        sede: { select: { nombre: true } },
+        sedeId: true,
+        sede: { select: { nombre: true, codigoEsculapio: true } },
       },
       take: 50,
     });
@@ -1303,6 +1327,8 @@ export class TicketsService {
         rol: true,
         externa: true,
         sede: { select: { nombre: true } },
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
         niveles: true,
         ticketsAsignados: {
           where: { deletedAt: null, estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] } },
@@ -1310,6 +1336,7 @@ export class TicketsService {
         },
       },
     });
+    const catalogo = await this.catalogoSiHaceFalta(tecnicos);
     return {
       pendientes: pendientes.map((ticket) => ({
         id: ticket.id,
@@ -1319,6 +1346,8 @@ export class TicketsService {
         estado: ticket.estado,
         asisEstado: ticket.asisEstado,
         sede: ticket.sede?.nombre ?? '',
+        sedeId: ticket.sedeId ?? null,
+        sedeCodigo: ticket.sede?.codigoEsculapio ?? null,
       })),
       tecnicos: tecnicos.map((tecnico) => ({
         id: tecnico.id,
@@ -1329,8 +1358,23 @@ export class TicketsService {
         rol: tecnico.rol ?? 'TECNICO',
         niveles: tecnico.niveles.map((nivel) => nivel.nivel),
         abiertos: tecnico.ticketsAsignados.length,
+        // Empresas entre las que se elige al asignarle un ticket (vacío = no hay nada que elegir).
+        empresas: empresasDeAtencion(tecnico, catalogo),
       })),
     };
+  }
+
+  private async catalogoSiHaceFalta(
+    personas: { servidoresAsignados?: unknown[]; empresasAsignadas?: unknown[] }[],
+  ): Promise<{ servidor: string; cod: string; nombre: string }[]> {
+    const hace = personas.some(
+      (persona) => (persona.servidoresAsignados?.length ?? 0) > 0 || (persona.empresasAsignadas?.length ?? 0) > 0,
+    );
+    if (!hace) return [];
+    return this.prisma.catalogoEmpresaEsculapio.findMany({
+      orderBy: [{ servidor: 'asc' }, { nombre: 'asc' }],
+      select: { servidor: true, cod: true, nombre: true },
+    });
   }
 
   /**
@@ -1440,9 +1484,15 @@ export class TicketsService {
     return { id: ticketId, titulo: nuevo };
   }
 
-  async asignar(actor: Principal, ticketId: string, responsableId: string) {
+  async asignar(
+    actor: Principal,
+    ticketId: string,
+    responsableId: string,
+    empresaElegida?: { servidor: string; cod: string },
+  ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
+      include: { sede: { select: { codigoEsculapio: true } } },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
@@ -1454,7 +1504,15 @@ export class TicketsService {
         deletedAt: null,
         rol: 'TECNICO',
       },
-      select: { id: true, nombre: true, rol: true, niveles: { select: { nivel: true } } },
+      select: {
+        id: true,
+        nombre: true,
+        rol: true,
+        externa: true,
+        niveles: { select: { nivel: true } },
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+      },
     });
     if (!responsable) {
       throw new HttpException(
@@ -1470,6 +1528,16 @@ export class TicketsService {
     if (!regla.ok) {
       throw new HttpException({ code: 'validation_error', message: regla.mensaje }, HttpStatus.BAD_REQUEST);
     }
+    const catalogo = await this.catalogoSiHaceFalta([responsable]);
+    const eleccion = elegirEmpresa(
+      empresasDeAtencion(responsable, catalogo),
+      empresaElegida,
+      ticket.sede?.codigoEsculapio,
+    );
+    if (!eleccion.ok) {
+      throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);
+    }
+    const empresa = eleccion.empresa;
     const estado =
       ticket.estado === 'NUEVO' || ticket.estado === 'ESCALADO' || ticket.estado === 'REABIERTO'
         ? 'ASIGNADO'
@@ -1477,7 +1545,14 @@ export class TicketsService {
     const veniaDeAsis = Boolean(ticket.asisEstado && ticket.asisEstado !== 'RESUELTO');
     await this.prisma.ticket.update({
       where: { id: ticketId },
-      data: { responsableId, estado, asisEstado: veniaDeAsis ? null : undefined },
+      data: {
+        responsableId,
+        estado,
+        asisEstado: veniaDeAsis ? null : undefined,
+        empresaAtencionServidor: empresa?.servidor ?? null,
+        empresaAtencionCod: empresa?.cod ?? null,
+        empresaAtencionNombre: empresa?.nombre ?? null,
+      },
     });
     const actorNombre = await this.prisma.usuario.findFirst({
       where: { id: actor.id },
@@ -1496,35 +1571,26 @@ export class TicketsService {
           asignadoPorNombre: actorNombre?.nombre ?? null,
           estado,
           nivel: ticket.nivel,
+          empresa: empresa ? etiquetaEmpresa(empresa) : null,
           fecha: new Date().toISOString(),
         },
       },
     });
-    // Quien recibe el caso y quien lo pidió reciben avisos distintos.
+    // Quien recibe el caso se entera (salvo que se lo asigne él mismo).
     await this.avisos
       .avisar({
         evento: 'ticket_asignado',
-        usuarios: [responsable.id],
-        titulo: `${ticket.numero} te fue asignado`,
+        usuarios: responsable.id === actor.id ? [] : [responsable.id],
+        titulo: empresa
+          ? `Tienes el ticket ${ticket.numero} para ${etiquetaEmpresa(empresa)}`
+          : `${ticket.numero} te fue asignado`,
         cuerpo: ticket.titulo,
         clave: (usuarioId) => `asignado:${ticketId}:${responsable.id}:${usuarioId}:${Date.now()}`,
         ticketId,
         enlace: `/tickets/${ticketId}`,
       })
       .catch(() => undefined);
-    if (ticket.solicitanteId !== responsable.id) {
-      await this.avisos
-        .avisar({
-          evento: 'ticket_asignado',
-          usuarios: [ticket.solicitanteId],
-          titulo: `${ticket.numero} ya tiene técnico`,
-          cuerpo: `Tu caso ya está en manos de ${responsable.nombre}.`,
-          clave: (usuarioId) => `asignado:${ticketId}:${responsable.id}:${usuarioId}:${Date.now()}`,
-          ticketId,
-          enlace: `/tickets/${ticketId}`,
-        })
-        .catch(() => undefined);
-    }
+    // El solicitante ve el técnico dentro del ticket; no recibe aviso por esto.
     if (veniaDeAsis) {
       await this.asis.traspasar(ticketId, responsable.nombre).catch(() => undefined);
     }
@@ -1543,7 +1609,7 @@ export class TicketsService {
       responsableNombre: responsable.nombre,
       asisEstado: veniaDeAsis ? null : ticket.asisEstado,
     });
-    return { id: ticketId, responsableId, estado };
+    return { id: ticketId, responsableId, estado, empresa: empresa ? etiquetaEmpresa(empresa) : null };
   }
 
   async reabrirDescarte(actor: Principal, ticketId: string) {

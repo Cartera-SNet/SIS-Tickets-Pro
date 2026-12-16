@@ -2,7 +2,7 @@ import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida } from './ma
 
 describe('matriz de avisos', () => {
   it('trae los eventos de la sección 9, el aviso de firma rechazada y los de técnico y usuario nuevo', () => {
-    expect(MATRIZ_DEFECTO).toHaveLength(20);
+    expect(MATRIZ_DEFECTO).toHaveLength(18);
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toEqual(
       expect.arrayContaining(['tecnico_solicitado', 'usuario_nuevo']),
     );
@@ -11,7 +11,7 @@ describe('matriz de avisos', () => {
   });
 
   it('pasa a correo y web cuando no hay celular verificado', () => {
-    const fila = MATRIZ_DEFECTO.find((item) => item.evento === 'ticket_creado')!;
+    const fila = MATRIZ_DEFECTO.find((item) => item.evento === 'ticket_resuelto')!;
     expect(canalesPara(fila, { celularVerificado: false, correo: 'ana@example.com', conectado: false })).toEqual({
       web: true,
       whatsapp: false,
@@ -26,7 +26,7 @@ describe('matriz de avisos', () => {
 
   it('rechaza una matriz incompleta', () => {
     expect(matrizValida(MATRIZ_DEFECTO)).toBe(true);
-    expect(matrizValida(MATRIZ_DEFECTO.slice(0, 14))).toBe(false);
+    expect(matrizValida(MATRIZ_DEFECTO.slice(0, 12))).toBe(false);
   });
 
   it('acepta una matriz guardada antes del aviso de firma rechazada y la completa', () => {
@@ -43,5 +43,18 @@ describe('matriz de avisos', () => {
     const completa = completarMatriz(antigua);
     expect(completa.find((fila) => fila.evento === 'tecnico_solicitado')?.web).toBe('si');
     expect(completa.find((fila) => fila.evento === 'usuario_nuevo')?.whatsapp).toBe('no');
+  });
+
+  it('ya no trae «ticket creado» ni «cambio de nivel», y una matriz guardada con ellos sigue valiendo', () => {
+    const eventos = MATRIZ_DEFECTO.map((fila) => fila.evento);
+    expect(eventos).not.toContain('ticket_creado');
+    expect(eventos).not.toContain('cambio_nivel');
+    const guardada = [
+      ...MATRIZ_DEFECTO,
+      { evento: 'ticket_creado', web: 'si', whatsapp: 'si', correo: 'no' },
+      { evento: 'cambio_nivel', web: 'si', whatsapp: 'si', correo: 'no' },
+    ] as typeof MATRIZ_DEFECTO;
+    expect(matrizValida(guardada)).toBe(true);
+    expect(completarMatriz(guardada).map((fila) => fila.evento)).toEqual(eventos);
   });
 });

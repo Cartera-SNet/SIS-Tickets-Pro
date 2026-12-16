@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { registrar } from '../../common/log/registro';
 import { leerLogoEmpresa } from '../actas/logo-empresa';
 import { construirInformeExcel } from './informe-excel';
@@ -108,19 +109,20 @@ function narrarEvento(tipo: string, detalle: unknown): string {
 export class ReportesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resumen() {
+  async resumen(sedeId?: string) {
+    const deEmpresa = sedeId ? { sedeId } : {};
     const porNivel = await this.prisma.ticket.groupBy({
       by: ['nivel'],
-      where: { deletedAt: null },
+      where: { deletedAt: null, ...deEmpresa },
       _count: { _all: true },
     });
     const satisfaccion = await this.prisma.ticket.aggregate({
-      where: { calificacion: { not: null }, deletedAt: null },
+      where: { calificacion: { not: null }, deletedAt: null, ...deEmpresa },
       _avg: { calificacion: true },
       _count: { calificacion: true },
     });
     const cerrados = await this.prisma.ticket.findMany({
-      where: { fechaResolucion: { not: null }, deletedAt: null },
+      where: { fechaResolucion: { not: null }, deletedAt: null, ...deEmpresa },
       select: { fechaCreacion: true, fechaResolucion: true, fechaObjetivoSolucion: true },
       take: 300,
     });
@@ -131,13 +133,17 @@ export class ReportesService {
     const conMeta = cerrados.filter((ticket) => ticket.fechaObjetivoSolucion);
     const aTiempo = conMeta.filter((ticket) => ticket.fechaResolucion! <= ticket.fechaObjetivoSolucion!).length;
     const cumplimientoAns = conMeta.length ? Math.round((aTiempo / conMeta.length) * 1000) / 10 : 0;
-    const conversaciones = await this.prisma.conversacionIa.findMany({ select: { decisiones: true }, take: 500 });
+    const conversaciones = await this.prisma.conversacionIa.findMany({
+      where: sedeId ? { ticket: { sedeId } } : {},
+      select: { decisiones: true },
+      take: 500,
+    });
     const resueltosPorIa = conversaciones.filter((fila) =>
       JSON.stringify(fila.decisiones).includes('resuelto_n1'),
     ).length;
     const equipos = await this.prisma.ticket.groupBy({
       by: ['equipoId'],
-      where: { equipoId: { not: null }, deletedAt: null },
+      where: { equipoId: { not: null }, deletedAt: null, ...deEmpresa },
       _count: { _all: true },
       orderBy: { _count: { equipoId: 'desc' } },
       take: 5,
@@ -155,7 +161,7 @@ export class ReportesService {
     };
   }
 
-  async trazabilidadPorNumero(numeroRaw: string) {
+  async trazabilidadPorNumero(numeroRaw: string, sedeId?: string) {
     const numero = numeroRaw.trim().toUpperCase();
     if (!numero) {
       throw new HttpException(
@@ -166,6 +172,7 @@ export class ReportesService {
     const ticket = await this.prisma.ticket.findFirst({
       where: {
         deletedAt: null,
+        ...(sedeId ? { sedeId } : {}),
         OR: [{ numero }, { numero: { equals: numero, mode: 'insensitive' } }],
       },
       include: {
@@ -257,12 +264,17 @@ export class ReportesService {
   }
 
   /** Libro de Excel con todas las solicitudes y mantenimientos del periodo, listo para que la parte administrativa lo analice. */
-  async informeExcel(desdeTexto: string | undefined, hastaTexto: string | undefined, generadoPor: string) {
+  async informeExcel(
+    desdeTexto: string | undefined,
+    hastaTexto: string | undefined,
+    generadoPor: string,
+    sedeId?: string,
+  ) {
     const { desde, hasta } = rangoDeFechas(desdeTexto, hastaTexto);
     const rangoCreacion = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) };
     const filtroFecha = desde || hasta ? rangoCreacion : undefined;
     const tickets = await this.prisma.ticket.findMany({
-      where: { deletedAt: null, ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
+      where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
       orderBy: { fechaCreacion: 'desc' },
       take: 20001,
       select: {
@@ -294,7 +306,10 @@ export class ReportesService {
       },
     });
     const ordenesBd = await this.prisma.ordenPreventiva.findMany({
-      where: filtroFecha ? { fechaProgramada: filtroFecha } : {},
+      where: {
+        ...(filtroFecha ? { fechaProgramada: filtroFecha } : {}),
+        ...(sedeId ? { equipo: { sedeId } } : {}),
+      },
       orderBy: { fechaProgramada: 'desc' },
       take: 20000,
       select: {
@@ -398,7 +413,7 @@ export class ReportesService {
     return archivo;
   }
 
-  async atencionesPorTecnico(tecnicoId?: string) {
+  async atencionesPorTecnico(tecnicoId?: string, sedeId?: string) {
     const tecnicos = await this.prisma.usuario.findMany({
       where: {
         deletedAt: null,
@@ -421,6 +436,7 @@ export class ReportesService {
         where: {
           deletedAt: null,
           responsableId: tecnico.id,
+          ...(sedeId ? { sedeId } : {}),
           OR: [
             { estado: { in: ['VALIDACION', 'RESUELTO', 'CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA'] } },
             { fechaResolucion: { not: null } },
@@ -516,14 +532,14 @@ export class ReportesController {
 
   @Get('servicio')
   @CualquierPermiso('reportes.globales')
-  servicio() {
-    return this.reportes.resumen();
+  servicio(@Req() peticion: Request, @Query('sede') sede?: string) {
+    return this.reportes.resumen(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('trazabilidad')
   @CualquierPermiso('reportes.globales')
-  trazabilidad(@Query('numero') numero?: string) {
-    return this.reportes.trazabilidadPorNumero(numero ?? '');
+  trazabilidad(@Req() peticion: Request, @Query('numero') numero?: string, @Query('sede') sede?: string) {
+    return this.reportes.trazabilidadPorNumero(numero ?? '', sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('informe-excel')
@@ -533,8 +549,14 @@ export class ReportesController {
     @Res({ passthrough: true }) respuesta: Response,
     @Query('desde') desde?: string,
     @Query('hasta') hasta?: string,
+    @Query('sede') sede?: string,
   ) {
-    const archivo = await this.reportes.informeExcel(desde, hasta, peticion.usuario?.nombre ?? 'Administrador');
+    const archivo = await this.reportes.informeExcel(
+      desde,
+      hasta,
+      peticion.usuario?.nombre ?? 'Administrador',
+      sedeDeAlcance(peticion.usuario!, sede),
+    );
     const hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
     respuesta.set({
       'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -546,8 +568,8 @@ export class ReportesController {
 
   @Get('tecnicos')
   @CualquierPermiso('reportes.globales')
-  tecnicos(@Query('tecnicoId') tecnicoId?: string) {
-    return this.reportes.atencionesPorTecnico(tecnicoId || undefined);
+  tecnicos(@Req() peticion: Request, @Query('tecnicoId') tecnicoId?: string, @Query('sede') sede?: string) {
+    return this.reportes.atencionesPorTecnico(tecnicoId || undefined, sedeDeAlcance(peticion.usuario!, sede));
   }
 }
 

@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min, MinLength } from 'class-validator';
 import type { Request } from 'express';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import type { RolAcceso } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
@@ -71,14 +72,14 @@ export class PreventivoController {
 
   @Get('equipos')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  equipos() {
-    return this.preventivo.equipos();
+  equipos(@Req() peticion: Request, @Query('sede') sede?: string) {
+    return this.preventivo.equipos(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('tipos')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  tipos() {
-    return this.preventivo.tiposInventario();
+  tipos(@Req() peticion: Request, @Query('sede') sede?: string) {
+    return this.preventivo.tiposInventario(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('parametros')
@@ -101,14 +102,15 @@ export class PreventivoController {
 
   @Get('planes')
   @CualquierPermiso('catalogos.editar', 'preventivo.ejecutar', 'reportes.ver')
-  planes() {
-    return this.preventivo.planes();
+  planes(@Req() peticion: Request, @Query('sede') sede?: string) {
+    return this.preventivo.planes(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Post('planes')
   @CualquierPermiso('catalogos.editar', 'configuracion.editar', 'preventivo.ejecutar')
-  crearPlan(@Body() cuerpo: PlanDto) {
-    return this.preventivo.crearPlan(cuerpo);
+  crearPlan(@Req() peticion: Request, @Body() cuerpo: PlanDto) {
+    const usuario = peticion.usuario!;
+    return this.preventivo.crearPlan(cuerpo, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Post('generar')
@@ -119,18 +121,23 @@ export class PreventivoController {
 
   @Get('calendario')
   @CualquierPermiso('reportes.ver', 'preventivo.ejecutar')
-  calendario(@Query('mes') mes = '') {
+  calendario(@Req() peticion: Request, @Query('mes') mes = '', @Query('sede') sede?: string) {
     const actual = mes || new Date().toISOString().slice(0, 7);
-    return this.preventivo.calendario(actual);
+    return this.preventivo.calendario(actual, sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Get('cumplimiento')
   @CualquierPermiso('reportes.ver')
-  cumplimiento(@Query('desde') desde: string, @Query('hasta') hasta: string) {
+  cumplimiento(
+    @Req() peticion: Request,
+    @Query('desde') desde: string,
+    @Query('hasta') hasta: string,
+    @Query('sede') sede?: string,
+  ) {
     const hoy = new Date();
     const inicio = desde || new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString();
     const fin = hasta || new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString();
-    return this.preventivo.medir(inicio, fin);
+    return this.preventivo.medir(inicio, fin, sedeDeAlcance(peticion.usuario!, sede));
   }
 
   @Post('vencer')
@@ -141,14 +148,16 @@ export class PreventivoController {
 
   @Get('equipos/:id/historial')
   @CualquierPermiso('catalogos.editar', 'reportes.ver', 'preventivo.ejecutar')
-  historial(@Param('id', ParseUUIDPipe) id: string) {
-    return this.preventivo.historialEquipo(id);
+  historial(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    const usuario = peticion.usuario!;
+    return this.preventivo.historialEquipo(id, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Get('ordenes/:id')
   @CualquierPermiso('preventivo.ejecutar', 'reportes.ver')
-  orden(@Param('id', ParseUUIDPipe) id: string) {
-    return this.preventivo.orden(id);
+  orden(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    const usuario = peticion.usuario!;
+    return this.preventivo.orden(id, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Post('ordenes/:id/ejecutar')
@@ -171,8 +180,9 @@ export class PreventivoController {
 
   @Get('delegados')
   @CualquierPermiso('tickets.ver_propios', 'usuarios.administrar')
-  delegados(@Query('areaId') areaId?: string) {
-    return this.preventivo.delegados(areaId);
+  delegados(@Req() peticion: Request, @Query('areaId') areaId?: string) {
+    const usuario = peticion.usuario!;
+    return this.preventivo.delegados(areaId, usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Post('delegados')

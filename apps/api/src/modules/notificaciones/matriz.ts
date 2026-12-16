@@ -9,9 +9,7 @@ export type FilaMatriz = {
 };
 
 export const MATRIZ_DEFECTO: FilaMatriz[] = [
-  { evento: 'ticket_creado', web: 'si', whatsapp: 'si', correo: 'opcional' },
   { evento: 'ticket_asignado', web: 'si', whatsapp: 'si', correo: 'no' },
-  { evento: 'cambio_nivel', web: 'si', whatsapp: 'si', correo: 'no' },
   { evento: 'informacion_usuario', web: 'si', whatsapp: 'si', correo: 'si' },
   { evento: 'nuevo_mensaje', web: 'si', whatsapp: 'si', correo: 'no' },
   { evento: 'por_vencer', web: 'si', whatsapp: 'si', correo: 'si' },
@@ -31,6 +29,9 @@ export const MATRIZ_DEFECTO: FilaMatriz[] = [
   { evento: 'sin_asignar_largo', web: 'si', whatsapp: 'no', correo: 'no' },
 ];
 
+/** Eventos que ya no se envían: si una matriz guardada los trae, se ignoran (no la invalidan). */
+export const EVENTOS_RETIRADOS = new Set(['ticket_creado', 'cambio_nivel']);
+
 /** Eventos agregados después de la primera versión: una matriz guardada sin ellos sigue siendo válida. */
 const EVENTOS_NUEVOS = new Set([
   'firma_rechazada',
@@ -42,8 +43,9 @@ const EVENTOS_NUEVOS = new Set([
 
 /** Completa una matriz guardada con los eventos nuevos (con su valor por defecto). */
 export function completarMatriz(filas: FilaMatriz[]): FilaMatriz[] {
-  const presentes = new Set(filas.map((fila) => fila.evento));
-  return [...filas, ...MATRIZ_DEFECTO.filter((fila) => !presentes.has(fila.evento))];
+  const vigentes = filas.filter((fila) => !EVENTOS_RETIRADOS.has(fila.evento));
+  const presentes = new Set(vigentes.map((fila) => fila.evento));
+  return [...vigentes, ...MATRIZ_DEFECTO.filter((fila) => !presentes.has(fila.evento))];
 }
 
 export type Destino = { web: boolean; whatsapp: boolean; correo: boolean };
@@ -72,7 +74,7 @@ export function canalesPara(
 }
 
 export function matrizValida(filas: unknown): filas is FilaMatriz[] {
-  if (!Array.isArray(filas) || filas.length > MATRIZ_DEFECTO.length) {
+  if (!Array.isArray(filas) || filas.length > MATRIZ_DEFECTO.length + EVENTOS_RETIRADOS.size) {
     return false;
   }
   const eventos = new Set(MATRIZ_DEFECTO.map((fila) => fila.evento));
@@ -82,7 +84,7 @@ export function matrizValida(filas: unknown): filas is FilaMatriz[] {
       return false;
     }
     const actual = fila as FilaMatriz;
-    if (!eventos.has(actual.evento) || vistos.has(actual.evento)) {
+    if ((!eventos.has(actual.evento) && !EVENTOS_RETIRADOS.has(actual.evento)) || vistos.has(actual.evento)) {
       return false;
     }
     vistos.add(actual.evento);

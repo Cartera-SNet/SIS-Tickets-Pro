@@ -39,9 +39,9 @@ describe('máquina de estados', () => {
   });
 
   it('cerrar sin firma exige el plazo vencido', () => {
-    expect(
-      puedeTransicionar('PENDIENTE_DE_FIRMA', 'CERRADO_SIN_FIRMA', { ...remoto, estuvoEnSitio: true }).ok,
-    ).toBe(false);
+    expect(puedeTransicionar('PENDIENTE_DE_FIRMA', 'CERRADO_SIN_FIRMA', { ...remoto, estuvoEnSitio: true }).ok).toBe(
+      false,
+    );
     expect(
       puedeTransicionar('PENDIENTE_DE_FIRMA', 'CERRADO_SIN_FIRMA', {
         ...remoto,

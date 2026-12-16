@@ -1,4 +1,10 @@
-import { estaVencido, etiquetaEquipo, ordenarPorUrgencia, resumenDeAtencion, venceEnVeinticuatroHoras } from './panel-personal';
+import {
+  estaVencido,
+  etiquetaEquipo,
+  ordenarPorUrgencia,
+  resumenDeAtencion,
+  venceEnVeinticuatroHoras,
+} from './panel-personal';
 
 const ahora = new Date('2026-12-11T15:00:00Z');
 const en = (horas: number) => new Date(ahora.getTime() + horas * 3600e3);
@@ -22,12 +28,20 @@ describe('panel personal', () => {
   });
 
   it('pone primero lo más urgente y deja al final lo que no tiene fecha', () => {
-    const orden = ordenarPorUrgencia([fila('sin', null), fila('tarde', en(40)), fila('vencido', en(-3)), fila('hoy', en(2))]);
+    const orden = ordenarPorUrgencia([
+      fila('sin', null),
+      fila('tarde', en(40)),
+      fila('vencido', en(-3)),
+      fila('hoy', en(2)),
+    ]);
     expect(orden.map((item) => item.numero)).toEqual(['vencido', 'hoy', 'tarde', 'sin']);
   });
 
   it('cuenta los casos de una persona', () => {
-    const resumen = resumenDeAtencion([fila('a', en(-5)), fila('b', en(3)), fila('c', en(10)), fila('d', en(80)), fila('e', null)], ahora);
+    const resumen = resumenDeAtencion(
+      [fila('a', en(-5)), fila('b', en(3)), fila('c', en(10)), fila('d', en(80)), fila('e', null)],
+      ahora,
+    );
     expect(resumen).toEqual({ total: 5, vencidos: 1, porVencer: 2 });
   });
 

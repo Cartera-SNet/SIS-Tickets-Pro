@@ -7,6 +7,7 @@ import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReposoService } from '../reposo/reposo.service';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { codigoSeis, hashToken, tokenOpaco } from '../auth/cripto';
 import type { Principal } from '../auth/reglas-acceso';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
@@ -67,6 +68,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async firmarTecnico(actor: Principal, actaId: string, imagen: string | undefined, peticion: Request) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.cargar(actaId);
     if (acta.estado !== 'PENDIENTE_DE_FIRMA') {
       throw new HttpException({ code: 'conflict', message: 'Esta acta ya no admite firma.' }, HttpStatus.CONFLICT);
@@ -113,6 +115,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async pedirCodigo(actor: Principal, actaId: string) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.exigirTecnico(actaId);
     if (actor.rol === 'SOLICITANTE') {
       throw new HttpException({ code: 'forbidden', message: 'El técnico pide el código desde su sesión.' }, HttpStatus.FORBIDDEN);
@@ -140,6 +143,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async firmarSolicitante(actor: Principal, actaId: string, codigo: string, imagen: string | undefined, peticion: Request) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.exigirTecnico(actaId);
     if (actor.id === this.solicitante(acta).id) {
       throw new HttpException(
@@ -152,6 +156,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async rechazarConCodigo(actor: Principal, actaId: string, codigo: string, motivo: string, peticion: Request) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.exigirTecnico(actaId);
     if (actor.id === this.solicitante(acta).id) {
       throw new HttpException({ code: 'forbidden', message: 'El técnico no puede rechazar por el solicitante.' }, HttpStatus.FORBIDDEN);
@@ -162,6 +167,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async crearEnlace(actor: Principal, actaId: string) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.exigirTecnico(actaId);
     if (actor.rol === 'SOLICITANTE') {
       throw new HttpException({ code: 'forbidden', message: 'El enlace lo genera el técnico.' }, HttpStatus.FORBIDDEN);
@@ -255,6 +261,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async detalle(actor: Principal, actaId: string) {
+    await this.asegurarEmpresa(actor, actaId);
     const acta = await this.cargar(actaId);
     if (actor.rol === 'SOLICITANTE') {
       const propio = acta.ticket?.solicitanteId === actor.id || acta.orden?.equipo.responsableId === actor.id;
@@ -286,6 +293,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   async leerPdf(actor: Principal, actaId: string): Promise<Buffer> {
+    await this.asegurarEmpresa(actor, actaId);
     if (actor.rol === 'SOLICITANTE') {
       const acta = await this.cargar(actaId);
       const propio = acta.ticket?.solicitanteId === actor.id || acta.orden?.equipo.responsableId === actor.id;
@@ -604,6 +612,19 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       throw new HttpException({ code: 'conflict', message: 'El acta no tiene segundo firmante.' }, HttpStatus.CONFLICT);
     }
     return persona;
+  }
+
+  /** Una persona de una empresa externa solo toca las actas de su empresa. */
+  private async asegurarEmpresa(actor: Principal, actaId: string): Promise<void> {
+    if (!actor.externa) return;
+    const sede = sedeDeAlcance(actor)!;
+    const propia = await this.prisma.acta.findFirst({
+      where: { id: actaId, OR: [{ ticket: { sedeId: sede } }, { orden: { equipo: { sedeId: sede } } }] },
+      select: { id: true },
+    });
+    if (!propia) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el acta.' }, HttpStatus.NOT_FOUND);
+    }
   }
 
   private async cargar(actaId: string): Promise<ActaCargada> {

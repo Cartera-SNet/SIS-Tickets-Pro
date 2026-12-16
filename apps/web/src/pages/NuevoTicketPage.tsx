@@ -11,6 +11,8 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 import { etiquetaEmpresa } from '../ui/empresa';
 
+type EmpresaCrear = { id: string; nombre: string; codigoEsculapio?: string | null; porDefecto: boolean };
+
 type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 
 export function NuevoTicketPage() {
@@ -22,15 +24,29 @@ export function NuevoTicketPage() {
   const [evidencias, setEvidencias] = useState<File[]>([]);
   const alertar = useAlerta();
   const [enviando, setEnviando] = useState(false);
+  // Empresas para las que puede abrir el ticket. Si solo tiene una, no se le pregunta.
+  const [empresas, setEmpresas] = useState<EmpresaCrear[]>([]);
+  const sedeElegida = Form.useWatch('sedeId', form) as string | undefined;
+  const sedeParaAreas = sedeElegida || sesion?.sedeId || '';
 
   useEffect(() => {
-    const qs = sesion?.sedeId ? `?sedeId=${encodeURIComponent(sesion.sedeId)}` : '';
+    api<EmpresaCrear[]>('/api/tickets/empresas-para-crear')
+      .then((lista) => {
+        setEmpresas(lista);
+        if (lista.length > 1) form.setFieldValue('sedeId', (lista.find((fila) => fila.porDefecto) ?? lista[0])?.id);
+      })
+      .catch(() => setEmpresas([]));
+  }, [form]);
+
+  useEffect(() => {
+    const qs = sedeParaAreas ? `?sedeId=${encodeURIComponent(sedeParaAreas)}` : '';
+    form.setFieldValue('areaId', undefined);
     api<Area[]>(`/api/catalogos/areas${qs}`)
       .then(setAreas)
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
-  }, [sesion?.sedeId, alertar]);
+  }, [sedeParaAreas, alertar, form]);
 
-  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string }) {
+  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string; sedeId?: string }) {
     setEnviando(true);
     try {
       // Captura silenciosa para el equipo de soporte (N2/N3); el solicitante no diligencia estos datos.
@@ -40,6 +56,7 @@ export function NuevoTicketPage() {
         body: {
           descripcion: valores.descripcion,
           areaId: valores.areaId || undefined,
+          sedeId: empresas.length > 1 ? valores.sedeId || undefined : undefined,
           equipoNombre: local?.nombre || undefined,
           equipoSerial: local?.serial || undefined,
           titulo: valores.titulo.trim(),
@@ -80,7 +97,7 @@ export function NuevoTicketPage() {
           <h1>Nuevo ticket</h1>
           <p>
             Ponle un título, cuéntanos qué pasa y elige tu área.
-            {sesion?.sedeNombre ? (
+            {sesion?.sedeNombre && empresas.length < 2 ? (
               <>
                 {' '}
                 Sede capturada: <strong>{etiquetaEmpresa(sesion)}</strong>.
@@ -96,6 +113,18 @@ export function NuevoTicketPage() {
         onFinish={(valores) => void enviar(valores)}
         onFinishFailed={() => avisarEnVista('Completa los campos obligatorios del formulario.')}
       >
+        {empresas.length > 1 && (
+          <Form.Item name="sedeId" label="Empresa" rules={[{ required: true, message: 'Elige la empresa' }]}>
+            <Select
+              placeholder="Elige la empresa"
+              options={empresas.map((fila) => ({
+                value: fila.id,
+                label: etiquetaEmpresa({ sedeNombre: fila.nombre, sedeCodigo: fila.codigoEsculapio }),
+              }))}
+            />
+          </Form.Item>
+        )}
+
         <Form.Item
           name="titulo"
           label="Título"

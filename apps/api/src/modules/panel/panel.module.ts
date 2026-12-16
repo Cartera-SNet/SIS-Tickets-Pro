@@ -90,7 +90,7 @@ export class PanelService {
   async mio(principal: Principal, sedeId?: string) {
     const ahora = new Date();
     if (principal.rol === 'SOLICITANTE') return this.paraSolicitante(principal, ahora);
-    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora);
+    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora, sedeId);
     return this.paraAdministrador(ahora, sedeId);
   }
 
@@ -133,11 +133,16 @@ export class PanelService {
     };
   }
 
-  private async paraTecnico(principal: Principal, ahora: Date) {
+  private async paraTecnico(principal: Principal, ahora: Date, sedeId?: string) {
     const hasta = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000);
     const [mios, actasPorFirmar, preventivos] = await Promise.all([
       this.prisma.ticket.findMany({
-        where: { deletedAt: null, responsableId: principal.id, estado: { notIn: [...CERRADOS_PANEL] } },
+        where: {
+          deletedAt: null,
+          responsableId: principal.id,
+          ...(sedeId ? { sedeId } : {}),
+          estado: { notIn: [...CERRADOS_PANEL] },
+        },
         select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
       }),
       this.prisma.acta.count({
@@ -275,7 +280,11 @@ export class PanelController {
         sedeId: usuario.sedeId,
         niveles: usuario.niveles,
       },
-      usuario.rol === 'ADMINISTRADOR' ? (usuario.externa && usuario.sedeId ? usuario.sedeId : sedeValida(sede)) : undefined,
+      usuario.rol === 'ADMINISTRADOR' && usuario.externa && usuario.sedeId
+        ? usuario.sedeId
+        : usuario.rol === 'SOLICITANTE'
+          ? undefined
+          : sedeValida(sede),
     );
   }
 }

@@ -1,5 +1,5 @@
 import { Button, Checkbox, Select } from 'antd';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAlerta } from '../ui/alerta';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -8,7 +8,9 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
 import { useOrdenTabla } from '../ui/orden';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { PantallaVacia } from '../components/PantallaVacia';
+import { type EmpresaOpcion, useElegirEmpresa } from '../components/EmpresaAsignarModal';
 
 type Carga = {
   pendientes: {
@@ -18,10 +20,34 @@ type Carga = {
     nivel: string;
     estado: string;
     sede?: string;
+    sedeCodigo?: string | null;
+    sedeId?: string | null;
     asisEstado?: string | null;
   }[];
-  tecnicos: { id: string; nombre: string; externa?: boolean; rol?: string; niveles: string[]; abiertos: number }[];
+  tecnicos: {
+    id: string;
+    nombre: string;
+    externa?: boolean;
+    rol?: string;
+    niveles: string[];
+    abiertos: number;
+    empresas?: EmpresaOpcion[];
+  }[];
 };
+
+/**
+ * Técnicos del nivel del ticket que atienden su empresa (los que no tienen empresas marcadas atienden todas).
+ * Si ninguno la atiende, salen todos los del nivel y al asignar se pregunta la empresa.
+ */
+function tecnicosParaTicket(tecnicos: Carga['tecnicos'], ticket: Carga['pendientes'][number]) {
+  const delNivel = tecnicos.filter((tecnico) => tecnico.niveles.includes(ticket.nivel));
+  if (!ticket.sedeCodigo) return delNivel;
+  const queLaAtienden = delNivel.filter(
+    (tecnico) =>
+      (tecnico.empresas ?? []).length === 0 || (tecnico.empresas ?? []).some((e) => e.cod === ticket.sedeCodigo),
+  );
+  return queLaAtienden.length > 0 ? queLaAtienden : delNivel;
+}
 
 const ETIQUETA_ROL_CARGA: Record<string, string> = {
   TECNICO: 'Técnico',
@@ -33,6 +59,8 @@ export function AsignacionPage() {
   const avisar = useAvisarEnVista();
   const [carga, setCarga] = useState<Carga | null>(null);
   const alertar = useAlerta();
+  const { sedeId: sedeActiva } = useEmpresaActiva();
+  const { elegir, ventana: ventanaEmpresa } = useElegirEmpresa();
   const [asignando, setAsignando] = useState<string | null>(null);
   const sesion = useOutletContext<Sesion | null>();
   const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
@@ -60,9 +88,21 @@ export function AsignacionPage() {
     if (!responsableId) {
       return;
     }
+    const ticket = carga?.pendientes.find((fila) => fila.id === ticketId);
+    const tecnico = carga?.tecnicos.find((fila) => fila.id === responsableId);
+    const empresa = await elegir({
+      ticket: ticket?.numero ?? 'este ticket',
+      tecnico: tecnico?.nombre ?? 'El técnico',
+      empresas: tecnico?.empresas ?? [],
+      sugerida: ticket?.sedeCodigo ?? null,
+    });
+    if (!empresa) {
+      cargar();
+      return;
+    }
     setAsignando(ticketId);
     try {
-      await api(`/api/tickets/${ticketId}/asignar`, { method: 'POST', body: { responsableId } });
+      await api(`/api/tickets/${ticketId}/asignar`, { method: 'POST', body: { responsableId, ...empresa } });
       avisar('Ticket asignado. El solicitante y el técnico reciben alerta.');
       cargar();
     } catch (error) {
@@ -72,7 +112,15 @@ export function AsignacionPage() {
     }
   }
 
-  const { ordenadas: pendientesOrdenados, titulo: tituloOrden } = useOrdenTabla(carga?.pendientes ?? [], {
+  // Con una empresa activa, solo se ven los pendientes de esa empresa.
+  const cargaVista = useMemo(
+    () =>
+      carga && sedeActiva
+        ? { ...carga, pendientes: carga.pendientes.filter((fila) => fila.sedeId === sedeActiva) }
+        : carga,
+    [carga, sedeActiva],
+  );
+  const { ordenadas: pendientesOrdenados, titulo: tituloOrden } = useOrdenTabla(cargaVista?.pendientes ?? [], {
     numero: (fila) => fila.numero,
     titulo: (fila) => fila.titulo,
     sede: (fila) => fila.sede,
@@ -94,19 +142,19 @@ export function AsignacionPage() {
       <article className="panel-tarjeta">
         <div className="panel-titulo">
           <h2>Pendientes de asignar</h2>
-          <span className="chip-suave">{carga?.pendientes.length ?? 0}</span>
+          <span className="chip-suave">{cargaVista?.pendientes.length ?? 0}</span>
         </div>
-        {puedeBorrar && (carga?.pendientes.length ?? 0) > 0 && (
+        {puedeBorrar && (cargaVista?.pendientes.length ?? 0) > 0 && (
           <div className="borrar-barra">
             <Button danger disabled={marcados.length === 0} onClick={() => pedirBorrar(marcados)}>
               Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
             </Button>
-            <Button danger onClick={() => pedirBorrar((carga?.pendientes ?? []).map((ticket) => ticket.id))}>
+            <Button danger onClick={() => pedirBorrar((cargaVista?.pendientes ?? []).map((ticket) => ticket.id))}>
               Borrar todo
             </Button>
           </div>
         )}
-        {(carga?.pendientes.length ?? 0) === 0 ? (
+        {(cargaVista?.pendientes.length ?? 0) === 0 ? (
           <PantallaVacia
             titulo="No hay pendientes"
             texto="Cuando lleguen tickets nuevos aparecerán aquí para asignarlos."
@@ -120,10 +168,12 @@ export function AsignacionPage() {
                     <th className="celda-marca">
                       <Checkbox
                         aria-label="Marcar todos"
-                        checked={marcados.length > 0 && marcados.length === (carga?.pendientes.length ?? 0)}
-                        indeterminate={marcados.length > 0 && marcados.length < (carga?.pendientes.length ?? 0)}
+                        checked={marcados.length > 0 && marcados.length === (cargaVista?.pendientes.length ?? 0)}
+                        indeterminate={marcados.length > 0 && marcados.length < (cargaVista?.pendientes.length ?? 0)}
                         onChange={(evento) =>
-                          setMarcados(evento.target.checked ? (carga?.pendientes ?? []).map((ticket) => ticket.id) : [])
+                          setMarcados(
+                            evento.target.checked ? (cargaVista?.pendientes ?? []).map((ticket) => ticket.id) : [],
+                          )
                         }
                       />
                     </th>
@@ -171,9 +221,10 @@ export function AsignacionPage() {
                         placeholder={`Técnico ${ticket.nivel}`}
                         loading={asignando === ticket.id}
                         notFoundContent={`No hay técnicos de ${ticket.nivel}. Asigna el nivel en Configuración → Usuarios.`}
-                        options={(carga?.tecnicos ?? [])
-                          .filter((tecnico) => tecnico.niveles.includes(ticket.nivel))
-                          .map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
+                        options={tecnicosParaTicket(cargaVista?.tecnicos ?? [], ticket).map((tecnico) => ({
+                          value: tecnico.id,
+                          label: tecnico.nombre,
+                        }))}
                         onChange={(valor) => void asignar(ticket.id, valor)}
                       />
                     </td>
@@ -197,11 +248,12 @@ export function AsignacionPage() {
                 <th>Tipo</th>
                 <th>Rol</th>
                 <th>Niveles</th>
+                <th>Empresas</th>
                 <th>Abiertos</th>
               </tr>
             </thead>
             <tbody>
-              {(carga?.tecnicos ?? []).map((tecnico) => (
+              {(cargaVista?.tecnicos ?? []).map((tecnico) => (
                 <tr key={tecnico.id}>
                   <td>{tecnico.nombre}</td>
                   <td data-etiqueta="Tipo">{tecnico.externa ? 'Externo' : 'Grupo'}</td>
@@ -217,6 +269,11 @@ export function AsignacionPage() {
                       <span className="chip chip-peligro">Sin nivel</span>
                     )}
                   </td>
+                  <td data-etiqueta="Empresas">
+                    {tecnico.externa
+                      ? '—'
+                      : (tecnico.empresas ?? []).map((empresa) => empresa.cod).join(', ') || 'Todas'}
+                  </td>
                   <td>{tecnico.abiertos}</td>
                 </tr>
               ))}
@@ -225,6 +282,7 @@ export function AsignacionPage() {
         </div>
       </article>
       {ventana}
+      {ventanaEmpresa}
     </section>
   );
 }

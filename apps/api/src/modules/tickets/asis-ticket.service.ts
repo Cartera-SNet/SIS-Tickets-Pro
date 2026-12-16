@@ -201,6 +201,7 @@ export class AsisTicketService {
         cuerpo: texto.slice(0, 160),
         clave: () => `msg:${ticket.id}:${mensaje.id}`,
         ticketId: ticket.id,
+        agrupar: { prefijo: `msg:${ticket.id}:`, titulo: `Mensajes nuevos en ${ticket.numero}` },
       })
       .catch(() => undefined);
   }

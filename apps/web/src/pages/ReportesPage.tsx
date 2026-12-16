@@ -2,6 +2,7 @@ import { DatePicker, Button, Input, Select } from 'antd';
 import { FileExcelOutlined } from '@ant-design/icons';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
+import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link } from 'react-router-dom';
 import { ErrorHttp, api, descargarArchivo } from '../api/http';
 import { claseNivel } from '../ui/etiquetas';
@@ -106,6 +107,7 @@ const OPCIONES_PERIODO: { value: Periodo; label: string }[] = [
 
 function DescargaExcel() {
   const alertar = useAlerta();
+  const { sedeId: sedeActiva } = useEmpresaActiva();
   const [periodo, setPeriodo] = useState<Periodo>('mes');
   const [rango, setRango] = useState<[string, string] | null>(null);
   const [generando, setGenerando] = useState(false);
@@ -119,6 +121,7 @@ function DescargaExcel() {
     const consulta = new URLSearchParams();
     if (fechas.desde) consulta.set('desde', fechas.desde);
     if (fechas.hasta) consulta.set('hasta', fechas.hasta);
+    if (sedeActiva) consulta.set('sede', sedeActiva);
     setGenerando(true);
     try {
       await descargarArchivo(`/api/reportes/informe-excel?${consulta.toString()}`, 'Informe-Mesa-de-Ayuda-SIS.xlsx');
@@ -162,6 +165,8 @@ function DescargaExcel() {
 }
 
 export function ReportesPage() {
+  const { sedeId: sedeActiva } = useEmpresaActiva();
+  const sedeConsulta = sedeActiva ? `sede=${sedeActiva}` : '';
   const [vista, setVista] = useState<Vista>('resumen');
   const [resumen, setResumen] = useState<Resumen | null>(null);
   const alertar = useAlerta();
@@ -174,19 +179,20 @@ export function ReportesPage() {
   const [cargandoTecnicos, setCargandoTecnicos] = useState(false);
 
   useEffect(() => {
-    api<Resumen>('/api/reportes/servicio')
+    api<Resumen>(`/api/reportes/servicio${sedeConsulta ? `?${sedeConsulta}` : ''}`)
       .then(setResumen)
       .catch((error: unknown) =>
         alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los reportes.'),
       );
-  }, []);
+  }, [sedeActiva]);
 
   useEffect(() => {
     if (vista !== 'tecnicos') {
       return;
     }
     setCargandoTecnicos(true);
-    const query = tecnicoId ? `?tecnicoId=${encodeURIComponent(tecnicoId)}` : '';
+    const partes = [tecnicoId ? `tecnicoId=${encodeURIComponent(tecnicoId)}` : '', sedeConsulta].filter(Boolean);
+    const query = partes.length ? `?${partes.join('&')}` : '';
     api<{ items: TecnicoAtencion[] }>(`/api/reportes/tecnicos${query}`)
       .then((cuerpo) => {
         setTecnicos(cuerpo.items);
@@ -198,7 +204,7 @@ export function ReportesPage() {
         alertar(error instanceof ErrorHttp ? error.message : 'No se pudo cargar el reporte por técnico.'),
       )
       .finally(() => setCargandoTecnicos(false));
-  }, [vista, tecnicoId]);
+  }, [vista, tecnicoId, sedeActiva]);
 
   const opcionesTecnicos = useMemo(
     () =>
@@ -218,7 +224,9 @@ export function ReportesPage() {
     setBuscandoTrazabilidad(true);
     alertar('');
     try {
-      const cuerpo = await api<Trazabilidad>(`/api/reportes/trazabilidad?numero=${encodeURIComponent(valor)}`);
+      const cuerpo = await api<Trazabilidad>(
+        `/api/reportes/trazabilidad?numero=${encodeURIComponent(valor)}${sedeConsulta ? `&${sedeConsulta}` : ''}`,
+      );
       setTrazabilidad(cuerpo);
     } catch (error) {
       setTrazabilidad(null);

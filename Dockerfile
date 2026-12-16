@@ -23,7 +23,6 @@ ARG BUILD_TIME=desconocido
 ENV BUILD_COMMIT=$BUILD_COMMIT
 ENV BUILD_TIME=$BUILD_TIME
 
-
 RUN npm run build
 
 # NODE_ENV se fija después de compilar para no omitir las dependencias de desarrollo
