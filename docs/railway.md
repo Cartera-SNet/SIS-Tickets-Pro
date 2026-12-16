@@ -79,7 +79,7 @@ Con `AUTH_MODE=oidc` no hay ingreso de demostración. Antes de cambiarlo, deja d
 
 ## Ingreso con Google (Gmail)
 
-Esculapio sigue siendo la **vía principal** de ingreso. El correo (Google) es la **segunda vía**: la persona escribe solo el correo y elige la empresa; no se pide contraseña en esa pantalla (Google confirma la identidad).
+Esculapio sigue siendo la **vía principal** de ingreso. El correo (Google) es la **segunda vía**, solo para empresas externas: la persona toca «Continuar con Google», elige su cuenta en la lista de Google y entra; no se escribe el correo ni se pide contraseña (Google confirma la identidad).
 
 El ingreso con correo está **apagado por defecto**: el botón no aparece y sus rutas responden «no disponible». Para encenderlo pon `GOOGLE_AUTH_ACTIVO=si` y sigue los pasos de abajo (con `GOOGLE_AUTH_MODE=real` para cuentas reales). Para apagarlo de nuevo, quita la variable o ponla en `no`; no se pierde nada del código.
 
@@ -96,7 +96,7 @@ El ingreso con correo está **apagado por defecto**: el botón no aparece y sus 
 | `GOOGLE_REDIRECT_URI` | `https://<tu-dominio>/auth/google/callback`, idéntica a la del paso 2 |
 | `GOOGLE_ALLOWED_DOMAINS` | **ya no se usa.** Los dominios permitidos se administran en la app: Configuración → Dominios permitidos (guardados en la base de datos) |
 
-4. Redeploy y prueba: Ingreso → **Continuar con correo** → correo de un dominio permitido → Google → vuelve a la mesa. Si el usuario ya tiene perfil, entra directo; si es el primer ingreso, elige empresa (si el dominio no la fija) y área. Un correo de otro dominio (por ejemplo @gmail.com) recibe el aviso «Este correo no tiene acceso».
+4. Redeploy y prueba: Ingreso → pestaña «Empresa externa» → **Continuar con Google** → elige una cuenta de un dominio permitido → vuelve a la mesa y entra directo (si es la primera vez, se crea su cuenta en la empresa del dominio). Un correo de otro dominio (por ejemplo @gmail.com) recibe el aviso «Este correo no tiene acceso».
 
 Si la pantalla de consentimiento está en modo *Pruebas*, solo entran los correos agregados como *usuarios de prueba*; para abrirlo a todos hay que publicarla.
 
@@ -113,6 +113,7 @@ Solo se aceptan correos que Google marca como verificados. En `mock` se usa el c
 | `SKIP_SEED` | `true` para no cargar datos base en una base vacía. |
 | `ESCULAPIO_MODE` | `real` para consultar Esculapio; `mock` (por defecto) usa un servidor de prueba. |
 | `ESCULAPIO_API_KEY` | Clave que Esculapio exige en el header `X-Api-Key`. Obligatoria con `ESCULAPIO_MODE=real`; sin ella, los servidores no cargan. Guárdala solo en Variables de Railway. |
+| `ESCULAPIO_CATALOGO_USUARIO`, `ESCULAPIO_CATALOGO_CLAVE` | Usuario de Esculapio que ve **todos** los servidores y empresas. Con él se arma la lista completa de servidores y empresas (Usuarios y roles, selector del inicio). Sin ellos solo se guardan las empresas vistas en los ingresos. |
 | `ESCULAPIO_INSECURE_TLS` | `true` (por defecto) no verifica el certificado de Esculapio. Ponlo en `false` cuando el certificado sea válido. |
 | `MODO_REPOSO` | En Railway queda en `true`. Ponlo en `false` si no usas Serverless o necesitas tareas en segundo plano las 24 horas. |
 | `REPOSO_MINUTOS` | Minutos sin uso antes de soltar la base (3 por defecto). |
@@ -172,6 +173,9 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `esculapio_ingreso` | (info) Una consulta de ingreso a Esculapio terminó. Trae `ruta`, `ms` en total y, por servidor, cuántos milisegundos tardó y si respondió. Sirve para saber si la lentitud al ingresar viene de Esculapio. |
 | `esculapio_servidor_sin_respuesta` | (warn) Un servidor de Esculapio no respondió durante el ingreso; el campo `servidor` dice cuál y `causa` el motivo. Si otro servidor acepta la clave, la persona entra igual. |
 | `google_ingreso_fallido` | Aviso: Google no confirmó el ingreso. `causa` trae lo que respondió Google: `invalid_grant` (código vencido o repetido, normalmente un reintento), `invalid_client` (`GOOGLE_CLIENT_ID` o `GOOGLE_CLIENT_SECRET` mal puestos) o `redirect_uri_mismatch` (la URI de Railway no es idéntica a la de Google Cloud). La persona ve «No pudimos confirmar tu cuenta de Google». |
+| `catalogo_esculapio_actualizado` | (info) La lista de servidores y empresas se actualizó. Trae cuántas empresas dio cada servidor. |
+| `catalogo_esculapio_servidor_fallo` | (warn) Un servidor no respondió al armar la lista; los demás se guardan igual. `servidor` y `causa` dicen cuál y por qué. |
+| `catalogo_esculapio_vacio` | (warn) Ningún servidor devolvió empresas: revisa `ESCULAPIO_CATALOGO_USUARIO` y `ESCULAPIO_CATALOGO_CLAVE`. |
 | `google_dominio_rechazado` | Info: alguien intentó ingresar con Google con un correo cuyo dominio no está permitido (por ejemplo `gmail.com`). Trae `dominio`, nunca el correo. Si es una persona del grupo, agrega su dominio en Configuración → Dominios permitidos. |
 | `dominio_agregado` / `dominio_cambiado` / `dominio_quitado` | Info: un administrador cambió la lista de dominios permitidos. Trae `dominio` y `actor` (id de quien lo hizo). |
 | `accesos_esculapio_cambiados` | Info: un administrador cambió los servidores o empresas de Esculapio de una persona. Trae `usuarioId`, `actor`, y cuántos servidores y empresas quedaron. |

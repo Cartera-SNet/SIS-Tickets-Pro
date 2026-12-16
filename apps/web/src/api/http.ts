@@ -83,6 +83,8 @@ export type Sesion = {
   sedeNombre: string | null;
   /** Código de la empresa elegida al ingresar (el de Esculapio). */
   sedeCodigo?: string | null;
+  /** Nombre de esa empresa tal como lo da Esculapio. */
+  empresaNombre?: string | null;
   niveles?: string[];
   estadoAprobacion: string;
   permisos: string[];

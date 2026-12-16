@@ -25,18 +25,26 @@ export function DescartesPage() {
   }
 
   return (
-    <section>
+    <section className="descartes-pagina">
       <h1>Solicitudes descartadas</h1>
-      <p>Son pedidos de software. Si la clasificación se equivocó, se reabren como soporte.</p>
-      <ul>
-        {casos.map((caso) => (
-          <li key={caso.id}>
-            {caso.numero} · {caso.titulo}
-            <Button onClick={() => reabrir(caso.id)}>Reabrir como soporte</Button>
-          </li>
-        ))}
-      </ul>
-      {casos.length === 0 && <p className="vacio-suave">No hay descartes.</p>}
+      <p className="descartes-sub">
+        Son pedidos de software. Si la clasificación se equivocó, se reabren como soporte.
+      </p>
+      <article className="tabla-caja">
+        {casos.length === 0 ? (
+          <p className="vacio-suave">No hay descartes.</p>
+        ) : (
+          <ul className="descartes-lista">
+            {casos.map((caso) => (
+              <li key={caso.id} className="descartes-fila">
+                <strong className="descartes-numero">{caso.numero}</strong>
+                <span className="descartes-titulo">{caso.titulo}</span>
+                <Button onClick={() => reabrir(caso.id)}>Reabrir como soporte</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
     </section>
   );
 }

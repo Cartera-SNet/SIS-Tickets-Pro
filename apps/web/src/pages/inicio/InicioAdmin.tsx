@@ -96,7 +96,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       valor: mio.vencidos,
       tono: mio.vencidos > 0 ? 'rojo' : 'verde',
       icono: <WarningOutlined />,
-      alTocar: () => navigate('/tickets'),
+      alTocar: () => navigate('/tickets?ver=vencidos'),
     },
     {
       clave: 'escalados',
@@ -146,7 +146,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       clave: 'vencidos',
       cifra: mio.vencidos,
       texto: plural(mio.vencidos, 'ticket vencido', 'tickets vencidos'),
-      ruta: '/tickets',
+      ruta: '/tickets?ver=vencidos',
       accion: 'Ver tickets',
     });
   }

@@ -34,6 +34,8 @@ describe('leerEntorno', () => {
       GOOGLE_REDIRECT_URI: 'https://mesa.test/auth/google/callback',
       ESCULAPIO_API_KEY: 'clave',
       ESCULAPIO_INSECURE_TLS: 'false',
+      ESCULAPIO_CATALOGO_USUARIO: 'u',
+      ESCULAPIO_CATALOGO_CLAVE: 'c',
     });
     expect(avisosProduccion(real)).toEqual([]);
     const sinClave = leerEntorno({
@@ -46,6 +48,7 @@ describe('leerEntorno', () => {
     });
     expect(avisosProduccion(sinClave)).toEqual([
       expect.stringContaining('ESCULAPIO_API_KEY'),
+      expect.stringContaining('ESCULAPIO_CATALOGO_USUARIO'),
       expect.stringContaining('ESCULAPIO_INSECURE_TLS'),
       expect.stringContaining('GOOGLE_CLIENT_ID'),
     ]);
@@ -58,7 +61,7 @@ describe('leerEntorno', () => {
   });
 
   it('con Claude no pide LLM_BASE_URL, pero sí la clave y el modelo', () => {
-    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x', ESCULAPIO_INSECURE_TLS: 'false' };
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x', ESCULAPIO_CATALOGO_USUARIO: 'u', ESCULAPIO_CATALOGO_CLAVE: 'c', ESCULAPIO_INSECURE_TLS: 'false' };
     const completo = leerEntorno({ ...base, LLM_MODE: 'real', LLM_PROVIDER: 'anthropic', LLM_API_KEY: 'k', LLM_MODEL: 'm' });
     expect(completo.llmProveedor).toBe('anthropic');
     expect(avisosProduccion(completo)).toEqual([]);
@@ -68,8 +71,14 @@ describe('leerEntorno', () => {
   });
 
   it('avisa si no se verifica el certificado de Esculapio', () => {
-    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x' };
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x', ESCULAPIO_CATALOGO_USUARIO: 'u', ESCULAPIO_CATALOGO_CLAVE: 'c' };
     expect(avisosProduccion(leerEntorno(base))).toEqual([expect.stringContaining('ESCULAPIO_INSECURE_TLS')]);
     expect(avisosProduccion(leerEntorno({ ...base, ESCULAPIO_INSECURE_TLS: 'false' }))).toEqual([]);
+  });
+
+  it('avisa si faltan el usuario y la clave del catálogo de Esculapio', () => {
+    const base = { NODE_ENV: 'production', DATABASE_URL: 'postgresql://local/db', SECRET_KEY: 'clave', AUTH_MODE: 'oidc', ESCULAPIO_MODE: 'real', ESCULAPIO_API_KEY: 'x', ESCULAPIO_INSECURE_TLS: 'false' };
+    expect(avisosProduccion(leerEntorno(base))).toEqual([expect.stringContaining('ESCULAPIO_CATALOGO_USUARIO')]);
+    expect(avisosProduccion(leerEntorno({ ...base, ESCULAPIO_CATALOGO_USUARIO: 'u', ESCULAPIO_CATALOGO_CLAVE: 'c' }))).toEqual([]);
   });
 });

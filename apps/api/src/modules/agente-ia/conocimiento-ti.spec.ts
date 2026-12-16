@@ -36,9 +36,10 @@ describe('conocimiento de apoyo del asistente', () => {
     expect(cuenta?.sencillo).toMatch(/no escribas tu clave/i);
   });
 
-  it('la guía de atención trae las frases y el orden de respuesta', () => {
-    expect(GUIA_DE_ATENCION).toContain('Entiendo');
-    expect(GUIA_DE_ATENCION).toContain('Vamos paso a paso');
+  it('la guía de atención pide ir directo al punto y no inventar', () => {
+    expect(GUIA_DE_ATENCION).toContain('Ve directo al punto');
+    expect(GUIA_DE_ATENCION).toContain('No inventes');
+    expect(GUIA_DE_ATENCION.length).toBeLessThan(2000);
   });
 
   it('todos los temas tienen palabras y pasos', () => {

@@ -10,6 +10,7 @@ declare module 'express-serve-static-core' {
       sedeId: string | null;
       sedeNombre: string | null;
       sedeCodigo?: string | null;
+      empresaNombre?: string | null;
       externa?: boolean;
       debeCambiarClave?: boolean;
       permisos: string[];

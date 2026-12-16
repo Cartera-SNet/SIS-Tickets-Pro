@@ -1,4 +1,4 @@
-import { DownOutlined, EditOutlined, FilterOutlined, TeamOutlined } from '@ant-design/icons';
+import { DownOutlined, EditOutlined, FilterOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
 import { Button, Input, Modal, Pagination, Popover, Radio, Select, Switch } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { etiquetaEmpresa } from '../ui/empresa';
@@ -32,6 +32,8 @@ type CatalogoEsculapio = {
   servidores: string[];
   empresas: { servidor: string; cod: string; nombre: string }[];
 };
+
+type OpcionEmpresa = { value: string; label: string; corto: string; title: string };
 
 const POR_PAGINA = 10;
 
@@ -176,10 +178,23 @@ export function UsuariosPage() {
     const variosServidores = servidores.length > 1;
     const disponibles = catalogo.empresas.filter((empresa) => servidores.includes(empresa.servidor));
     // En la lista sale completo («C30 - Fundacion Campbell»); ya elegida, la etiqueta corta es el código.
-    const etiqueta = (empresa: { servidor: string; nombre: string; cod: string }) => {
-      const completo = etiquetaEmpresa({ sedeNombre: empresa.nombre, sedeCodigo: empresa.cod });
-      return variosServidores ? `${completo} · ${empresa.servidor}` : completo;
-    };
+    const completa = (empresa: { nombre: string; cod: string }) =>
+      etiquetaEmpresa({ sedeNombre: empresa.nombre, sedeCodigo: empresa.cod });
+    const opcion = (empresa: { servidor: string; nombre: string; cod: string }): OpcionEmpresa => ({
+      value: `${empresa.servidor}|${empresa.cod}`,
+      label: completa(empresa),
+      corto: empresa.cod,
+      title: `${completa(empresa)} · ${empresa.servidor}`,
+    });
+    // Con varios servidores, las empresas salen agrupadas bajo el nombre de cada servidor.
+    const opciones: (OpcionEmpresa | { label: string; options: OpcionEmpresa[] })[] = variosServidores
+      ? servidores
+          .filter((servidor) => disponibles.some((empresa) => empresa.servidor === servidor))
+          .map((servidor) => ({
+            label: servidor,
+            options: disponibles.filter((empresa) => empresa.servidor === servidor).map(opcion),
+          }))
+      : disponibles.map(opcion);
     return (
       <Select
         mode="multiple"
@@ -190,18 +205,15 @@ export function UsuariosPage() {
         maxTagCount={1}
         maxTagPlaceholder={(omitidos) => `+${omitidos.length}`}
         popupMatchSelectWidth={false}
+        popupClassName="usuarios-popup-empresas"
+        listHeight={420}
         styles={{ popup: { root: { minWidth: '22rem' } } }}
         optionLabelProp="corto"
         disabled={!usuario.activo || servidores.length === 0}
         title={servidores.length === 0 ? 'Primero elige el servidor' : undefined}
         value={(usuario.empresasAsignadas ?? []).map((fila) => `${fila.servidor}|${fila.empresaCod}`)}
-        options={disponibles.map((empresa) => ({
-          value: `${empresa.servidor}|${empresa.cod}`,
-          label: etiqueta(empresa),
-          corto: empresa.cod,
-          title: etiqueta(empresa),
-        }))}
-        notFoundContent="Sin empresas todavía"
+        options={opciones}
+        notFoundContent="Sin empresas en este servidor"
         onChange={(valores) =>
           void cambiarAccesos(usuario.id, {
             empresas: valores.flatMap((valor) => {
@@ -246,8 +258,9 @@ export function UsuariosPage() {
         </div>
       </div>
       <div className="usuarios-barra">
-        <Input.Search
+        <Input
           allowClear
+          prefix={<SearchOutlined />}
           className="usuarios-buscador"
           placeholder="Buscar por nombre o usuario"
           value={busqueda}

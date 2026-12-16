@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { PERMISOS_POR_ROL, permisosSegunOrigen } from '@sis/shared';
 import { menuVisible, NAV, rutaPermitida } from './navigation';
 
 describe('navegación y tema', () => {
@@ -33,8 +34,24 @@ describe('navegación y tema', () => {
   it('cada pantalla pide el permiso de su rol, también cuando se escribe la dirección a mano', () => {
     const solicitante = ['tickets.crear', 'tickets.ver_propios', 'tickets.calificar', 'actas.firmar'];
     const tecnico = ['tickets.ver_sede', 'tickets.escalar', 'tickets.resolver', 'actas.firmar', 'preventivo.ejecutar'];
-    const admin = [...solicitante, ...tecnico, 'tickets.asignar', 'descartes.revisar', 'kb.aprobar', 'reportes.ver', 'catalogos.editar', 'usuarios.administrar', 'configuracion.editar'];
-    for (const ruta of ['/conocimiento', '/tickets/asignacion', '/tickets/descartes', '/configuracion/usuarios', '/reportes']) {
+    const admin = [
+      ...solicitante,
+      ...tecnico,
+      'tickets.asignar',
+      'descartes.revisar',
+      'kb.aprobar',
+      'reportes.ver',
+      'catalogos.editar',
+      'usuarios.administrar',
+      'configuracion.editar',
+    ];
+    for (const ruta of [
+      '/conocimiento',
+      '/tickets/asignacion',
+      '/tickets/descartes',
+      '/configuracion/usuarios',
+      '/reportes',
+    ]) {
       expect(rutaPermitida(ruta, tecnico)).toBe(false);
       expect(rutaPermitida(ruta, solicitante)).toBe(false);
       expect(rutaPermitida(ruta, admin)).toBe(true);
@@ -47,6 +64,23 @@ describe('navegación y tema', () => {
     const css = readFileSync(new URL('./styles.css', import.meta.url), 'utf8');
     for (const token of ['#0b141c', '#0e1821', '#182633', '#14a3a3', '#19a082', '#e6eef5']) {
       expect(css).toContain(token);
+    }
+  });
+});
+
+describe('administrador de una empresa externa', () => {
+  const permisos = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], true);
+
+  it('no ve Base de conocimiento ni Configuración en el menú', () => {
+    const rutas = menuVisible(permisos).map((item) => item.ruta);
+    expect(rutas).not.toContain('/conocimiento');
+    expect(rutas).not.toContain('/configuracion');
+    expect(rutas).toContain('/tickets');
+  });
+
+  it('no entra a ninguna pantalla de configuración', () => {
+    for (const ruta of ['/configuracion', '/configuracion/usuarios', '/configuracion/dominios', '/conocimiento']) {
+      expect(rutaPermitida(ruta, permisos)).toBe(false);
     }
   });
 });

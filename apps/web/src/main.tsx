@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './styles.css';
 import './tema-claro.css';
+import './diseno-final.css';
 import { aplicarTema } from './ui/tema-color';
 import { prepararTimbre } from './ui/timbre';
 

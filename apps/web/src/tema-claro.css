@@ -336,7 +336,7 @@
   display: block;
   margin-bottom: 0.9333rem;
 }
-.modal-nombre .modal-nombre-campo > span {
+.modal-nombre .modal-nombre-campo > span:not(.ant-input-affix-wrapper) {
   display: block;
   margin-bottom: 0.4rem;
   font-weight: 600;

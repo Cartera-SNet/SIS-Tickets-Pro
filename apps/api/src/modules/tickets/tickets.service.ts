@@ -1264,6 +1264,8 @@ export class TicketsService {
       select: {
         id: true,
         nombre: true,
+        rol: true,
+        externa: true,
         sede: { select: { nombre: true } },
         niveles: true,
         ticketsAsignados: {
@@ -1286,6 +1288,9 @@ export class TicketsService {
         id: tecnico.id,
         nombre: tecnico.nombre,
         sede: tecnico.sede?.nombre ?? '',
+        // En pantalla va si es del grupo o externo y su rol, no la sede.
+        externa: Boolean(tecnico.externa),
+        rol: tecnico.rol ?? 'TECNICO',
         niveles: tecnico.niveles.map((nivel) => nivel.nivel),
         abiertos: tecnico.ticketsAsignados.length,
       })),

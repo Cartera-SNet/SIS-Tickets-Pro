@@ -29,7 +29,12 @@ const SALUDNET: Sede = {
 };
 
 function armar(
-  opciones: { dominios?: { dominio: string; sedeId: string | null; activo?: boolean }[]; usuarios?: Usuario[] } = {},
+  opciones: {
+    dominios?: { dominio: string; sedeId: string | null; activo?: boolean }[];
+    usuarios?: Usuario[];
+    /** Si se da, Google es «real» y devuelve esta cuenta (la que la persona elige en su lista). */
+    cuentaElegida?: string;
+  } = {},
 ) {
   const sedes = [CAMPBELL, FMC, SALUDNET];
   const areas = [
@@ -151,16 +156,20 @@ function armar(
       },
     },
   };
+  const urls: (string | undefined)[] = [];
   const google = {
-    modo: 'mock' as const,
-    urlAutorizacion: () => 'https://google.test',
-    intercambiarCodigo: async () => ({ correo: '', nombre: 'Persona Prueba' }),
+    modo: opciones.cuentaElegida ? ('real' as const) : ('mock' as const),
+    urlAutorizacion: (_state: string, _reto: string, pista?: string) => {
+      urls.push(pista);
+      return 'https://google.test';
+    },
+    intercambiarCodigo: async () => ({ correo: opciones.cuentaElegida ?? '', nombre: 'Persona Prueba' }),
   };
   const entorno = { googleActivo: true, googleAuthMode: 'mock', sessionTtlHours: 8 };
   const servicio = new AuthService(prisma as never, {} as never, google as never, {} as never, entorno as never);
   const avisos: unknown[] = [];
   servicio.alCrearUsuario = (u) => avisos.push(u);
-  return { servicio, usuarios, dominios, pre, sesiones, avisos, ctx: { ip: '1.1.1.1', userAgent: 'test' } };
+  return { servicio, usuarios, dominios, pre, sesiones, avisos, urls, ctx: { ip: '1.1.1.1', userAgent: 'test' } };
 }
 
 const persona = (extra: Partial<Usuario>): Usuario => ({
@@ -331,5 +340,49 @@ describe('ingreso con Google por dominio', () => {
     const inicio = await servicio.iniciarGoogle('ana@salud-net.com', ctx.ip);
     dominios.length = 0;
     await expect(servicio.callbackGoogle(inicio.state, 'c', ctx)).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('ingreso con Google eligiendo la cuenta (sin escribir correo)', () => {
+  it('sin correo abre Google sin pista y no revisa el dominio todavía', async () => {
+    const { servicio, pre, urls } = armar({ cuentaElegida: 'nueva@salud-net.com' });
+    const inicio = await servicio.iniciarGoogle(undefined, '1.1.1.1');
+    expect(inicio.url).toContain('google');
+    expect(urls).toEqual([undefined]);
+    expect(pre).toHaveLength(1);
+  });
+
+  it('la cuenta elegida en Google de una empresa externa entra', async () => {
+    const { servicio, usuarios, ctx } = armar({ cuentaElegida: 'nueva@salud-net.com' });
+    const inicio = await servicio.iniciarGoogle(undefined, ctx.ip);
+    const resultado = await servicio.callbackGoogle(inicio.state, 'codigo', ctx);
+    expect(resultado.sesion).not.toBeNull();
+    expect(usuarios[0]).toMatchObject({ correoGoogle: 'nueva@salud-net.com', externa: true, sedeId: 's-net' });
+  });
+
+  it('si elige una cuenta @gmail.com no entra', async () => {
+    const { servicio, usuarios, ctx } = armar({ cuentaElegida: 'alguien@gmail.com' });
+    const inicio = await servicio.iniciarGoogle(undefined, ctx.ip);
+    await expect(servicio.callbackGoogle(inicio.state, 'codigo', ctx)).rejects.toMatchObject({
+      response: { message: 'Este correo no tiene acceso. Usa tu correo de la empresa.' },
+    });
+    expect(usuarios).toHaveLength(0);
+  });
+
+  it('si elige una cuenta del grupo, le dice que entre con Esculapio', async () => {
+    const { servicio, ctx } = armar({
+      cuentaElegida: 'ana@campbell.org',
+      dominios: [{ dominio: 'campbell.org', sedeId: 's-camp' }],
+    });
+    const inicio = await servicio.iniciarGoogle(undefined, ctx.ip);
+    await expect(servicio.callbackGoogle(inicio.state, 'codigo', ctx)).rejects.toMatchObject({
+      response: { message: 'Las empresas del grupo ingresan con su usuario de Esculapio.' },
+    });
+  });
+
+  it('si escribió un correo y en Google elige otra cuenta, se rechaza', async () => {
+    const { servicio, ctx } = armar({ cuentaElegida: 'otra@salud-net.com' });
+    const inicio = await servicio.iniciarGoogle('nueva@salud-net.com', ctx.ip);
+    await expect(servicio.callbackGoogle(inicio.state, 'codigo', ctx)).rejects.toMatchObject({ status: 403 });
   });
 });

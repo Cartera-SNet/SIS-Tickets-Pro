@@ -31,7 +31,7 @@ export function TicketsPage() {
   const navigate = useNavigate();
   const { mostrar } = useToasts();
   const { on } = useTiempoReal();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const alertar = useAlerta();
   const [estado, setEstado] = useState<string>();
@@ -109,10 +109,24 @@ export function TicketsPage() {
     }) as (...args: never[]) => void);
   }, [veBandejaMesa, mostrar, on]);
 
+  // Acceso directo desde el inicio: «?ver=vencidos» o «?ver=sin-asignar».
+  const ver = params.get('ver') === 'vencidos' || params.get('ver') === 'sin-asignar' ? params.get('ver') : null;
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    if (!q) return tickets;
-    return tickets.filter(
+    const ahora = Date.now();
+    const base =
+      ver === 'vencidos'
+        ? tickets.filter(
+            (ticket) =>
+              !CERRADOS.has(ticket.estado) &&
+              ticket.fechaObjetivoSolucion !== null &&
+              new Date(ticket.fechaObjetivoSolucion).getTime() <= ahora,
+          )
+        : ver === 'sin-asignar'
+          ? tickets.filter((ticket) => !CERRADOS.has(ticket.estado) && !ticket.responsableNombre)
+          : tickets;
+    if (!q) return base;
+    return base.filter(
       (ticket) =>
         ticket.numero.toLowerCase().includes(q) ||
         ticket.titulo.toLowerCase().includes(q) ||
@@ -123,7 +137,7 @@ export function TicketsPage() {
         (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
         (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
     );
-  }, [tickets, busqueda]);
+  }, [tickets, busqueda, ver]);
 
   const abiertos = tickets.filter((ticket) => !CERRADOS.has(ticket.estado)).length;
   const puedeCrear = sesion?.permisos.includes('tickets.crear');
@@ -191,6 +205,18 @@ export function TicketsPage() {
           Filtrar
         </Button>
       </div>
+
+      {ver && (
+        <div className="filtro-rapido">
+          <span>
+            Mostrando solo: <strong>{ver === 'vencidos' ? 'tickets vencidos' : 'tickets sin asignar'}</strong> (
+            {visibles.length})
+          </span>
+          <Button size="small" onClick={() => setParams({})}>
+            Ver todos
+          </Button>
+        </div>
+      )}
 
       <article className="tabla-caja">
         {visibles.length === 0 && (
@@ -268,7 +294,9 @@ export function TicketsPage() {
                       )}
                     </td>
                     <td className="c-asunto">
-                      <span className="celda-asunto">{ticket.titulo}</span>
+                      <span className="celda-asunto" title={ticket.titulo}>
+                        {ticket.titulo}
+                      </span>
                     </td>
                     <td className="c-categoria">{ticket.categoria || '—'}</td>
                     <td className="c-nivel">

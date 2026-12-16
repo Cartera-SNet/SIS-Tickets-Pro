@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { LockOutlined } from '@ant-design/icons';
 import { Button, Input, Modal } from 'antd';
 import { ErrorHttp, api } from '../api/http';
 
@@ -34,47 +35,60 @@ export function ModalClaveNueva({ alGuardar }: { alGuardar: () => void }) {
       maskClosable={false}
       keyboard={false}
       footer={null}
-      width={460}
-      className="modal-nombre"
-      title="Crea tu clave"
+      width={440}
+      className="modal-clave"
+      title={null}
     >
-      <p className="modal-nombre-ayuda">Para continuar, cambia la clave temporal por una tuya.</p>
+      <div className="clave-cabeza">
+        <span className="clave-icono" aria-hidden="true">
+          <LockOutlined />
+        </span>
+        <h2>Crea tu clave</h2>
+        <p>Para continuar, cambia la clave temporal por una tuya.</p>
+      </div>
       <form
         onSubmit={(evento) => {
           evento.preventDefault();
           void guardar();
         }}
       >
-        <label className="modal-nombre-campo">
+        <label className="clave-campo">
           <span>Clave temporal</span>
           <Input.Password
             size="large"
             autoFocus
+            prefix={<LockOutlined />}
             autoComplete="current-password"
             value={actual}
             onChange={(evento) => setActual(evento.target.value)}
           />
         </label>
-        <label className="modal-nombre-campo">
+        <label className="clave-campo">
           <span>Clave nueva</span>
           <Input.Password
             size="large"
+            prefix={<LockOutlined />}
             autoComplete="new-password"
             value={nueva}
             onChange={(evento) => setNueva(evento.target.value)}
           />
         </label>
-        <label className="modal-nombre-campo">
+        <label className="clave-campo">
           <span>Repite la clave nueva</span>
           <Input.Password
             size="large"
+            prefix={<LockOutlined />}
             autoComplete="new-password"
             value={repetida}
             onChange={(evento) => setRepetida(evento.target.value)}
           />
         </label>
-        {error && <p className="modal-nombre-error">{error}</p>}
-        <Button type="primary" size="large" htmlType="submit" block loading={ocupado}>
+        {error && (
+          <p className="clave-error" role="alert">
+            {error}
+          </p>
+        )}
+        <Button type="primary" size="large" htmlType="submit" block loading={ocupado} className="clave-guardar">
           Guardar y continuar
         </Button>
       </form>

@@ -1,7 +1,17 @@
-import { Inject, Injectable, HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  HttpException,
+  HttpStatus,
+  NotFoundException,
+  Optional,
+  type OnApplicationBootstrap,
+} from '@nestjs/common';
 import { ESCULAPIO } from '../../adapters/adaptadores.module';
-import type { EsculapioClient } from '../../adapters/contratos';
+import type { EmpresaEsculapio, EsculapioClient } from '../../adapters/contratos';
 import { registrar } from '../../common/log/registro';
+import type { Entorno } from '../../config/entorno';
+import { ENTORNO } from '../../config/entorno.token';
 import { PrismaService } from '../../prisma/prisma.service';
 
 function malPedido(message: string): HttpException {
@@ -10,16 +20,168 @@ function malPedido(message: string): HttpException {
 
 export type EmpresaElegida = { servidor: string; cod: string };
 
+export type ResultadoCatalogo = { ok: boolean; empresas: number; omitido?: boolean; motivo?: string };
+
+const QUINCE_MINUTOS = 15 * 60 * 1000;
+
 /** Servidores y empresas de Esculapio a los que puede entrar cada persona (lo define el administrador). */
 @Injectable()
-export class AccesosEsculapioService {
+export class AccesosEsculapioService implements OnApplicationBootstrap {
+  private ultimaActualizacion = 0;
+  private enCurso: Promise<ResultadoCatalogo> | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     @Inject(ESCULAPIO) private readonly esculapio: EsculapioClient,
+    @Optional() @Inject(ENTORNO) private readonly entorno?: Entorno,
   ) {}
+
+  /** Al arrancar se arma la lista completa, sin esperar a que alguien ingrese (no frena el arranque). */
+  onApplicationBootstrap(): void {
+    void this.actualizarCatalogo(true).catch(() => undefined);
+  }
+
+  /**
+   * Consulta TODOS los servidores con el usuario de catálogo (variables ESCULAPIO_CATALOGO_*) y guarda
+   * sus empresas, así el administrador las ve completas aunque nadie haya ingresado con ellas.
+   * Se repite como máximo cada 15 minutos, salvo que se fuerce.
+   */
+  actualizarCatalogo(forzar = false): Promise<ResultadoCatalogo> {
+    if (this.enCurso) return this.enCurso;
+    if (!forzar && Date.now() - this.ultimaActualizacion < QUINCE_MINUTOS) {
+      return Promise.resolve({ ok: true, empresas: 0, omitido: true });
+    }
+    this.enCurso = this.consultarCatalogo().finally(() => {
+      this.enCurso = null;
+    });
+    return this.enCurso;
+  }
+
+  private async consultarCatalogo(): Promise<ResultadoCatalogo> {
+    const usuario = this.entorno?.esculapioCatalogoUsuario;
+    const password = this.entorno?.esculapioCatalogoClave;
+    if (!usuario || !password) return { ok: false, empresas: 0, motivo: 'sin_usuario' };
+    const inicio = Date.now();
+    let servidores;
+    try {
+      servidores = await this.esculapio.obtenerServidores();
+    } catch (error) {
+      registrar('warn', 'No se pudo armar la lista de servidores y empresas: Esculapio no entregó los servidores.', {
+        evento: 'catalogo_esculapio_fallo',
+        causa: error instanceof Error ? error.message : String(error),
+      });
+      return { ok: false, empresas: 0, motivo: 'sin_servidores' };
+    }
+    const respuestas = await Promise.all(
+      servidores.map(async (servidor) => {
+        const nombre = servidor.Descripcion?.trim() ?? '';
+        try {
+          const empresas = await this.esculapio.obtenerEmpresas({
+            ipConexion: servidor.Ip_Conexion,
+            usuario,
+            password,
+            puerto: Number(servidor.Puerto ?? 3306),
+          });
+          return { nombre, empresas, error: null as string | null };
+        } catch (error) {
+          return {
+            nombre,
+            empresas: [] as EmpresaEsculapio[],
+            error: error instanceof Error ? error.message : String(error),
+          };
+        }
+      }),
+    );
+    for (const fila of respuestas.filter((item) => item.error)) {
+      registrar('warn', 'Un servidor de Esculapio no respondió al armar la lista de empresas.', {
+        evento: 'catalogo_esculapio_servidor_fallo',
+        servidor: fila.nombre,
+        causa: fila.error,
+      });
+    }
+    const lista = respuestas.flatMap((fila) =>
+      fila.nombre
+        ? fila.empresas
+            .filter((empresa) => empresa.cod?.trim())
+            .map((empresa) => ({ ...empresa, servidor: fila.nombre }))
+        : [],
+    );
+    if (lista.length === 0) {
+      registrar(
+        'warn',
+        'La lista de empresas quedó vacía. Revisa ESCULAPIO_CATALOGO_USUARIO y ESCULAPIO_CATALOGO_CLAVE en Railway.',
+        { evento: 'catalogo_esculapio_vacio', servidores: servidores.length },
+      );
+      return { ok: false, empresas: 0, motivo: 'sin_empresas' };
+    }
+    await this.guardarEmpresas(lista);
+    await this.asegurarSedes(lista);
+    this.ultimaActualizacion = Date.now();
+    registrar('info', 'Lista de servidores y empresas de Esculapio actualizada.', {
+      evento: 'catalogo_esculapio_actualizado',
+      servidores: respuestas.map((fila) => ({
+        servidor: fila.nombre,
+        empresas: fila.empresas.length,
+        ok: !fila.error,
+      })),
+      empresas: lista.length,
+      ms: Date.now() - inicio,
+    });
+    return { ok: true, empresas: lista.length };
+  }
+
+  private async guardarEmpresas(lista: { servidor: string; cod: string; nombre: string; sede: string }[]) {
+    const ahora = new Date();
+    await this.prisma.$transaction(
+      lista.map((empresa) =>
+        this.prisma.catalogoEmpresaEsculapio.upsert({
+          where: { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } },
+          update: { nombre: empresa.nombre?.trim() || empresa.cod, sede: empresa.sede?.trim() || null, vistoEn: ahora },
+          create: {
+            servidor: empresa.servidor,
+            cod: empresa.cod,
+            nombre: empresa.nombre?.trim() || empresa.cod,
+            sede: empresa.sede?.trim() || null,
+          },
+        }),
+      ),
+    );
+  }
+
+  /** Cada empresa del catálogo existe como sede, para poder verla en el inicio aunque aún no tenga tickets. */
+  private async asegurarSedes(lista: { cod: string; nombre: string; sede: string }[]) {
+    const vistas = new Set<string>();
+    for (const empresa of lista) {
+      const nombre = empresa.nombre?.trim() || empresa.sede?.trim() || empresa.cod;
+      const llave = `${empresa.cod}|${nombre.toLowerCase()}`;
+      if (vistas.has(llave)) continue;
+      vistas.add(llave);
+      try {
+        const existente = await this.prisma.sede.findFirst({
+          where: {
+            deletedAt: null,
+            esExterna: false,
+            OR: [{ codigoEsculapio: empresa.cod }, { nombre: { equals: nombre, mode: 'insensitive' } }],
+          },
+          select: { id: true },
+        });
+        if (existente) continue;
+        await this.prisma.sede.create({
+          data: { nombre, codigoEsculapio: empresa.cod, ubicaciones: { create: { nombre: 'General' } } },
+        });
+      } catch (error) {
+        registrar('warn', 'No se pudo crear la sede de una empresa del catálogo.', {
+          evento: 'catalogo_esculapio_sede_fallo',
+          empresa: empresa.cod,
+          causa: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+  }
 
   /** Lo que el administrador puede elegir: servidores de Esculapio y las empresas vistas en cada uno. */
   async catalogo(): Promise<{ servidores: string[]; empresas: { servidor: string; cod: string; nombre: string }[] }> {
+    await this.actualizarCatalogo().catch(() => undefined);
     const nombres = new Set<string>();
     try {
       for (const servidor of await this.esculapio.obtenerServidores()) {

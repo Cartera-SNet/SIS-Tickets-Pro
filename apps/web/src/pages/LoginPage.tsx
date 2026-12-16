@@ -19,8 +19,6 @@ export function LoginPage() {
   const [googleActivo, setGoogleActivo] = useState(false);
   /** Empresas del grupo entran con Esculapio; las externas, con correo o usuario y clave propia. */
   const [externa, setExterna] = useState(false);
-  const [modoCorreo, setModoCorreo] = useState(false);
-  const [correoGoogle, setCorreoGoogle] = useState('');
   const [servidores, setServidores] = useState<Servidor[]>([]);
   const [cargandoServidores, setCargandoServidores] = useState(true);
   const [servidor, setServidor] = useState('');
@@ -165,20 +163,17 @@ export function LoginPage() {
   }
 
   /**
-   * Segunda vía de ingreso: solo el correo. La empresa la define el dominio del correo.
-   * Google confirma la identidad; no se pide contraseña aquí.
+   * Segunda vía de ingreso para empresas externas: Google muestra su lista de cuentas y la persona elige.
+   * La empresa la define el dominio de la cuenta elegida; no se pide contraseña aquí.
    */
-  async function entrarConCorreo(evento: FormEvent) {
-    evento.preventDefault();
+  async function continuarConGoogle() {
     if (ocupado) return;
-    const correo = correoGoogle.trim().toLowerCase();
-    if (!correo) return setError('Escribe tu correo');
     setError('');
     setOcupado(true);
     try {
       const inicio = await api<{ state: string; modo: string; url: string }>('/api/auth/google/iniciar', {
         method: 'POST',
-        body: { correo },
+        body: {},
       });
       if (inicio.modo === 'mock') {
         const callback = await api<{ listo?: boolean; token?: string; sedeId?: string }>('/api/auth/google/callback', {
@@ -223,17 +218,9 @@ export function LoginPage() {
   const botonCorreo = googleActivo ? (
     <>
       <div className="ing-separador">o</div>
-      <button
-        type="button"
-        className="ing-otro"
-        disabled={ocupado}
-        onClick={() => {
-          setModoCorreo(true);
-          setError('');
-        }}
-      >
+      <button type="button" className="ing-otro" disabled={ocupado} onClick={() => void continuarConGoogle()}>
         <IconoAcceso nombre="google" className="ing-google" />
-        Continuar con correo
+        Continuar con Google
       </button>
     </>
   ) : null;
@@ -264,7 +251,7 @@ export function LoginPage() {
           </div>
         )}
 
-        {!enEmpresas && !modoCorreo && (
+        {!enEmpresas && (
           <div className="ing-interruptor" role="tablist" aria-label="Tipo de empresa">
             <button
               type="button"
@@ -295,9 +282,9 @@ export function LoginPage() {
           </div>
         )}
 
-        {!enEmpresas && !modoCorreo && externa && <IngresoExterno alError={setError} pie={botonCorreo} />}
+        {!enEmpresas && externa && <IngresoExterno alError={setError} pie={botonCorreo} />}
 
-        {!enEmpresas && !modoCorreo && !externa && (
+        {!enEmpresas && !externa && (
           <>
             <form onSubmit={(evento) => void conectar(evento)} noValidate>
               <div className="ing-grupo">
@@ -397,56 +384,6 @@ export function LoginPage() {
               )}
             </form>
           </>
-        )}
-
-        {!enEmpresas && modoCorreo && googleActivo && (
-          <form onSubmit={(evento) => void entrarConCorreo(evento)} noValidate>
-            <p className="ing-ayuda-texto">Escribe tu correo de la empresa.</p>
-            <div className="ing-grupo">
-              <label className="ing-rotulo" htmlFor="ing-correo">
-                <IconoAcceso nombre="google" className="ing-google" />
-                Correo
-              </label>
-              <div className="ing-caja">
-                <IconoAcceso nombre="usuario" className="ing-dentro" />
-                <input
-                  id="ing-correo"
-                  className="ing-campo"
-                  type="email"
-                  autoComplete="email"
-                  autoFocus
-                  value={correoGoogle}
-                  disabled={ocupado}
-                  onChange={(evento) => {
-                    setCorreoGoogle(evento.target.value);
-                    setError('');
-                  }}
-                />
-              </div>
-            </div>
-            <button type="submit" className="ing-boton" disabled={ocupado}>
-              {ocupado ? (
-                <span className="ing-giro" aria-label="Conectando" />
-              ) : (
-                <>
-                  <IconoAcceso nombre="google" className="ing-google" />
-                  Continuar con Google
-                </>
-              )}
-            </button>
-            <button
-              type="button"
-              className="ing-otro"
-              style={{ marginTop: '0.6rem' }}
-              disabled={ocupado}
-              onClick={() => {
-                setModoCorreo(false);
-                setError('');
-              }}
-            >
-              Volver
-            </button>
-          </form>
         )}
 
         {enEmpresas && (

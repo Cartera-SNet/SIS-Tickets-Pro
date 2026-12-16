@@ -24,7 +24,15 @@ describe('asignación solo a técnicos', () => {
     const carga = await servicio.carga({ id: 'a', rol: 'ADMINISTRADOR', sedeId: null, niveles: [] } as never);
     expect(donde).toMatchObject({ rol: 'TECNICO', activo: true, deletedAt: null });
     expect(donde).not.toHaveProperty('OR');
-    expect(carga.tecnicos[0]).toEqual({ id: 't1', nombre: 'Luis Pérez', sede: 'Sede', niveles: ['N1'], abiertos: 0 });
+    expect(carga.tecnicos[0]).toEqual({
+      id: 't1',
+      nombre: 'Luis Pérez',
+      sede: 'Sede',
+      externa: false,
+      rol: 'TECNICO',
+      niveles: ['N1'],
+      abiertos: 0,
+    });
   });
 
   it('asignar busca solo técnicos activos', async () => {

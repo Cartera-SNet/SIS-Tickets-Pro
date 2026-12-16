@@ -18,7 +18,13 @@ type Carga = {
     sede?: string;
     asisEstado?: string | null;
   }[];
-  tecnicos: { id: string; nombre: string; sede: string; niveles: string[]; abiertos: number }[];
+  tecnicos: { id: string; nombre: string; externa?: boolean; rol?: string; niveles: string[]; abiertos: number }[];
+};
+
+const ETIQUETA_ROL_CARGA: Record<string, string> = {
+  TECNICO: 'Técnico',
+  ADMINISTRADOR: 'Administrador',
+  SOLICITANTE: 'Solicitante',
 };
 
 export function AsignacionPage() {
@@ -179,7 +185,8 @@ export function AsignacionPage() {
             <thead>
               <tr>
                 <th>Persona</th>
-                <th>Sede</th>
+                <th>Tipo</th>
+                <th>Rol</th>
                 <th>Niveles</th>
                 <th>Abiertos</th>
               </tr>
@@ -188,7 +195,8 @@ export function AsignacionPage() {
               {(carga?.tecnicos ?? []).map((tecnico) => (
                 <tr key={tecnico.id}>
                   <td>{tecnico.nombre}</td>
-                  <td>{tecnico.sede || '—'}</td>
+                  <td data-etiqueta="Tipo">{tecnico.externa ? 'Externo' : 'Grupo'}</td>
+                  <td data-etiqueta="Rol">{ETIQUETA_ROL_CARGA[tecnico.rol ?? 'TECNICO'] ?? 'Técnico'}</td>
                   <td>
                     {tecnico.niveles.length > 0 ? (
                       tecnico.niveles.map((nivel) => (

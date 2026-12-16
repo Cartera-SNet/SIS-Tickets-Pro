@@ -159,7 +159,7 @@ export class LlmAnthropic implements LlmProvider {
           },
           body: JSON.stringify({
             model: this.model,
-            max_tokens: 1024,
+            max_tokens: 500,
             ...(sistema ? { system: sistema } : {}),
             messages: conversacion,
           }),

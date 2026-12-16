@@ -21,6 +21,8 @@ const base: Entorno = {
   esculapioBaseUrl: 'https://example.test/',
   esculapioInsecureTls: true,
   esculapioApiKey: null,
+  esculapioCatalogoUsuario: null,
+  esculapioCatalogoClave: null,
   uploadDir: './uploads',
   whatsappToken: null,
   whatsappPhoneNumberId: null,

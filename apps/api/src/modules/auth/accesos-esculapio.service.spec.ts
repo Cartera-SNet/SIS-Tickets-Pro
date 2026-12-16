@@ -102,3 +102,109 @@ describe('asignar servidores y empresas', () => {
     expect(catalogo.empresas).toHaveLength(3);
   });
 });
+
+describe('lista completa de servidores y empresas', () => {
+  function armarCatalogo(conUsuario: boolean, falla: string[] = []) {
+    const guardadas: { servidor: string; cod: string }[] = [];
+    const sedes: { nombre: string; codigoEsculapio: string }[] = [
+      { nombre: 'Fundacion Campbell', codigoEsculapio: 'C30' },
+    ];
+    const llamadas: string[] = [];
+    const prisma = {
+      catalogoEmpresaEsculapio: {
+        upsert: async ({ create }: { create: { servidor: string; cod: string } }) => {
+          guardadas.push({ servidor: create.servidor, cod: create.cod });
+        },
+        findMany: async () => guardadas.map((fila) => ({ ...fila, nombre: fila.cod })),
+      },
+      usuarioServidor: { findMany: async () => [] },
+      sede: {
+        findFirst: async ({
+          where,
+        }: {
+          where: { OR: [{ codigoEsculapio: string }, { nombre: { equals: string } }] };
+        }) =>
+          sedes.find(
+            (sede) =>
+              sede.codigoEsculapio === where.OR[0].codigoEsculapio ||
+              sede.nombre.toLowerCase() === where.OR[1].nombre.equals.toLowerCase(),
+          ) ?? null,
+        create: async ({ data }: { data: { nombre: string; codigoEsculapio: string } }) => {
+          sedes.push(data);
+        },
+      },
+      $transaction: async (pasos: Promise<unknown>[]) => Promise.all(pasos),
+    };
+    const esculapio = {
+      modo: 'mock',
+      obtenerServidores: async () => [
+        { $id: '1', Descripcion: 'Soledad', Ip_Conexion: 'a', Puerto: 1, Usuario: '' },
+        { $id: '2', Descripcion: 'Bahia', Ip_Conexion: 'b', Puerto: 1, Usuario: '' },
+      ],
+      obtenerEmpresas: async ({
+        ipConexion,
+        usuario,
+        password,
+      }: {
+        ipConexion: string;
+        usuario: string;
+        password: string;
+      }) => {
+        llamadas.push(`${usuario}:${password}@${ipConexion}`);
+        if (falla.includes(ipConexion)) throw new Error('sin respuesta');
+        return ipConexion === 'a'
+          ? [{ cod: 'CCSO', nombre: 'Fundacion Campbell', sede: 'SOLEDAD' }]
+          : [
+              { cod: 'C30', nombre: 'Fundacion Campbell', sede: 'BAHIA' },
+              { cod: 'FMC', nombre: 'Fundacion Mental', sede: 'BAHIA' },
+            ];
+      },
+    };
+    const entorno = conUsuario
+      ? { esculapioCatalogoUsuario: 'vfranco', esculapioCatalogoClave: 'clave' }
+      : { esculapioCatalogoUsuario: null, esculapioCatalogoClave: null };
+    const servicio = new AccesosEsculapioService(prisma as never, esculapio as never, entorno as never);
+    return { servicio, guardadas, sedes, llamadas };
+  }
+
+  it('consulta todos los servidores con el usuario de catálogo y guarda todas las empresas', async () => {
+    const { servicio, guardadas, llamadas } = armarCatalogo(true);
+    const resultado = await servicio.actualizarCatalogo(true);
+    expect(resultado).toEqual({ ok: true, empresas: 3 });
+    expect(llamadas.sort()).toEqual(['vfranco:clave@a', 'vfranco:clave@b']);
+    expect(guardadas).toEqual(
+      expect.arrayContaining([
+        { servidor: 'Soledad', cod: 'CCSO' },
+        { servidor: 'Bahia', cod: 'C30' },
+        { servidor: 'Bahia', cod: 'FMC' },
+      ]),
+    );
+  });
+
+  it('crea la sede de las empresas nuevas y no repite la que ya existe por nombre o código', async () => {
+    const { servicio, sedes } = armarCatalogo(true);
+    await servicio.actualizarCatalogo(true);
+    expect(sedes.map((sede) => sede.codigoEsculapio).sort()).toEqual(['C30', 'FMC']);
+  });
+
+  it('si un servidor no responde, guarda las empresas de los demás', async () => {
+    const { servicio, guardadas } = armarCatalogo(true, ['a']);
+    const resultado = await servicio.actualizarCatalogo(true);
+    expect(resultado.ok).toBe(true);
+    expect(guardadas.map((fila) => fila.servidor)).toEqual(['Bahia', 'Bahia']);
+  });
+
+  it('sin usuario de catálogo no consulta nada', async () => {
+    const { servicio, llamadas } = armarCatalogo(false);
+    expect(await servicio.actualizarCatalogo(true)).toEqual({ ok: false, empresas: 0, motivo: 'sin_usuario' });
+    expect(llamadas).toEqual([]);
+  });
+
+  it('no repite la consulta antes de 15 minutos', async () => {
+    const { servicio, llamadas } = armarCatalogo(true);
+    await servicio.actualizarCatalogo(true);
+    const antes = llamadas.length;
+    expect(await servicio.actualizarCatalogo()).toEqual({ ok: true, empresas: 0, omitido: true });
+    expect(llamadas.length).toBe(antes);
+  });
+});

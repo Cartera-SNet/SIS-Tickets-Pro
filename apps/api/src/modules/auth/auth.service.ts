@@ -16,7 +16,7 @@ import { ESCULAPIO, GOOGLE_AUTH } from '../../adapters/adaptadores.module';
 import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
 import { describirError, registrar } from '../../common/log/registro';
-import { esNombrePersonaValido, nombreCompleto, normalizarNombre } from '@sis/shared';
+import { esNombrePersonaValido, nombreCompleto, normalizarNombre, permisosSegunOrigen } from '@sis/shared';
 import { normalizarNombresExistentes } from './nombres-existentes';
 import { sincronizarPermisos } from './sincronizar-permisos';
 import { ColaService } from '../cola/cola.service';
@@ -386,7 +386,7 @@ export class AuthService implements OnApplicationBootstrap {
     return { google: this.entorno.googleActivo };
   }
 
-  async iniciarGoogle(correo: string, ip: string) {
+  async iniciarGoogle(correo: string | undefined, ip: string) {
     this.exigirGoogleActivo();
     return this.enBase(async () => {
       const llave = `goo:${ip}`;
@@ -398,30 +398,34 @@ export class AuthService implements OnApplicationBootstrap {
           HttpStatus.TOO_MANY_REQUESTS,
         );
       }
-      const correoLimpio = correo.trim().toLowerCase();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoLimpio)) {
-        throw new HttpException(
-          { code: 'validation_error', message: 'Escribe un correo válido.' },
-          HttpStatus.BAD_REQUEST,
-        );
+      // El correo es opcional: sin él, Google muestra su lista de cuentas y se revisa el correo que elija la persona.
+      const correoLimpio = correo?.trim().toLowerCase() ?? '';
+      let sede: { id: string; nombre: string } | null = null;
+      if (correoLimpio) {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correoLimpio)) {
+          throw new HttpException(
+            { code: 'validation_error', message: 'Escribe un correo válido.' },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+        const regla = await this.reglaDeDominio(correoLimpio);
+        if (!regla) {
+          // Solo se cuentan los correos rechazados: quien prueba muchos dominios se bloquea un rato.
+          await this.guardarIntentos(llave, registrarFallo(estado, ahora).siguiente);
+          registrar('info', 'Ingreso con Google rechazado: el dominio del correo no está permitido.', {
+            evento: 'google_dominio_rechazado',
+            dominio: dominioDeCorreo(correoLimpio) || 'invalido',
+          });
+          throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
+        }
+        if (!regla.externa) {
+          throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.soloExternas });
+        }
+        await this.exigirCorreoCompatible(correoLimpio, regla);
+        sede = regla.sedeId
+          ? await this.prisma.sede.findFirst({ where: { id: regla.sedeId }, select: { id: true, nombre: true } })
+          : null;
       }
-      const regla = await this.reglaDeDominio(correoLimpio);
-      if (!regla) {
-        // Solo se cuentan los correos rechazados: quien prueba muchos dominios se bloquea un rato.
-        await this.guardarIntentos(llave, registrarFallo(estado, ahora).siguiente);
-        registrar('info', 'Ingreso con Google rechazado: el dominio del correo no está permitido.', {
-          evento: 'google_dominio_rechazado',
-          dominio: dominioDeCorreo(correoLimpio) || 'invalido',
-        });
-        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.sinDominio });
-      }
-      if (!regla.externa) {
-        throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.soloExternas });
-      }
-      await this.exigirCorreoCompatible(correoLimpio, regla);
-      const sede = regla.sedeId
-        ? await this.prisma.sede.findFirst({ where: { id: regla.sedeId }, select: { id: true, nombre: true } })
-        : null;
       const { verifier, challenge } = crearPkce();
       const state = tokenOpaco();
       await this.prisma.preautenticacion.create({
@@ -430,13 +434,13 @@ export class AuthService implements OnApplicationBootstrap {
           metodo: 'GOOGLE',
           state,
           codeVerifier: verifier,
-          empresas: { correoEsperado: correoLimpio, sedeId: sede?.id, sedeNombre: sede?.nombre },
+          empresas: { correoEsperado: correoLimpio || undefined, sedeId: sede?.id, sedeNombre: sede?.nombre },
           expira: new Date(Date.now() + PREAUTH_MS),
         },
       });
       return {
         state,
-        url: this.google.urlAutorizacion(state, challenge, correoLimpio),
+        url: this.google.urlAutorizacion(state, challenge, correoLimpio || undefined),
         modo: this.entorno.googleAuthMode,
       };
     });
@@ -472,12 +476,13 @@ export class AuthService implements OnApplicationBootstrap {
           message: 'No pudimos confirmar tu cuenta de Google. Intenta de nuevo o ingresa con tu usuario de Esculapio.',
         });
       }
-      // En mock no hay cuenta real de Google: se usa el correo que la persona escribió.
+      // En mock no hay cuenta real de Google: se usa el correo que la persona escribió, si lo hizo.
       if (this.google.modo === 'mock' && meta.correoEsperado) {
         persona = { correo: meta.correoEsperado, nombre: persona.nombre ?? meta.correoEsperado };
       }
       const correoGoogle = persona.correo.trim().toLowerCase();
-      if (!meta.correoEsperado || correoGoogle !== meta.correoEsperado) {
+      // Si escribió un correo, la cuenta que elija en Google debe ser esa; si no escribió nada, vale la que elija.
+      if (meta.correoEsperado && correoGoogle !== meta.correoEsperado) {
         throw new ForbiddenException({
           code: 'forbidden',
           message: 'El correo de Google no coincide con el que escribiste. Intenta de nuevo.',
@@ -701,6 +706,7 @@ export class AuthService implements OnApplicationBootstrap {
         select: { permiso: true },
       });
       const usuario = sesion.usuario;
+      const empresaElegida = await this.empresaDeLaSesion(sesion.empresaCodigo, usuario.servidorEsculapio);
       return {
         id: usuario.id,
         nombre: normalizarNombre(usuario.nombre),
@@ -712,11 +718,17 @@ export class AuthService implements OnApplicationBootstrap {
         rol: usuario.rol,
         sedeId: usuario.sedeId,
         sedeNombre: usuario.sede?.nombre ?? null,
-        sedeCodigo: usuario.sede?.codigoEsculapio ?? null,
+        // Se muestra la empresa con la que la persona entró (p. ej. CCSO), no el código guardado de la sede.
+        sedeCodigo: empresaElegida?.cod ?? usuario.sede?.codigoEsculapio ?? null,
+        empresaNombre: empresaElegida?.nombre ?? null,
         areaId: usuario.areaId,
         niveles: usuario.niveles.map((nivel) => nivel.nivel),
         estadoAprobacion: usuario.estadoAprobacion,
-        permisos: permisos.map((fila) => fila.permiso),
+        // Una persona de empresa externa no recibe configuración, usuarios, catálogos ni base de conocimiento.
+        permisos: permisosSegunOrigen(
+          permisos.map((fila) => fila.permiso),
+          usuario.externa,
+        ),
         celularVerificado: usuario.celularVerificado,
         correoNotificaciones: usuario.correoNotificaciones,
         ubicacionHabitualId: usuario.ubicacionHabitualId,
@@ -728,6 +740,25 @@ export class AuthService implements OnApplicationBootstrap {
         faltaPerfil: false,
       };
     });
+  }
+
+  /** Empresa de Esculapio con la que se abrió la sesión (código y nombre tal como las dio el servidor). */
+  private async empresaDeLaSesion(
+    cod: string | null,
+    servidor: string | null,
+  ): Promise<{ cod: string; nombre: string } | null> {
+    const codigo = cod?.trim();
+    if (!codigo) return null;
+    try {
+      const filas = await this.prisma.catalogoEmpresaEsculapio.findMany({
+        where: { cod: codigo },
+        select: { servidor: true, nombre: true },
+      });
+      const fila = filas.find((item) => item.servidor === servidor) ?? filas[0];
+      return { cod: codigo, nombre: fila?.nombre?.trim() || '' };
+    } catch {
+      return { cod: codigo, nombre: '' };
+    }
   }
 
   async salir(token: string | null) {

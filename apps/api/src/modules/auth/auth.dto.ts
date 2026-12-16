@@ -36,8 +36,10 @@ export class LoginEsculapioDto {
 }
 
 export class IniciarGoogleDto {
+  /** Opcional: sin correo, Google muestra su lista de cuentas para elegir. */
+  @IsOptional()
   @IsEmail()
-  correo!: string;
+  correo?: string;
 }
 
 export class GoogleCallbackDto {

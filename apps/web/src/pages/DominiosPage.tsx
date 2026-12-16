@@ -158,7 +158,7 @@ export function DominiosPage() {
                     <td>
                       <strong>@{fila.dominio}</strong>
                     </td>
-                    <td>{fila.empresa}</td>
+                    <td>{fila.empresa || '—'}</td>
                     <td>
                       <span className={fila.activo ? 'chip chip-ok' : 'chip chip-peligro'}>
                         {fila.activo ? 'Activo' : 'Inactivo'}

@@ -17,6 +17,9 @@ export type Entorno = {
   esculapioBaseUrl: string;
   esculapioInsecureTls: boolean;
   esculapioApiKey: string | null;
+  /** Usuario de Esculapio que ve todos los servidores y empresas; arma la lista que el administrador elige. */
+  esculapioCatalogoUsuario: string | null;
+  esculapioCatalogoClave: string | null;
   uploadDir: string;
   whatsappToken: string | null;
   whatsappPhoneNumberId: string | null;
@@ -81,11 +84,11 @@ export function leerEntorno(fuente: NodeJS.ProcessEnv = process.env): Entorno {
     esculapioMode: modoBinario('ESCULAPIO_MODE', fuente.ESCULAPIO_MODE),
     googleAuthMode: modoBinario('GOOGLE_AUTH_MODE', fuente.GOOGLE_AUTH_MODE),
     authMode,
-    esculapioBaseUrl:
-      fuente.ESCULAPIO_BASE_URL ??
-      'https://appsintranet.esculapiosis.com/ApiCampbell/api/',
+    esculapioBaseUrl: fuente.ESCULAPIO_BASE_URL ?? 'https://appsintranet.esculapiosis.com/ApiCampbell/api/',
     esculapioInsecureTls: fuente.ESCULAPIO_INSECURE_TLS !== 'false',
     esculapioApiKey: fuente.ESCULAPIO_API_KEY?.trim() || null,
+    esculapioCatalogoUsuario: fuente.ESCULAPIO_CATALOGO_USUARIO?.trim() || null,
+    esculapioCatalogoClave: fuente.ESCULAPIO_CATALOGO_CLAVE?.trim() || null,
     uploadDir: fuente.UPLOAD_DIR ?? './uploads',
     whatsappToken: fuente.WHATSAPP_TOKEN?.trim() || null,
     whatsappPhoneNumberId: fuente.WHATSAPP_PHONE_NUMBER_ID?.trim() || null,
@@ -112,29 +115,46 @@ export function avisosProduccion(entorno: Entorno): string[] {
   }
   const avisos: string[] = [];
   if (entorno.authMode === 'dev') {
-    avisos.push(
-      'AUTH_MODE=dev permite entrar como cualquier usuario sin contraseña. Úsalo solo con datos ficticios.',
-    );
+    avisos.push('AUTH_MODE=dev permite entrar como cualquier usuario sin contraseña. Úsalo solo con datos ficticios.');
   }
   if (entorno.esculapioMode === 'mock') {
     avisos.push('ESCULAPIO_MODE=mock: el ingreso con Esculapio no consulta el servicio real.');
   }
   if (entorno.esculapioMode === 'real' && !entorno.esculapioApiKey) {
-    avisos.push('ESCULAPIO_MODE=real sin ESCULAPIO_API_KEY: Esculapio rechaza las consultas sin la clave (header X-Api-Key).');
+    avisos.push(
+      'ESCULAPIO_MODE=real sin ESCULAPIO_API_KEY: Esculapio rechaza las consultas sin la clave (header X-Api-Key).',
+    );
+  }
+  if (entorno.esculapioMode === 'real' && (!entorno.esculapioCatalogoUsuario || !entorno.esculapioCatalogoClave)) {
+    avisos.push(
+      'Sin ESCULAPIO_CATALOGO_USUARIO y ESCULAPIO_CATALOGO_CLAVE: la lista de servidores y empresas solo trae lo que ya vio en los ingresos.',
+    );
   }
   if (entorno.esculapioMode === 'real' && entorno.esculapioInsecureTls) {
-    avisos.push('ESCULAPIO_INSECURE_TLS está activo: no se verifica el certificado de Esculapio. Ponlo en false si el servidor tiene un certificado válido.');
+    avisos.push(
+      'ESCULAPIO_INSECURE_TLS está activo: no se verifica el certificado de Esculapio. Ponlo en false si el servidor tiene un certificado válido.',
+    );
   }
   if (entorno.googleActivo && entorno.googleAuthMode === 'mock') {
     avisos.push('GOOGLE_AUTH_MODE=mock: el ingreso con Gmail usa una cuenta de prueba.');
   }
-  if (entorno.googleActivo && entorno.googleAuthMode === 'real' && !(entorno.googleClientId && entorno.googleClientSecret && entorno.googleRedirectUri)) {
-    avisos.push('GOOGLE_AUTH_MODE=real sin GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REDIRECT_URI: el ingreso con Google no funcionará.');
+  if (
+    entorno.googleActivo &&
+    entorno.googleAuthMode === 'real' &&
+    !(entorno.googleClientId && entorno.googleClientSecret && entorno.googleRedirectUri)
+  ) {
+    avisos.push(
+      'GOOGLE_AUTH_MODE=real sin GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET o GOOGLE_REDIRECT_URI: el ingreso con Google no funcionará.',
+    );
   }
   if (entorno.llmMode === 'real' && entorno.llmProveedor === 'anthropic' && !(entorno.llmApiKey && entorno.llmModel)) {
     avisos.push('LLM_PROVIDER=anthropic sin LLM_API_KEY o LLM_MODEL: el asistente no podrá responder.');
   }
-  if (entorno.llmMode === 'real' && entorno.llmProveedor === 'openai' && !(entorno.llmBaseUrl && entorno.llmApiKey && entorno.llmModel)) {
+  if (
+    entorno.llmMode === 'real' &&
+    entorno.llmProveedor === 'openai' &&
+    !(entorno.llmBaseUrl && entorno.llmApiKey && entorno.llmModel)
+  ) {
     avisos.push('LLM_MODE=real sin LLM_BASE_URL, LLM_API_KEY o LLM_MODEL: el asistente no podrá responder.');
   }
   if (entorno.agentePantalla && entorno.llmMode !== 'real') {

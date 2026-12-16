@@ -33,3 +33,28 @@ describe('empresaDeSesion', () => {
     );
   });
 });
+
+describe('empresa elegida al ingresar', () => {
+  it('muestra el código y nombre de la empresa con la que se entró, no el de la sede guardada', () => {
+    expect(
+      etiquetaEmpresa({
+        sedeNombre: 'Fundacion Campbell',
+        sedeCodigo: 'CCSO',
+        empresaNombre: 'Fundacion Campbell SOLEDAD',
+      }),
+    ).toBe('CCSO - Fundacion Campbell SOLEDAD');
+  });
+  it('sin nombre de empresa usa el de la sede', () => {
+    expect(etiquetaEmpresa({ sedeNombre: 'Fundacion Campbell', sedeCodigo: 'CCSO', empresaNombre: '' })).toBe(
+      'CCSO - Fundacion Campbell',
+    );
+  });
+});
+
+describe('administrador de una empresa externa', () => {
+  it('ve su empresa, no «Todas las empresas»', () => {
+    expect(empresaDeSesion({ rol: 'ADMINISTRADOR', externa: true, sedeNombre: 'SALUD NET DE COLOMBIA SAS' })).toBe(
+      'SALUD NET DE COLOMBIA SAS',
+    );
+  });
+});
