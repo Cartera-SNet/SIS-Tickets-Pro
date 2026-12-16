@@ -27,7 +27,7 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
       const dia = new Date().toISOString().slice(0, 10);
       const lista = datos.numeros.slice(0, 5).join(', ') + (datos.numeros.length > 5 ? '…' : '');
       void this.avisos
-        .idsAdministradores()
+        .idsAdministradores([], datos.sedeId)
         .then((admins) =>
           this.avisos.avisar({
             evento: 'casos_liberados',
@@ -47,25 +47,20 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
     };
     this.auth.alPedirEnlaceExterno = (cuenta) => {
       const dia = new Date().toISOString().slice(0, 10);
-      void this.avisos
-        .idsAdministradores()
-        .then((admins) =>
-          this.avisos.avisar({
-            evento: 'usuario_nuevo',
-            usuarios: admins,
-            titulo: 'Pidieron un enlace nuevo',
-            cuerpo: `${cuenta.nombre}${cuenta.empresa ? ` (${cuenta.empresa})` : ''} no puede entrar. Genérale un enlace nuevo.`,
-            clave: (destino) => `enlace_externo:${cuenta.id}:${dia}:${destino}`,
-            enlace: '/configuracion/empresas-externas',
-          }),
-        )
-        .catch((error) =>
-          registrar('warn', 'No se pudo avisar a los administradores que una cuenta externa pidió ayuda.', {
-            evento: 'aviso_enlace_externo_fallo',
-            usuario: cuenta.id,
-            causa: describirError(error).mensaje,
-          }),
-        );
+      void this.avisarAdministradores(cuenta.sedeId, {
+        evento: 'usuario_nuevo',
+        titulo: 'Pidieron un enlace nuevo',
+        cuerpo: `${cuenta.nombre}${cuenta.empresa ? ` (${cuenta.empresa})` : ''} no puede entrar. Genérale un enlace nuevo.`,
+        clave: (destino) => `enlace_externo:${cuenta.id}:${dia}:${destino}`,
+        enlaceGrupo: '/configuracion/empresas-externas',
+        enlaceEmpresa: '/mi-empresa',
+      }).catch((error) =>
+        registrar('warn', 'No se pudo avisar a los administradores que una cuenta externa pidió ayuda.', {
+          evento: 'aviso_enlace_externo_fallo',
+          usuario: cuenta.id,
+          causa: describirError(error).mensaje,
+        }),
+      );
     };
   }
 
@@ -79,13 +74,38 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
       ? await this.prisma.sede.findUnique({ where: { id: usuario.sedeId }, select: { nombre: true } })
       : null;
     const quien = usuario.usuarioEsculapio ?? usuario.nombre;
-    await this.avisos.avisar({
+    await this.avisarAdministradores(usuario.sedeId, {
       evento: 'usuario_nuevo',
-      usuarios: await this.avisos.idsAdministradores(),
       titulo: 'Nuevo usuario',
       cuerpo: `${quien}${sede ? ` (${sede.nombre})` : ''} entró por primera vez. Asígnale un rol.`,
       clave: (destino) => `usuario_nuevo:${usuario.id}:${destino}`,
-      enlace: '/configuracion/usuarios',
+      enlaceGrupo: '/configuracion/usuarios',
+      enlaceEmpresa: '/mi-empresa',
     });
+  }
+
+  /**
+   * Los administradores del grupo van a «Usuarios»; el administrador de la empresa de la persona va a «Mi empresa»
+   * (no tiene acceso a Configuración).
+   */
+  private async avisarAdministradores(
+    sedeId: string | null,
+    datos: {
+      evento: 'usuario_nuevo';
+      titulo: string;
+      cuerpo: string;
+      clave: (destino: string) => string;
+      enlaceGrupo: string;
+      enlaceEmpresa: string;
+    },
+  ): Promise<void> {
+    const { enlaceGrupo, enlaceEmpresa, ...aviso } = datos;
+    await this.avisos.avisar({ ...aviso, usuarios: await this.avisos.idsAdministradores(), enlace: enlaceGrupo });
+    if (sedeId) {
+      const deLaEmpresa = await this.avisos.idsAdministradoresDeEmpresa(sedeId);
+      if (deLaEmpresa.length > 0) {
+        await this.avisos.avisar({ ...aviso, usuarios: deLaEmpresa, enlace: enlaceEmpresa });
+      }
+    }
   }
 }

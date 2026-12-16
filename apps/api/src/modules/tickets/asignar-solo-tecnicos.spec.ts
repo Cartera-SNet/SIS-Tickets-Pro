@@ -28,6 +28,7 @@ describe('asignación solo a técnicos', () => {
       id: 't1',
       nombre: 'Luis Pérez',
       sede: 'Sede',
+      sedeId: null,
       externa: false,
       rol: 'TECNICO',
       niveles: ['N1'],

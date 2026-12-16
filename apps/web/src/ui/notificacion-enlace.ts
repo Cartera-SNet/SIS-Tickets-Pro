@@ -39,7 +39,7 @@ export function enlaceDeNotificacion(aviso: {
 
 /** Texto corto de lo que hace el enlace de un aviso. */
 export function etiquetaDeEnlace(destino: string): string {
-  if (destino.startsWith('/configuracion/usuarios')) return 'Asignar rol';
+  if (destino.startsWith('/configuracion/usuarios') || destino.startsWith('/mi-empresa')) return 'Asignar rol';
   if (destino.includes('tab=hilo')) return 'Abrir conversación';
   return 'Abrir ticket';
 }

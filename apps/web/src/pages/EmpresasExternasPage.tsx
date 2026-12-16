@@ -6,6 +6,7 @@ import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
 import { useOrdenTabla } from '../ui/orden';
 import { PantallaVacia } from '../components/PantallaVacia';
+import { CamposRolPersona, type RolPersona } from '../components/CamposRolPersona';
 
 type Empresa = {
   id: string;
@@ -23,6 +24,7 @@ type Cuenta = {
   activo: boolean;
   estadoAcceso: 'ACTIVA' | 'CLAVE_TEMPORAL' | 'INVITADA' | 'SIN_ACCESO';
   sede: { id: string; nombre: string } | null;
+  rol?: RolPersona;
 };
 type Modo = 'ENLACE' | 'CLAVE';
 type Entrega = { nombre: string; modo: Modo; enlace?: string; claveTemporal?: string };
@@ -35,7 +37,22 @@ const ESTADO_ACCESO: Record<Cuenta['estadoAcceso'], { texto: string; clase: stri
 };
 
 const VACIA = { id: '', nombre: '', nit: '', contacto: '' };
-const NUEVA = { empresaId: '', nombres: '', apellidos: '', correo: '', usuario: '', modo: 'ENLACE' as Modo };
+const ROLES_GRUPO: readonly RolPersona[] = ['SOLICITANTE', 'TECNICO', 'ADMINISTRADOR'];
+const NUEVA = {
+  empresaId: '',
+  nombres: '',
+  apellidos: '',
+  correo: '',
+  usuario: '',
+  rol: 'SOLICITANTE' as RolPersona,
+  niveles: [] as string[],
+  modo: 'ENLACE' as Modo,
+};
+const ETIQUETA_ROL: Record<RolPersona, string> = {
+  SOLICITANTE: 'Solicitante',
+  TECNICO: 'Técnico',
+  ADMINISTRADOR: 'Administrador',
+};
 
 /** Empresas que no están en Esculapio y las personas que entran con correo o usuario y clave propia. */
 export function EmpresasExternasPage() {
@@ -91,12 +108,17 @@ export function EmpresasExternasPage() {
     if (!cuentaForm.empresaId) return setError('Elige la empresa.');
     if (!cuentaForm.nombres.trim() || !cuentaForm.apellidos.trim()) return setError('Escribe nombres y apellidos.');
     if (!cuentaForm.correo.trim()) return setError('Escribe el correo.');
+    if (cuentaForm.rol === 'TECNICO' && cuentaForm.niveles.length === 0) return setError('Elige al menos un nivel.');
     setError('');
     setOcupado(true);
     try {
       const creada = await api<{ enlace?: string; claveTemporal?: string; modo: Modo }>('/api/externas/cuentas', {
         method: 'POST',
-        body: { ...cuentaForm, usuario: cuentaForm.usuario.trim() || undefined },
+        body: {
+          ...cuentaForm,
+          usuario: cuentaForm.usuario.trim() || undefined,
+          niveles: cuentaForm.rol === 'TECNICO' ? cuentaForm.niveles : undefined,
+        },
       });
       setEntrega({ nombre: `${cuentaForm.nombres.trim()} ${cuentaForm.apellidos.trim()}`, ...creada });
       setCuentaForm(null);
@@ -190,6 +212,7 @@ export function EmpresasExternasPage() {
   const { ordenadas: cuentasOrdenadas, titulo: tituloCuentas } = useOrdenTabla(cuentas, {
     nombre: (fila) => fila.nombre,
     empresa: (fila) => fila.sede?.nombre,
+    rol: (fila) => fila.rol,
     correo: (fila) => fila.correoNotificaciones,
     acceso: (fila) => fila.estadoAcceso,
     estado: (fila) => (fila.activo ? 0 : 1),
@@ -322,6 +345,7 @@ export function EmpresasExternasPage() {
                 <tr>
                   {tituloCuentas('nombre', 'Nombre')}
                   {tituloCuentas('empresa', 'Empresa')}
+                  {tituloCuentas('rol', 'Rol')}
                   {tituloCuentas('correo', 'Correo y usuario')}
                   {tituloCuentas('acceso', 'Acceso')}
                   {tituloCuentas('estado', 'Estado')}
@@ -335,6 +359,7 @@ export function EmpresasExternasPage() {
                       <strong>{cuenta.nombre}</strong>
                     </td>
                     <td>{cuenta.sede?.nombre ?? '—'}</td>
+                    <td>{cuenta.rol ? ETIQUETA_ROL[cuenta.rol] : '—'}</td>
                     <td>
                       {cuenta.correoNotificaciones ?? '—'}
                       {cuenta.usuarioLocal ? <small className="celda-sub">{cuenta.usuarioLocal}</small> : null}
@@ -469,6 +494,12 @@ export function EmpresasExternasPage() {
                 onChange={(evento) => setCuentaForm({ ...cuentaForm, usuario: evento.target.value })}
               />
             </label>
+            <CamposRolPersona
+              roles={ROLES_GRUPO}
+              rol={cuentaForm.rol}
+              niveles={cuentaForm.niveles}
+              alCambiar={(cambio) => setCuentaForm({ ...cuentaForm, ...cambio })}
+            />
             <div className="modal-form-grupo">
               <span>Cómo le das el acceso</span>
               <Radio.Group

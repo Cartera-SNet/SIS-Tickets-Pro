@@ -16,6 +16,7 @@ import {
   InboxOutlined,
   SearchOutlined,
   QuestionCircleOutlined,
+  TeamOutlined,
   SettingOutlined,
   UnorderedListOutlined,
 } from '@ant-design/icons';
@@ -52,6 +53,7 @@ const ICONOS: Record<string, ReactNode> = {
   '/notificaciones': <BellOutlined />,
   '/conocimiento': <BookOutlined />,
   '/reportes': <InboxOutlined />,
+  '/mi-empresa': <TeamOutlined />,
   '/configuracion': <SettingOutlined />,
   '/manual': <QuestionCircleOutlined />,
 };
@@ -212,7 +214,7 @@ export function AppLayout() {
           ? 'Responder'
           : payload.ticketId
             ? 'Abrir ticket'
-            : href.startsWith('/configuracion/usuarios')
+            : href.startsWith('/configuracion/usuarios') || href.startsWith('/mi-empresa')
               ? 'Asignar rol'
               : 'Abrir',
       });

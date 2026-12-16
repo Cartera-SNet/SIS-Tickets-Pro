@@ -28,10 +28,29 @@ export class AvisosService {
     }
   }
 
-  /** Ids de los administradores activos (para avisarles los movimientos importantes). */
-  async idsAdministradores(excluir: string[] = []): Promise<string[]> {
+  /**
+   * Ids de los administradores activos (para avisarles los movimientos importantes).
+   * Los del grupo reciben todo; el administrador de una empresa externa solo recibe lo de su empresa
+   * (`sedeId`). Sin empresa, los externos no reciben nada.
+   */
+  async idsAdministradores(excluir: string[] = [], sedeId?: string | null): Promise<string[]> {
     const filas = await this.prisma.usuario.findMany({
-      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null, id: { notIn: excluir } },
+      where: {
+        rol: 'ADMINISTRADOR',
+        activo: true,
+        deletedAt: null,
+        id: { notIn: excluir },
+        OR: [{ externa: false }, ...(sedeId ? [{ externa: true, sedeId }] : [])],
+      },
+      select: { id: true },
+    });
+    return filas.map((fila) => fila.id);
+  }
+
+  /** Administradores de UNA empresa externa (los del grupo no se incluyen). */
+  async idsAdministradoresDeEmpresa(sedeId: string, excluir: string[] = []): Promise<string[]> {
+    const filas = await this.prisma.usuario.findMany({
+      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null, externa: true, sedeId, id: { notIn: excluir } },
       select: { id: true },
     });
     return filas.map((fila) => fila.id);
@@ -167,13 +186,10 @@ export class AvisosService {
     if (correo) {
       await this.enviarCorreo(correo, titulo, cuerpo, avisoId);
     }
-    const admins = await this.prisma.usuario.findMany({
-      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-      select: { id: true },
-    });
+    // Es un problema del sistema, no de una empresa: solo lo reciben los administradores del grupo.
     await this.avisar({
       evento: 'whatsapp_fallo',
-      usuarios: admins.map((admin) => admin.id),
+      usuarios: await this.idsAdministradores(),
       titulo: 'Falló un envío de WhatsApp',
       cuerpo: 'Se reintenta por correo y queda el aviso en la mesa.',
     });

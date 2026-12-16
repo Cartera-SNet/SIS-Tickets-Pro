@@ -14,6 +14,7 @@ export const NAV: ItemNav[] = [
   { ruta: '/notificaciones', etiqueta: 'Notificaciones', nota: 'El centro de notificaciones llega en el sprint 8.' },
   { ruta: '/conocimiento', etiqueta: 'Base de conocimiento', nota: 'Los artículos llegan en el sprint 5.' },
   { ruta: '/reportes', etiqueta: 'Reportes', nota: 'Trazabilidad por ticket y atenciones por técnico.' },
+  { ruta: '/mi-empresa', etiqueta: 'Mi empresa', nota: 'Las personas de tu empresa: crearlas y cambiarles el rol.' },
   { ruta: '/configuracion', etiqueta: 'Configuración', nota: 'La administración llega a partir del sprint 2.' },
   { ruta: '/manual', etiqueta: 'Manual', nota: 'Qué hace cada pantalla y cómo usarla.' },
 ];
@@ -35,6 +36,7 @@ const PERMISOS_DE_RUTA: Record<string, readonly string[] | null> = {
   /* Solo el administrador (quien aprueba los artículos) ve la base de conocimiento. */
   '/conocimiento': ['kb.aprobar'],
   '/reportes': ['reportes.globales'],
+  '/mi-empresa': ['usuarios.empresa'],
   '/configuracion': ['configuracion.editar', 'catalogos.editar', 'usuarios.administrar'],
   '/configuracion/catalogos': ['catalogos.editar'],
   '/configuracion/usuarios': ['usuarios.administrar'],

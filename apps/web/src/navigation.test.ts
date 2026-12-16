@@ -15,6 +15,7 @@ describe('navegación y tema', () => {
       'Notificaciones',
       'Base de conocimiento',
       'Reportes',
+      'Mi empresa',
       'Configuración',
       'Manual',
     ]);
@@ -71,6 +72,13 @@ describe('navegación y tema', () => {
 
 describe('administrador de una empresa externa', () => {
   const permisos = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], true);
+
+  it('ve «Mi empresa» y el administrador del grupo no', () => {
+    expect(menuVisible(permisos).map((item) => item.ruta)).toContain('/mi-empresa');
+    const grupo = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], false);
+    expect(menuVisible(grupo).map((item) => item.ruta)).not.toContain('/mi-empresa');
+    expect(rutaPermitida('/mi-empresa', grupo)).toBe(false);
+  });
 
   it('no ve Base de conocimiento ni Configuración en el menú', () => {
     const rutas = menuVisible(permisos).map((item) => item.ruta);

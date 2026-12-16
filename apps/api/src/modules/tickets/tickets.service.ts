@@ -441,12 +441,12 @@ export class TicketsService {
       fechaObjetivoSolucion: null,
       ticketId: creado.id,
     };
-    this.tiempo.emitirMesa('ticket:creado', payloadBandeja);
     if (creado.sedeId) {
       this.tiempo.emitirSede(creado.sedeId, 'ticket:creado', payloadBandeja);
     }
     // La bandeja de los administradores se refresca en vivo (no es un aviso, no suena ni queda en la campana).
-    for (const adminId of await this.avisos.idsAdministradores()) {
+    // Cada empresa externa solo se entera de lo suyo: nada se emite a todos los conectados.
+    for (const adminId of await this.avisos.idsAdministradores([], creado.sedeId)) {
       this.tiempo.emitir(adminId, 'ticket:creado', payloadBandeja);
     }
     return creado;
@@ -1070,6 +1070,7 @@ export class TicketsService {
         fechaObjetivoSolucion: true,
         fechaResolucion: true,
         responsableId: true,
+        sedeId: true,
         historial: { select: { datosNuevos: true } },
         actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
       },
@@ -1111,7 +1112,9 @@ export class TicketsService {
       if (ticket.fechaObjetivoSolucion && estaPorVencer(ticket.fechaObjetivoSolucion, ahora, 30, ticket.estado)) {
         const eventoBase = `por_vencer:${ticket.id}`;
         // Lo recibe quien tiene el caso; si nadie lo tiene, los administradores.
-        const destinos = ticket.responsableId ? [ticket.responsableId] : await this.avisos.idsAdministradores();
+        const destinos = ticket.responsableId
+          ? [ticket.responsableId]
+          : await this.avisos.idsAdministradores([], ticket.sedeId);
         for (const usuarioId of destinos) {
           const evento = `${eventoBase}:${usuarioId}`;
           const existe = await this.prisma.notificacion.findFirst({ where: { evento } });
@@ -1144,16 +1147,15 @@ export class TicketsService {
         estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
         OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }],
       },
-      select: { id: true, numero: true, titulo: true },
+      select: { id: true, numero: true, titulo: true, sedeId: true },
       take: 20,
     });
     if (olvidados.length === 0) return 0;
-    const admins = await this.avisos.idsAdministradores();
     const dia = ahora.toISOString().slice(0, 10);
     for (const ticket of olvidados) {
       await this.avisos.avisar({
         evento: 'sin_asignar_largo',
-        usuarios: admins,
+        usuarios: await this.avisos.idsAdministradores([], ticket.sedeId),
         titulo: `${ticket.numero} sigue sin técnico`,
         cuerpo: `Lleva más de ${horas} horas sin asignar: ${ticket.titulo}.`,
         clave: (destino) => `sin_asignar_largo:${ticket.id}:${dia}:${destino}`,
@@ -1237,6 +1239,7 @@ export class TicketsService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    exigirTecnicoDeAlcance(actor, ticket, responsable);
     const catalogo = await this.catalogoSiHaceFalta([responsable]);
     const eleccion = elegirEmpresa(
       empresasDeAtencion(responsable, catalogo),
@@ -1353,7 +1356,8 @@ export class TicketsService {
   }
 
   async carga(actor: Principal) {
-    const sede = actor.rol === 'ADMINISTRADOR' ? undefined : actor.sedeId;
+    // El administrador del grupo ve todo; el de una empresa externa, solo lo de su empresa.
+    const sede = actor.rol === 'ADMINISTRADOR' && !actor.externa ? undefined : actor.sedeId;
     const pendientes = await this.prisma.ticket.findMany({
       where: {
         deletedAt: null,
@@ -1393,6 +1397,7 @@ export class TicketsService {
         nombre: true,
         rol: true,
         externa: true,
+        sedeId: true,
         sede: { select: { nombre: true } },
         servidoresAsignados: { select: { servidor: true } },
         empresasAsignadas: { select: { servidor: true, empresaCod: true } },
@@ -1424,6 +1429,7 @@ export class TicketsService {
         sede: tecnico.sede?.nombre ?? '',
         // En pantalla va si es del grupo o externo y su rol, no la sede.
         externa: Boolean(tecnico.externa),
+        sedeId: tecnico.sedeId ?? null,
         rol: tecnico.rol ?? 'TECNICO',
         niveles: tecnico.niveles.map((nivel) => nivel.nivel),
         abiertos: tecnico.ticketsAsignados.length,
@@ -1578,6 +1584,7 @@ export class TicketsService {
         nombre: true,
         rol: true,
         externa: true,
+        sedeId: true,
         niveles: { select: { nivel: true } },
         servidoresAsignados: { select: { servidor: true } },
         empresasAsignadas: { select: { servidor: true, empresaCod: true } },
@@ -1589,6 +1596,7 @@ export class TicketsService {
         HttpStatus.BAD_REQUEST,
       );
     }
+    exigirTecnicoDeAlcance(actor, ticket, responsable);
     const regla = validarAsignacionPorNivel({
       nivelTicket: ticket.nivel as Nivel,
       rolResponsable: 'TECNICO',
@@ -1702,5 +1710,28 @@ export class TicketsService {
       },
     });
     return { numero: ticket.numero, estado: 'REABIERTO' };
+  }
+}
+
+/**
+ * Los técnicos de una empresa externa solo atienden los casos de su empresa, y el administrador de una empresa
+ * externa solo asigna entre los técnicos de la suya.
+ */
+export function exigirTecnicoDeAlcance(
+  actor: { externa?: boolean; sedeId: string | null },
+  ticket: { sedeId: string | null },
+  responsable: { externa: boolean; sedeId: string | null },
+): void {
+  if (responsable.externa && responsable.sedeId !== ticket.sedeId) {
+    throw new HttpException(
+      { code: 'validation_error', message: 'Ese técnico solo atiende los casos de su empresa.' },
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+  if (actor.externa && (!responsable.externa || responsable.sedeId !== actor.sedeId)) {
+    throw new HttpException(
+      { code: 'validation_error', message: 'Solo puedes asignar a técnicos de tu empresa.' },
+      HttpStatus.BAD_REQUEST,
+    );
   }
 }

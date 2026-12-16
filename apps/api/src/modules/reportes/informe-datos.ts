@@ -63,7 +63,8 @@ export type OrdenEntrada = {
 const HORA = 60 * 60 * 1000;
 
 /** Resuelta o cerrada: ya no hay nada pendiente del equipo de soporte. */
-export const estaResuelta = (s: Pick<Solicitud, 'situacion'>) => s.situacion === 'Cerrada' || s.situacion === 'Resuelta';
+export const estaResuelta = (s: Pick<Solicitud, 'situacion'>) =>
+  s.situacion === 'Cerrada' || s.situacion === 'Resuelta';
 
 /** Las fechas se guardan en UTC; Colombia no tiene horario de verano (siempre UTC-5). */
 export function aHoraColombia(fecha: Date): Date {
@@ -134,7 +135,20 @@ export function ranking(solicitudes: Solicitud[], etiqueta: (s: Solicitud) => st
     .sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre, 'es'));
 }
 
-export const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+export const MESES = [
+  'enero',
+  'febrero',
+  'marzo',
+  'abril',
+  'mayo',
+  'junio',
+  'julio',
+  'agosto',
+  'septiembre',
+  'octubre',
+  'noviembre',
+  'diciembre',
+];
 export const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 export function etiquetaMes(anio: number, mes: number): string {
@@ -142,7 +156,9 @@ export function etiquetaMes(anio: number, mes: number): string {
 }
 
 /** Meses en orden cronológico, incluyendo los que no tuvieron solicitudes (salen en 0). */
-export function porMes(solicitudes: Solicitud[]): { etiqueta: string; total: number; correctivos: number; preventivos: number }[] {
+export function porMes(
+  solicitudes: Solicitud[],
+): { etiqueta: string; total: number; correctivos: number; preventivos: number }[] {
   if (solicitudes.length === 0) return [];
   const claves = solicitudes.map((s) => s.anio * 12 + (s.mes - 1));
   const primero = Math.min(...claves);
@@ -210,7 +226,10 @@ export type ResumenPreventivo = {
   porPlan: { nombre: string; total: number; cerradas: number }[];
 };
 
-export function resumenPreventivo(ordenes: OrdenEntrada[], nombreEstado: (codigo: string) => string): ResumenPreventivo {
+export function resumenPreventivo(
+  ordenes: OrdenEntrada[],
+  nombreEstado: (codigo: string) => string,
+): ResumenPreventivo {
   const porEstadoMapa = new Map<string, number>();
   const porPlanMapa = new Map<string, { total: number; cerradas: number }>();
   for (const orden of ordenes) {
@@ -230,7 +249,9 @@ export function resumenPreventivo(ordenes: OrdenEntrada[], nombreEstado: (codigo
     porEstado: [...porEstadoMapa.entries()]
       .map(([codigo, total]) => ({ nombre: nombreEstado(codigo), total }))
       .sort((a, b) => b.total - a.total),
-    porPlan: [...porPlanMapa.entries()].map(([nombre, datos]) => ({ nombre, ...datos })).sort((a, b) => b.total - a.total),
+    porPlan: [...porPlanMapa.entries()]
+      .map(([nombre, datos]) => ({ nombre, ...datos }))
+      .sort((a, b) => b.total - a.total),
   };
 }
 
@@ -245,11 +266,15 @@ export function conclusiones(
   const pct = (valor: number) => `${(valor * 100).toFixed(0)} %`;
   const frases: string[] = [];
   const cat = rankings.categorias.find((f) => f.nombre !== 'Sin categoría') ?? rankings.categorias[0];
-  if (cat) frases.push(`La categoría con más solicitudes fue «${cat.nombre}»: ${cat.total} (${pct(cat.porcentaje)} del total).`);
+  if (cat)
+    frases.push(
+      `La categoría con más solicitudes fue «${cat.nombre}»: ${cat.total} (${pct(cat.porcentaje)} del total).`,
+    );
   const area = rankings.areas.find((f) => f.nombre !== 'Sin área') ?? rankings.areas[0];
   if (area) frases.push(`El área que más pidió ayuda fue «${area.nombre}»: ${area.total} solicitudes.`);
   const sede = rankings.sedes[0];
-  if (sede && rankings.sedes.length > 1) frases.push(`La sede con más solicitudes fue «${sede.nombre}»: ${sede.total}.`);
+  if (sede && rankings.sedes.length > 1)
+    frases.push(`La sede con más solicitudes fue «${sede.nombre}»: ${sede.total}.`);
   const equipo = rankings.equipos.find((f) => f.nombre !== 'Sin equipo');
   if (equipo) frases.push(`El equipo con más casos fue «${equipo.nombre}»: ${equipo.total} (conviene revisarlo).`);
   const mes = [...meses].sort((a, b) => b.total - a.total)[0];
@@ -259,9 +284,15 @@ export function conclusiones(
   const lenta = rankings.categorias
     .filter((f) => f.horasPromedio !== null && f.total >= 3)
     .sort((a, b) => (b.horasPromedio ?? 0) - (a.horasPromedio ?? 0))[0];
-  if (lenta) frases.push(`La categoría que más tarda en solucionarse es «${lenta.nombre}»: ${(lenta.horasPromedio ?? 0).toFixed(1)} horas en promedio.`);
+  if (lenta)
+    frases.push(
+      `La categoría que más tarda en solucionarse es «${lenta.nombre}»: ${(lenta.horasPromedio ?? 0).toFixed(1)} horas en promedio.`,
+    );
   const vencidas = solicitudes.filter((s) => s.situacion === 'Vencida').length;
-  if (vencidas > 0) frases.push(`Hay ${vencidas} solicitud${vencidas === 1 ? '' : 'es'} vencida${vencidas === 1 ? '' : 's'} sin resolver.`);
+  if (vencidas > 0)
+    frases.push(
+      `Hay ${vencidas} solicitud${vencidas === 1 ? '' : 'es'} vencida${vencidas === 1 ? '' : 's'} sin resolver.`,
+    );
   return frases;
 }
 

@@ -20,6 +20,7 @@ import { NotificacionesModule } from './modules/notificaciones/notificaciones.mo
 import { InventarioModule } from './modules/inventario/inventario.module';
 import { PreventivoModule } from './modules/preventivo/preventivo.module';
 import { ReportesModule } from './modules/reportes/reportes.module';
+import { TareasModule } from './modules/tareas/tareas.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
 import { WhatsappModule } from './modules/whatsapp/whatsapp.module';
 import { ReposoModule } from './modules/reposo/reposo.module';
@@ -38,6 +39,7 @@ const entorno = leerEntorno();
     AuthModule,
     ExternasModule,
     TicketsModule,
+    TareasModule,
     NivelesModule,
     AgenteIaModule,
     WhatsappModule,

@@ -432,7 +432,7 @@ export class PreventivoService {
   async vencer(ahora = new Date()) {
     const vencidas = await this.prisma.ordenPreventiva.findMany({
       where: { fechaProgramada: { lt: ahora }, estado: { in: ['PROGRAMADA', 'ASIGNADA', 'REPROGRAMADA'] } },
-      select: { id: true, numero: true },
+      select: { id: true, numero: true, equipo: { select: { sedeId: true } } },
     });
     if (!vencidas.length) {
       return { vencidas: 0 };
@@ -441,16 +441,30 @@ export class PreventivoService {
       where: { id: { in: vencidas.map((orden) => orden.id) } },
       data: { estado: 'VENCIDA' },
     });
-    const admins = await this.prisma.usuario.findMany({
-      where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-      select: { id: true },
-    });
-    await this.avisos.avisar({
-      evento: 'orden_vencida',
-      usuarios: admins.map((admin) => admin.id),
-      titulo: 'Órdenes preventivas vencidas',
-      cuerpo: vencidas.map((orden) => orden.numero).join(', '),
-    });
+    // Cada empresa externa solo se entera de las órdenes de sus equipos; el grupo recibe todas.
+    const porEmpresa = new Map<string, string[]>();
+    for (const orden of vencidas) {
+      const lista = porEmpresa.get(orden.equipo.sedeId) ?? [];
+      lista.push(orden.numero);
+      porEmpresa.set(orden.equipo.sedeId, lista);
+    }
+    const destinatarios = new Map<string, Set<string>>();
+    for (const [sedeId, numeros] of porEmpresa) {
+      for (const id of await this.avisos.idsAdministradores([], sedeId)) {
+        const propios = destinatarios.get(id) ?? new Set<string>();
+        numeros.forEach((numero) => propios.add(numero));
+        destinatarios.set(id, propios);
+      }
+    }
+    for (const [adminId, numeros] of destinatarios) {
+      await this.avisos.avisar({
+        evento: 'orden_vencida',
+        usuarios: [adminId],
+        titulo: 'Órdenes preventivas vencidas',
+        cuerpo: [...numeros].join(', '),
+        clave: (destino) => `orden_vencida:${[...numeros].sort().join(',')}:${destino}`,
+      });
+    }
     return { vencidas: vencidas.length };
   }
 

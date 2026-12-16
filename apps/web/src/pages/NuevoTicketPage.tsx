@@ -157,15 +157,13 @@ export function NuevoTicketPage() {
           <Input.TextArea rows={3} placeholder="Describe el problema o la solicitud…" />
         </Form.Item>
 
-        <Form.Item
-          name="areaId"
-          label="Área"
-          rules={areas.length > 0 ? [{ required: true, message: 'Elige el área' }] : undefined}
-        >
+        <Form.Item name="areaId" label="Área (opcional)">
           <Select
-            allowClear={areas.length === 0}
+            allowClear
+            disabled={areas.length === 0}
             options={areas.map((item) => ({ value: item.id, label: item.nombre }))}
-            placeholder={areas.length > 0 ? 'Elige tu área' : 'Área (opcional)'}
+            placeholder={areas.length > 0 ? 'Elige tu área' : 'Esta empresa no tiene áreas'}
+            notFoundContent={null}
           />
         </Form.Item>
 

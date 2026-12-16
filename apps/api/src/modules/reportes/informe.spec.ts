@@ -1,5 +1,14 @@
 import ExcelJS from 'exceljs';
-import { type SolicitudEntrada, aHoraColombia, conclusiones, enriquecer, porDiaSemana, porMes, ranking, resumenGeneral } from './informe-datos';
+import {
+  type SolicitudEntrada,
+  aHoraColombia,
+  conclusiones,
+  enriquecer,
+  porDiaSemana,
+  porMes,
+  ranking,
+  resumenGeneral,
+} from './informe-datos';
 import { construirInformeExcel } from './informe-excel';
 import { rangoDeFechas } from './informe-fechas';
 
@@ -46,15 +55,22 @@ describe('cuentas del informe', () => {
   });
 
   it('resuelta tarde no cumple; abierta con plazo pasado queda vencida', () => {
-    expect(enriquecer(entrada({ fechaResolucion: h(10), fechaCierre: null, estado: 'RESUELTO' }), ahora)).toMatchObject({ situacion: 'Resuelta', cumplioAns: false });
+    expect(enriquecer(entrada({ fechaResolucion: h(10), fechaCierre: null, estado: 'RESUELTO' }), ahora)).toMatchObject(
+      { situacion: 'Resuelta', cumplioAns: false },
+    );
     const vencida = enriquecer(entrada({ estado: 'EN_PROCESO', fechaResolucion: null, fechaCierre: null }), ahora);
     expect(vencida).toMatchObject({ situacion: 'Vencida', cumplioAns: false, horasSolucion: null });
   });
 
   it('abierta dentro del plazo no se califica; descartada no cuenta para el plazo', () => {
-    const aTiempo = enriquecer(entrada({ estado: 'ASIGNADO', fechaResolucion: null, fechaCierre: null, fechaObjetivoSolucion: h(500) }), ahora);
+    const aTiempo = enriquecer(
+      entrada({ estado: 'ASIGNADO', fechaResolucion: null, fechaCierre: null, fechaObjetivoSolucion: h(500) }),
+      ahora,
+    );
     expect(aTiempo).toMatchObject({ situacion: 'Abierta', cumplioAns: null });
-    expect(enriquecer(entrada({ estado: 'DESCARTADO', fechaResolucion: null, fechaCierre: null }), ahora).cumplioAns).toBeNull();
+    expect(
+      enriquecer(entrada({ estado: 'DESCARTADO', fechaResolucion: null, fechaCierre: null }), ahora).cumplioAns,
+    ).toBeNull();
   });
 
   it('un caso reabierto vuelve a estar pendiente aunque tenga fechas de la primera solución', () => {
@@ -84,13 +100,19 @@ describe('cuentas del informe', () => {
       enriquecer(entrada({ fechaCreacion: new Date('2026-10-10T15:00:00Z') }), ahora),
       enriquecer(entrada({ fechaCreacion: new Date('2026-12-10T15:00:00Z') }), ahora),
     ];
-    expect(porMes(lista).map((m) => [m.etiqueta, m.total])).toEqual([['octubre 2026', 1], ['noviembre 2026', 0], ['diciembre 2026', 1]]);
+    expect(porMes(lista).map((m) => [m.etiqueta, m.total])).toEqual([
+      ['octubre 2026', 1],
+      ['noviembre 2026', 0],
+      ['diciembre 2026', 1],
+    ]);
     expect(porDiaSemana(lista)).toHaveLength(7);
   });
 
   it('el resumen y las frases no inventan nada sin datos', () => {
     expect(resumenGeneral([])).toMatchObject({ total: 0, cumplimientoAns: null, satisfaccion: null });
-    expect(conclusiones([], { categorias: [], areas: [], equipos: [], sedes: [] }, [], [])).toEqual(['No hubo solicitudes en el periodo elegido.']);
+    expect(conclusiones([], { categorias: [], areas: [], equipos: [], sedes: [] }, [], [])).toEqual([
+      'No hubo solicitudes en el periodo elegido.',
+    ]);
   });
 });
 
@@ -122,16 +144,42 @@ describe('libro de Excel', () => {
   };
 
   it('trae todas las hojas y una fila por solicitud', async () => {
-    const solicitudes = [enriquecer(entrada(), ahora), enriquecer(entrada({ numero: 'MA-0002', estado: 'EN_PROCESO', fechaResolucion: null, fechaCierre: null }), ahora)];
+    const solicitudes = [
+      enriquecer(entrada(), ahora),
+      enriquecer(entrada({ numero: 'MA-0002', estado: 'EN_PROCESO', fechaResolucion: null, fechaCierre: null }), ahora),
+    ];
     const buffer = await construirInformeExcel({
       ...base,
       solicitudes,
-      ordenes: [{ numero: 'PV-1', plan: 'Plan PC', tipoEquipo: 'Portátil', frecuencia: 'SEMESTRAL', equipo: 'PC-01', sede: 'Sede norte', tecnico: null, fechaProgramada: ahora, estado: 'PROGRAMADA' }],
+      ordenes: [
+        {
+          numero: 'PV-1',
+          plan: 'Plan PC',
+          tipoEquipo: 'Portátil',
+          frecuencia: 'SEMESTRAL',
+          equipo: 'PC-01',
+          sede: 'Sede norte',
+          tecnico: null,
+          fechaProgramada: ahora,
+          estado: 'PROGRAMADA',
+        },
+      ],
       logo: null,
     });
     const libro = new ExcelJS.Workbook();
     await libro.xlsx.load(buffer as unknown as ArrayBuffer);
-    expect(libro.worksheets.map((hoja) => hoja.name)).toEqual(['Resumen', 'Solicitudes', 'Categorías', 'Áreas y sedes', 'Equipos', 'Técnicos', 'Distribución', 'Por mes y día', 'Preventivos', 'Cómo leerlo']);
+    expect(libro.worksheets.map((hoja) => hoja.name)).toEqual([
+      'Resumen',
+      'Solicitudes',
+      'Categorías',
+      'Áreas y sedes',
+      'Equipos',
+      'Técnicos',
+      'Distribución',
+      'Por mes y día',
+      'Preventivos',
+      'Cómo leerlo',
+    ]);
     const hoja = libro.getWorksheet('Solicitudes')!;
     expect(hoja.getCell(8, 1).value).toBe('MA-0001');
     expect(hoja.getCell(9, 1).value).toBe('MA-0002');
@@ -151,14 +199,31 @@ describe('servicio del informe (con base de datos simulada)', () => {
     const { ReportesService } = await import('./reportes.module');
     const consultas: unknown[] = [];
     const ticket = {
-      numero: 'MA-0007', tipo: 'CORRECTIVO', canalOrigen: 'WEB', titulo: 'Sin internet', descripcion: 'No hay red', nivel: 'N2', estado: 'CERRADO',
-      equipoId: 'e1', equipoNombre: null, equipoSerial: null,
-      fechaCreacion: new Date('2026-12-02T15:00:00Z'), fechaObjetivoSolucion: new Date('2026-12-03T15:00:00Z'), fechaResolucion: new Date('2026-12-02T20:00:00Z'), fechaCierre: new Date('2026-12-02T21:00:00Z'),
-      calificacion: 4, solucionAplicada: 'Se cambió el router',
-      categoria: { nombre: 'Red' }, subcategoria: null, prioridad: { nombre: 'Alta' },
-      solicitante: { nombre: 'Ana Gómez', area: { nombre: 'Facturación' } }, responsable: { nombre: 'Luis Pérez' },
-      sede: { nombre: 'Sede norte' }, ubicacion: { nombre: 'Piso 2' },
-      equipo: { placa: 'PC-01', serial: 'S1', tipo: 'Portátil', marca: 'Dell', modelo: null }, _count: { escalamientos: 1 },
+      numero: 'MA-0007',
+      tipo: 'CORRECTIVO',
+      canalOrigen: 'WEB',
+      titulo: 'Sin internet',
+      descripcion: 'No hay red',
+      nivel: 'N2',
+      estado: 'CERRADO',
+      equipoId: 'e1',
+      equipoNombre: null,
+      equipoSerial: null,
+      fechaCreacion: new Date('2026-12-02T15:00:00Z'),
+      fechaObjetivoSolucion: new Date('2026-12-03T15:00:00Z'),
+      fechaResolucion: new Date('2026-12-02T20:00:00Z'),
+      fechaCierre: new Date('2026-12-02T21:00:00Z'),
+      calificacion: 4,
+      solucionAplicada: 'Se cambió el router',
+      categoria: { nombre: 'Red' },
+      subcategoria: null,
+      prioridad: { nombre: 'Alta' },
+      solicitante: { nombre: 'Ana Gómez', area: { nombre: 'Facturación' } },
+      responsable: { nombre: 'Luis Pérez' },
+      sede: { nombre: 'Sede norte' },
+      ubicacion: { nombre: 'Piso 2' },
+      equipo: { placa: 'PC-01', serial: 'S1', tipo: 'Portátil', marca: 'Dell', modelo: null },
+      _count: { escalamientos: 1 },
     };
     const prisma = {
       ticket: { findMany: async (consulta: unknown) => (consultas.push(consulta), [ticket]) },

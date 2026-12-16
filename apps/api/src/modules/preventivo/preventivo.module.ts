@@ -9,5 +9,6 @@ import { PreventivoService } from './preventivo.service';
   imports: [AuthModule, ActasModule, NotificacionesModule],
   controllers: [PreventivoController],
   providers: [PreventivoService],
+  exports: [PreventivoService],
 })
 export class PreventivoModule {}

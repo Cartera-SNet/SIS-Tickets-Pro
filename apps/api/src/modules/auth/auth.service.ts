@@ -72,8 +72,13 @@ export class AuthService implements OnApplicationBootstrap {
 
   /** Lo registra el módulo de notificaciones: una persona de empresa externa pidió un enlace nuevo. */
   /** Se llama cuando una persona deja sus casos abiertos sin responsable (baja o cambio de rol). */
-  alLiberarCasos?: (datos: { persona: string; numeros: string[]; actorId: string }) => void;
-  alPedirEnlaceExterno?: (cuenta: { id: string; nombre: string; empresa: string | null }) => void;
+  alLiberarCasos?: (datos: { persona: string; numeros: string[]; actorId: string; sedeId: string | null }) => void;
+  alPedirEnlaceExterno?: (cuenta: {
+    id: string;
+    nombre: string;
+    empresa: string | null;
+    sedeId: string | null;
+  }) => void;
 
   /** Al arrancar: deja con mayúscula inicial los nombres que ya estaban guardados (repetible, no daña nada). */
   async onApplicationBootstrap(): Promise<void> {

@@ -133,14 +133,13 @@ export class ReportesService {
     const conMeta = cerrados.filter((ticket) => ticket.fechaObjetivoSolucion);
     const aTiempo = conMeta.filter((ticket) => ticket.fechaResolucion! <= ticket.fechaObjetivoSolucion!).length;
     const cumplimientoAns = conMeta.length ? Math.round((aTiempo / conMeta.length) * 1000) / 10 : 0;
-    const conversaciones = await this.prisma.conversacionIa.findMany({
+    const atencionesAgente = await this.prisma.conversacionIa.count({
       where: sedeId ? { ticket: { sedeId } } : {},
-      select: { decisiones: true },
-      take: 500,
     });
-    const resueltosPorIa = conversaciones.filter((fila) =>
-      JSON.stringify(fila.decisiones).includes('resuelto_n1'),
-    ).length;
+    // Casos que la persona dio por resueltos con la guía de ASIS (quedan con asisEstado RESUELTO).
+    const resueltosPorIa = await this.prisma.ticket.count({
+      where: { deletedAt: null, asisEstado: 'RESUELTO', ...deEmpresa },
+    });
     const equipos = await this.prisma.ticket.groupBy({
       by: ['equipoId'],
       where: { equipoId: { not: null }, deletedAt: null, ...deEmpresa },
@@ -155,7 +154,7 @@ export class ReportesService {
       promedioHoras,
       cumplimientoAns,
       casosConMeta: conMeta.length,
-      atencionesAgente: conversaciones.length,
+      atencionesAgente,
       resueltosPorIa,
       equipos: equipos.map((fila) => ({ equipoId: fila.equipoId, total: fila._count._all })),
     };
@@ -420,6 +419,8 @@ export class ReportesService {
         activo: true,
         rol: 'TECNICO',
         ...(tecnicoId ? { id: tecnicoId } : {}),
+        // Mirando una empresa solo salen los técnicos que atendieron casos de esa empresa.
+        ...(sedeId ? { ticketsAsignados: { some: { sedeId, deletedAt: null } } } : {}),
       },
       select: {
         id: true,

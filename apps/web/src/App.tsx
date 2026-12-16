@@ -64,6 +64,7 @@ const UsuariosPage = lazy(() => import('./pages/UsuariosPage').then((modulo) => 
 const CrearClavePage = lazy(() =>
   import('./pages/CrearClavePage').then((modulo) => ({ default: modulo.CrearClavePage })),
 );
+const MiEmpresaPage = lazy(() => import('./pages/MiEmpresaPage').then((modulo) => ({ default: modulo.MiEmpresaPage })));
 const EmpresasExternasPage = lazy(() =>
   import('./pages/EmpresasExternasPage').then((modulo) => ({ default: modulo.EmpresasExternasPage })),
 );
@@ -173,6 +174,7 @@ export function App() {
                     <Route path="tickets/:id" element={<TicketDetallePage />} />
                     <Route path="configuracion/catalogos" element={<CatalogosPage />} />
                     <Route path="configuracion/usuarios" element={<UsuariosPage />} />
+                    <Route path="mi-empresa" element={<MiEmpresaPage />} />
                     <Route path="configuracion/empresas-externas" element={<EmpresasExternasPage />} />
                     <Route path="configuracion/historial" element={<HistorialPage />} />
                     <Route path="configuracion/dominios" element={<DominiosPage />} />

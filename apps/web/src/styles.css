@@ -4840,3 +4840,25 @@ input.campo-mayusculas {
 /* Lista de empresas en Usuarios: filas compactas para que se vea completa, sin barra de desplazamiento. */
 .usuarios-popup-empresas .ant-select-item { min-height: 1.7rem; padding-block: 0.1rem; line-height: 1.5rem; }
 
+
+/* ---------- Mi empresa (administrador de empresa externa) ---------- */
+.tabla-mi-empresa .celda-sub { display: block; color: var(--text-muted); font-size: 0.82rem; }
+@media (max-width: 760px) {
+  .tabla-mi-empresa,
+  .tabla-mi-empresa tbody { display: block; width: 100%; overflow: visible; white-space: normal; }
+  .tabla-mi-empresa thead { display: none; }
+  .tabla-mi-empresa tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.6rem;
+    padding: 0.8rem 0.2rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .tabla-mi-empresa td { display: block; padding: 0; border: 0; background: transparent; }
+  .tabla-mi-empresa td:nth-child(1),
+  .tabla-mi-empresa td.acciones-externas { flex: 1 0 100%; text-align: left; }
+  .tabla-mi-empresa td.celda-vacia { display: none; }
+  .tabla-mi-empresa .acciones-caja { justify-content: flex-start; }
+  .tabla-mi-empresa .acciones-caja.acciones-largas { flex-wrap: wrap; }
+}

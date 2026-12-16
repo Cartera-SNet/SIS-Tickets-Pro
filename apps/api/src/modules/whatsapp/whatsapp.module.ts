@@ -118,13 +118,9 @@ export class WhatsappService {
       await this.cola
         .encolar('whatsapp', { destino: telefono, texto, plantilla, fallo: false }, POLITICA_REINTENTO)
         .catch(() => undefined);
-      const admins = await this.prisma.usuario.findMany({
-        where: { rol: 'ADMINISTRADOR', activo: true, deletedAt: null },
-        select: { id: true },
-      });
       await this.avisos.avisar({
         evento: 'whatsapp_fallo',
-        usuarios: admins.map((admin) => admin.id),
+        usuarios: await this.avisos.idsAdministradores(),
         titulo: 'Falló un envío de WhatsApp',
         cuerpo: 'Se reintentará por la cola y, si sigue fallando, por correo.',
       });

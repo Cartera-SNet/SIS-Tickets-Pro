@@ -37,6 +37,7 @@ type TicketAsis = {
   asisEstado: string | null;
   responsableId: string | null;
   solicitanteId: string;
+  sedeId: string | null;
   solicitante: { nombre: string };
 };
 
@@ -399,7 +400,7 @@ export class AsisTicketService {
   }
 
   private async avisarAdministradores(ticket: TicketAsis, titulo: string, cuerpo?: string): Promise<void> {
-    const admins = await this.avisos.idsAdministradores([ticket.solicitanteId]);
+    const admins = await this.avisos.idsAdministradores([ticket.solicitanteId], ticket.sedeId);
     await this.avisos
       .avisar({
         evento: 'tecnico_solicitado',
@@ -450,6 +451,7 @@ export class AsisTicketService {
         asisEstado: true,
         responsableId: true,
         solicitanteId: true,
+        sedeId: true,
         solicitante: { select: { nombre: true } },
       },
     });

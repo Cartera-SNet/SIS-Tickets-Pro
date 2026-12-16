@@ -68,6 +68,8 @@ export const PERMISOS = [
   'reportes.globales',
   'catalogos.editar',
   'usuarios.administrar',
+  /** Administrar las personas de la propia empresa externa (solo la tienen administradores externos). */
+  'usuarios.empresa',
   'configuracion.editar',
 ] as const;
 
@@ -92,10 +94,13 @@ export const PERMISOS_SOLO_DEL_GRUPO: readonly Permiso[] = [
   'reportes.globales',
 ];
 
+/** Permisos que solo tienen las personas de una empresa externa: las del grupo usan los de «usuarios.administrar». */
+export const PERMISOS_SOLO_EXTERNAS: readonly Permiso[] = ['usuarios.empresa'];
+
 /** Los permisos que de verdad le tocan a la persona según venga del grupo o de una empresa externa. */
 export function permisosSegunOrigen(permisos: readonly string[], externa: boolean): string[] {
-  if (!externa) return [...permisos];
-  return permisos.filter((permiso) => !(PERMISOS_SOLO_DEL_GRUPO as readonly string[]).includes(permiso));
+  const quitar = (externa ? PERMISOS_SOLO_DEL_GRUPO : PERMISOS_SOLO_EXTERNAS) as readonly string[];
+  return permisos.filter((permiso) => !quitar.includes(permiso));
 }
 
 export function etiquetaDeEstadoTicket(codigo: keyof typeof ESTADO_TICKET): string {

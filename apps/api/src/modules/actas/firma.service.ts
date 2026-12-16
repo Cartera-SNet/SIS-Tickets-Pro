@@ -491,7 +491,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     }
     await this.historial(acta, destino.id, 'acta_cerrada', { codigo, hash, ticketEstado: 'CERRADO_CON_ACTA' });
     const tecnicosDelActa = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
-    const adminsActa = await this.avisos.idsAdministradores([destino.id, ...tecnicosDelActa]);
+    const adminsActa = await this.avisos.idsAdministradores([destino.id, ...tecnicosDelActa], acta.ticket?.sedeId);
     await this.avisos.avisar({
       evento: 'acta_cerrada',
       usuarios: [destino.id, ...tecnicosDelActa, ...adminsActa],
@@ -535,7 +535,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     await this.historial(acta, destino.id, 'firma_rechazada', { motivo: motivo.trim() });
     // Antes nadie se enteraba: el técnico y los administradores reciben el aviso al instante.
     const tecnicos = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
-    const admins = await this.avisos.idsAdministradores([destino.id]);
+    const admins = await this.avisos.idsAdministradores([destino.id], acta.ticket?.sedeId);
     await this.avisos
       .avisar({
         evento: 'firma_rechazada',

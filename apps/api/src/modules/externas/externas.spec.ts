@@ -10,7 +10,7 @@ type Cuenta = {
   sedeId: string;
   claveHash: string | null;
   debeCambiarClave: boolean;
-  sede: { nombre: string };
+  sede: { id: string; nombre: string };
 };
 
 async function armar(opciones: { clave?: string | null; temporal?: boolean } = {}) {
@@ -20,7 +20,7 @@ async function armar(opciones: { clave?: string | null; temporal?: boolean } = {
     sedeId: 's1',
     claveHash: opciones.clave === null ? null : await hashClave(opciones.clave ?? 'Buena2026x'),
     debeCambiarClave: opciones.temporal ?? false,
-    sede: { nombre: 'SALUD NET DE COLOMBIA SAS' },
+    sede: { id: 's1', nombre: 'SALUD NET DE COLOMBIA SAS' },
   };
   const intentos = new Map<string, { intentos: number; primerIntento: Date; bloqueadoHasta: Date | null }>();
   const invitaciones: { id: string; usuarioId: string; tokenHash: string; expira: Date; usadoEn: Date | null }[] = [];
@@ -232,7 +232,7 @@ describe('cambiar clave y «olvidé mi clave»', () => {
   it('responde igual exista o no la cuenta y avisa a los administradores', async () => {
     const { servicio, avisos } = await armar();
     expect(await servicio.olvide('betina', IP)).toEqual({ ok: true });
-    expect(avisos).toEqual([{ id: 'u1', nombre: 'Betina Roman', empresa: 'SALUD NET DE COLOMBIA SAS' }]);
+    expect(avisos).toEqual([{ id: 'u1', nombre: 'Betina Roman', empresa: 'SALUD NET DE COLOMBIA SAS', sedeId: 's1' }]);
   });
 });
 
@@ -318,5 +318,30 @@ describe('empresas externas', () => {
     expect(texto).toContain('"externa":false');
     expect(texto).toContain('correoGoogle');
     expect(texto).toContain('usuarioEsculapio');
+  });
+
+  it('crea técnicos con los niveles elegidos y solicitantes sin niveles', async () => {
+    const guardados: Record<string, unknown>[] = [];
+    const prisma = {
+      sede: { findFirst: async () => ({ id: 's1' }) },
+      tipoPersonal: { findFirst: async () => ({ id: 't1' }) },
+      invitacionCuenta: { updateMany: async () => ({ count: 0 }), create: async () => ({}) },
+      usuario: {
+        findFirst: async () => null,
+        create: async ({ data }: { data: Record<string, unknown> }) => {
+          guardados.push(data);
+          return { id: 'u9' };
+        },
+        update: async () => ({}),
+      },
+      $transaction: async (pasos: unknown[]) => Promise.all(pasos),
+    };
+    const servicio = new ExternasService(prisma as never);
+    const base = { empresaId: 's1', nombres: 'Ana', apellidos: 'Pérez', correo: 'ana@x.com', modo: 'ENLACE' as const };
+    await servicio.crearCuenta({ ...base, rol: 'TECNICO', niveles: ['N1', 'N2', 'N9'] });
+    await servicio.crearCuenta({ ...base, correo: 'b@x.com' });
+    expect(guardados[0]).toMatchObject({ rol: 'TECNICO', niveles: { create: [{ nivel: 'N1' }, { nivel: 'N2' }] } });
+    expect(guardados[1]).toMatchObject({ rol: 'SOLICITANTE' });
+    expect(guardados[1]!.niveles).toBeUndefined();
   });
 });

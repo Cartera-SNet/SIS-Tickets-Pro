@@ -12,8 +12,9 @@ function servicioConEspias() {
       aggregate: guardar('aggregate', { _avg: { calificacion: 0 }, _count: { calificacion: 0 } }),
       findMany: guardar('findMany'),
       findFirst: guardar('findFirst', null),
+      count: guardar('resueltos', 0),
     },
-    conversacionIa: { findMany: guardar('ia') },
+    conversacionIa: { count: guardar('ia', 0) },
     usuario: { findMany: guardar('usuarios', [{ id: 't1', nombre: 'T', rol: 'TECNICO', niveles: [] }]) },
     ordenPreventiva: { findMany: guardar('ordenes') },
   };
@@ -24,7 +25,7 @@ describe('los reportes pueden limitarse a una empresa', () => {
   it('el resumen filtra todo por la empresa elegida', async () => {
     const { servicio, consultas } = servicioConEspias();
     await servicio.resumen(SEDE);
-    for (const nombre of ['groupBy', 'aggregate', 'findMany', 'ia']) {
+    for (const nombre of ['groupBy', 'aggregate', 'findMany', 'ia', 'resueltos']) {
       expect(JSON.stringify(consultas[nombre])).toContain(SEDE);
     }
   });

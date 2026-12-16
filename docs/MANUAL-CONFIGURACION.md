@@ -383,3 +383,21 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - Cada tipo de aviso tiene su icono, su color y un botón con lo que hace («Ver mi solicitud», «Abrir ticket», «Asignar técnico»). La lista de tipos está en `apps/web/src/ui/aviso-tipo.ts`.
 - **Matriz de notificaciones:** hay un evento nuevo, `solicitud_asignada` (solo web por defecto). Una matriz ya guardada lo recibe sola.
 - **Despliegue:** no hay migración ni variables nuevas en Railway.
+
+## 34. Administrador de empresa externa: «Mi empresa»
+
+- **Qué es:** el administrador de una empresa externa tiene un menú nuevo, «Mi empresa». Allí crea personas de SU empresa (solicitante o técnico, con los niveles si es técnico), cambia su rol entre esos dos, les da un enlace o clave temporal nueva y las desactiva. Lo limita el servidor: nunca ve ni toca personas de otra empresa, ni a otros administradores, ni a sí mismo, y no puede nombrar administradores.
+- **Permiso nuevo:** `usuarios.empresa`. Solo lo tienen los administradores de empresas externas (el administrador del grupo lo usa con `usuarios.administrar`). Se agrega solo al arrancar (`sincronizarPermisos`). Rutas: `GET /api/mi-empresa`, `POST /api/mi-empresa/personas`, `PATCH /api/mi-empresa/personas/:id`, `POST /api/mi-empresa/personas/:id/acceso`.
+- **Administrador del grupo:** en Configuración → Empresas externas, «Nueva persona» ahora pide el rol (solicitante, técnico o administrador) y, si es técnico, los niveles. Es el único que crea administradores de empresa.
+- **Quien se registra con Google (dominio autorizado)** queda siempre como solicitante hasta que un administrador le asigne otro rol; el aviso «Nuevo usuario» le llega al administrador del grupo y al de esa empresa.
+- **Avisos por empresa:** los administradores del grupo reciben todos los avisos de administrador; el administrador de una empresa externa solo los de su empresa (casos sin técnico, actas, usuario nuevo, casos liberados, enlace pedido). Antes recibía los de todas.
+- **Asignación:** un técnico de una empresa externa solo atiende tickets de su empresa; el administrador externo solo asigna entre los técnicos de su empresa y solo tickets de su empresa. Si no se cumple, el servidor responde «Ese técnico solo atiende los casos de su empresa.» o «Solo puedes asignar a técnicos de tu empresa.».
+- **Despliegue:** no hay migración ni variables nuevas en Railway. Quien ya tenía la sesión abierta debe cerrar sesión y volver a entrar para ver «Mi empresa».
+
+## 35. Revisiones automáticas, «Resueltos por IA» y hora de Colombia
+
+- **Revisiones programadas (nuevo):** `modules/tareas/tareas.service.ts` corre cada 10 minutos (y a los 60 s de arrancar o al despertar del reposo): `TicketsService.revisarPlazos()` (casos por vencer, cierre sin confirmación, «sigue sin técnico»), `PreventivoService.vencer()` (órdenes vencidas) y, una vez al día, `PreventivoService.generar()` (órdenes que tocan). Antes solo corrían si alguien llamaba a mano `POST /api/tickets/plazos` o `/api/preventivo/generar|vencer`; esos botones siguen funcionando. Todas son repetibles (no duplican avisos ni órdenes). Si una falla queda una línea `level: error` con `evento: tarea_fallo` y `tarea` en el log de Railway y las demás siguen.
+- **«Resueltos por IA hoy» (inicio) y «Resueltos por IA» (Reportes):** ahora cuentan los tickets con `asis_estado = RESUELTO` (la persona pulsó «Ya quedó»). Antes miraban un dato del chat antiguo que ASIS ya no guarda al cerrar un ticket, por eso marcaban 0.
+- **Hora de Colombia:** `config/zona-horaria.ts` fija `TZ=America/Bogota` al arrancar (si Railway ya trae una variable `TZ`, se respeta) y trae `inicioDelDia()`/`inicioDelMes()`. «Hoy», el mes del preventivo y el horario hábil del ANS (8:00 a 17:00) dejan de contarse en UTC.
+- **Por empresa:** el inicio del administrador (actas pendientes, preventivos del mes, técnicos y su carga) y los avisos de órdenes vencidas se limitan a la empresa que se mira; el administrador de una empresa externa ya no ve nada de otras. Los avisos de «Nuevo usuario» y «Pidieron un enlace» llevan al administrador externo a «Mi empresa». Los fallos de WhatsApp solo los recibe el grupo.
+- **Despliegue:** no hay migraciones ni variables nuevas en Railway.

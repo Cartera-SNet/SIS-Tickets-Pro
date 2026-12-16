@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { leerEntorno } from '../../config/entorno';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
@@ -7,6 +7,7 @@ import { ipCliente } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import { AccesoExternoService } from './acceso-externo.service';
 import { ExternasService, type ModoAcceso } from './externas.service';
+import { MiEmpresaService } from './mi-empresa.service';
 
 class EmpresaDto {
   @IsString()
@@ -71,6 +72,63 @@ class CuentaDto {
 
   @IsIn(['ENLACE', 'CLAVE'])
   modo!: ModoAcceso;
+
+  @IsOptional()
+  @IsIn(['SOLICITANTE', 'TECNICO', 'ADMINISTRADOR'])
+  rol?: 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR';
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['N1', 'N2', 'N3'], { each: true })
+  niveles?: string[];
+}
+
+class PersonaEmpresaDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  nombres!: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  apellidos!: string;
+
+  @IsEmail()
+  correo!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  usuario?: string;
+
+  @IsString()
+  @MaxLength(20)
+  rol!: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['N1', 'N2', 'N3'], { each: true })
+  niveles?: string[];
+
+  @IsIn(['ENLACE', 'CLAVE'])
+  modo!: ModoAcceso;
+}
+
+class PersonaEmpresaCambioDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  rol?: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['N1', 'N2', 'N3'], { each: true })
+  niveles?: string[];
+
+  @IsOptional()
+  @IsBoolean()
+  activo?: boolean;
 }
 
 class AccesoNuevoDto {
@@ -127,6 +185,40 @@ class CambiarClaveDto {
 }
 
 /** Administración de empresas externas y sus cuentas (solo quien administra usuarios). */
+/**
+ * El administrador de una empresa externa maneja las personas de SU empresa (solo solicitantes y técnicos).
+ * Todo se limita a la empresa de quien hace la petición; nunca se recibe la empresa desde afuera.
+ */
+@Controller('api/mi-empresa')
+@UseGuards(SesionGuard, PermisoGuard)
+export class MiEmpresaController {
+  constructor(private readonly miEmpresa: MiEmpresaService) {}
+
+  @Get()
+  @CualquierPermiso('usuarios.empresa')
+  resumen(@Req() peticion: Request) {
+    return this.miEmpresa.resumen(peticion.usuario!);
+  }
+
+  @Post('personas')
+  @CualquierPermiso('usuarios.empresa')
+  async crear(@Body() cuerpo: PersonaEmpresaDto, @Req() peticion: Request) {
+    return conEnlace(await this.miEmpresa.crear(peticion.usuario!, cuerpo), peticion);
+  }
+
+  @Patch('personas/:id')
+  @CualquierPermiso('usuarios.empresa')
+  cambiar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: PersonaEmpresaCambioDto, @Req() peticion: Request) {
+    return this.miEmpresa.cambiar(peticion.usuario!, id, cuerpo);
+  }
+
+  @Post('personas/:id/acceso')
+  @CualquierPermiso('usuarios.empresa')
+  async acceso(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AccesoNuevoDto, @Req() peticion: Request) {
+    return conEnlace(await this.miEmpresa.accesoNuevo(peticion.usuario!, id, cuerpo.modo), peticion);
+  }
+}
+
 @Controller('api/externas')
 @UseGuards(SesionGuard, PermisoGuard)
 export class ExternasController {

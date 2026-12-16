@@ -7,6 +7,7 @@ import type { RolAcceso } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import type { Frecuencia, ItemChecklist, ResultadoItem } from './preventivo-reglas';
 import { PreventivoService } from './preventivo.service';
+import { inicioDelMes } from '../../config/zona-horaria';
 
 class EquipoDto {
   @IsOptional() @IsString() placa?: string;
@@ -134,9 +135,8 @@ export class PreventivoController {
     @Query('hasta') hasta: string,
     @Query('sede') sede?: string,
   ) {
-    const hoy = new Date();
-    const inicio = desde || new Date(hoy.getFullYear(), hoy.getMonth(), 1).toISOString();
-    const fin = hasta || new Date(hoy.getFullYear(), hoy.getMonth() + 1, 1).toISOString();
+    const inicio = desde || inicioDelMes().toISOString();
+    const fin = hasta || inicioDelMes(new Date(), 1).toISOString();
     return this.preventivo.medir(inicio, fin, sedeDeAlcance(peticion.usuario!, sede));
   }
 

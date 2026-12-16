@@ -138,7 +138,7 @@ describe('un técnico que deja de atender', () => {
       { id: 't2', data: { responsableId: null, estado: 'EN_PROCESO' } },
     ]);
     expect(historial.filter((fila) => fila.tipo === 'liberacion')).toHaveLength(2);
-    expect(avisos).toEqual([{ persona: 'Luis', numeros: ['TK-1', 'TK-2'], actorId: expect.any(String) }]);
+    expect(avisos).toEqual([{ persona: 'Luis', numeros: ['TK-1', 'TK-2'], actorId: expect.any(String), sedeId: null }]);
   });
 
   it('si solo cambia de datos que no son la baja, no toca sus casos', async () => {

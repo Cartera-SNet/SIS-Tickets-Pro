@@ -15,11 +15,11 @@ import {
 import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
-import { registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccesosEsculapioService } from './accesos-esculapio.service';
 import { AprobarDto } from './auth.dto';
 import { AuthService } from './auth.service';
+import { liberarCasosDe } from './liberar-casos';
 import { nivelesAlCambiarRol } from './niveles-por-defecto';
 import { CualquierPermiso, PermisoGuard } from './permiso.guard';
 import { SesionGuard } from './sesion.guard';
@@ -254,43 +254,14 @@ export class UsuariosController {
     const dejaDeAtender =
       previo?.rol === 'TECNICO' && (cuerpo.activo === false || (cuerpo.rol !== undefined && cuerpo.rol !== 'TECNICO'));
     if (dejaDeAtender) {
-      await this.liberarCasos(id, actualizado.nombre, peticion.usuario!.id);
+      await liberarCasosDe(
+        this.prisma,
+        this.auth.alLiberarCasos,
+        { id, nombre: actualizado.nombre, sedeId: previo?.sedeId ?? null },
+        peticion.usuario!.id,
+      );
     }
     return actualizado;
-  }
-
-  /** Los casos abiertos de quien ya no atiende vuelven a «sin asignar» y se avisa a los administradores. */
-  private async liberarCasos(personaId: string, nombre: string, actorId: string): Promise<void> {
-    const abiertos = await this.prisma.ticket.findMany({
-      where: {
-        responsableId: personaId,
-        deletedAt: null,
-        estado: { notIn: ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] },
-      },
-      select: { id: true, numero: true, estado: true },
-    });
-    if (abiertos.length === 0) return;
-    for (const ticket of abiertos) {
-      await this.prisma.ticket.update({
-        where: { id: ticket.id },
-        data: { responsableId: null, estado: ticket.estado === 'ASIGNADO' ? 'NUEVO' : ticket.estado },
-      });
-      await this.prisma.historial.create({
-        data: {
-          ticketId: ticket.id,
-          usuarioId: actorId,
-          tipo: 'liberacion',
-          datosPrevios: { responsableId: personaId, estado: ticket.estado },
-          datosNuevos: { responsableId: null, motivo: 'La persona ya no atiende casos.' },
-        },
-      });
-    }
-    registrar('info', 'Casos liberados porque su responsable ya no atiende.', {
-      evento: 'casos_liberados',
-      persona: personaId,
-      cantidad: abiertos.length,
-    });
-    this.auth.alLiberarCasos?.({ persona: nombre, numeros: abiertos.map((fila) => fila.numero), actorId });
   }
 
   @Post(':id/delegados')

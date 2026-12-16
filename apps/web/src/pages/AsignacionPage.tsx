@@ -29,6 +29,7 @@ type Carga = {
     id: string;
     nombre: string;
     externa?: boolean;
+    sedeId?: string | null;
     rol?: string;
     niveles: string[];
     abiertos: number;
@@ -41,7 +42,11 @@ type Carga = {
  * Si ninguno la atiende, salen todos los del nivel y al asignar se pregunta la empresa.
  */
 function tecnicosParaTicket(tecnicos: Carga['tecnicos'], ticket: Carga['pendientes'][number]) {
-  const delNivel = tecnicos.filter((tecnico) => tecnico.niveles.includes(ticket.nivel));
+  // Un técnico de empresa externa solo atiende los casos de su empresa.
+  const delNivel = tecnicos.filter(
+    (tecnico) =>
+      tecnico.niveles.includes(ticket.nivel) && (!tecnico.externa || tecnico.sedeId === (ticket.sedeId ?? null)),
+  );
   if (!ticket.sedeCodigo) return delNivel;
   const queLaAtienden = delNivel.filter(
     (tecnico) =>
@@ -227,7 +232,11 @@ export function AsignacionPage() {
                         popupMatchSelectWidth={false}
                         placeholder={`Técnico ${ticket.nivel}`}
                         loading={asignando === ticket.id}
-                        notFoundContent={`No hay técnicos de ${ticket.nivel}. Asigna el nivel en Configuración → Usuarios.`}
+                        notFoundContent={`No hay técnicos de ${ticket.nivel}. ${
+                          sesion?.externa
+                            ? 'Agrégalos en «Mi empresa».'
+                            : 'Asigna el nivel en Configuración → Usuarios.'
+                        }`}
                         options={tecnicosParaTicket(cargaVista?.tecnicos ?? [], ticket).map((tecnico) => ({
                           value: tecnico.id,
                           label: tecnico.nombre,

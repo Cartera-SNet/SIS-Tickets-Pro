@@ -10,6 +10,8 @@ export const HORAS_INVITACION = 48;
 export const DIAS_CLAVE_TEMPORAL = 3;
 
 export type ModoAcceso = 'ENLACE' | 'CLAVE';
+export type RolCuenta = 'SOLICITANTE' | 'TECNICO' | 'ADMINISTRADOR';
+export const NIVELES_VALIDOS = ['N1', 'N2', 'N3'] as const;
 
 function malPedido(message: string): HttpException {
   return new HttpException({ code: 'validation_error', message }, HttpStatus.BAD_REQUEST);
@@ -85,6 +87,8 @@ export class ExternasService {
         activo: true,
         debeCambiarClave: true,
         claveHash: true,
+        rol: true,
+        niveles: { select: { nivel: true } },
         sede: { select: { id: true, nombre: true } },
         invitaciones: {
           where: { usadoEn: null, expira: { gt: new Date() } },
@@ -93,8 +97,9 @@ export class ExternasService {
         },
       },
     });
-    return filas.map(({ claveHash, invitaciones, ...cuenta }) => ({
+    return filas.map(({ claveHash, invitaciones, niveles, ...cuenta }) => ({
       ...cuenta,
+      niveles: niveles.map((fila) => fila.nivel),
       // «Invitada»: aún no creó su clave. «Clave temporal»: entra, pero debe cambiarla.
       estadoAcceso: claveHash
         ? cuenta.debeCambiarClave
@@ -113,7 +118,12 @@ export class ExternasService {
     correo: string;
     usuario?: string;
     modo: ModoAcceso;
+    /** Sin indicar, la persona entra como solicitante. */
+    rol?: RolCuenta;
+    /** Solo para técnicos; sin indicar tiene los tres. */
+    niveles?: string[];
   }) {
+    const rol: RolCuenta = entrada.rol ?? 'SOLICITANTE';
     const empresa = await this.prisma.sede.findFirst({
       where: { id: entrada.empresaId, esExterna: true, deletedAt: null, activo: true },
       select: { id: true },
@@ -147,11 +157,13 @@ export class ExternasService {
           externa: true,
           usuarioLocal: usuario,
           correoNotificaciones: correo,
-          rol: 'SOLICITANTE',
+          rol,
           rolAsignadoEn: new Date(),
           estadoAprobacion: 'APROBADO',
           tipoPersonalId: tipo.id,
           sedeId: empresa.id,
+          niveles:
+            rol === 'TECNICO' ? { create: nivelesValidos(entrada.niveles).map((nivel) => ({ nivel })) } : undefined,
         },
         select: { id: true },
       });
@@ -251,6 +263,14 @@ export class ExternasService {
     });
     if (repetido) throw new ConflictException({ code: 'conflict', message: 'Ese correo o usuario ya está en uso.' });
   }
+}
+
+/** Niveles de atención válidos y sin repetir; si no se indican, los tres. */
+export function nivelesValidos(niveles?: string[]): ('N1' | 'N2' | 'N3')[] {
+  if (!Array.isArray(niveles)) return [...NIVELES_VALIDOS];
+  return [...new Set(niveles)].filter((nivel): nivel is 'N1' | 'N2' | 'N3' =>
+    (NIVELES_VALIDOS as readonly string[]).includes(nivel),
+  );
 }
 
 function limpiar(texto?: string): string | null {

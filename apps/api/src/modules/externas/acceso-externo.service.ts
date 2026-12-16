@@ -135,7 +135,12 @@ export class AccesoExternoService {
     await this.guardarIntentos(llave, registrarFallo(estado, ahora).siguiente);
     const cuenta = await this.buscarCuenta(identificador.trim().toLowerCase());
     if (cuenta) {
-      this.auth.alPedirEnlaceExterno?.({ id: cuenta.id, nombre: cuenta.nombre, empresa: cuenta.sede?.nombre ?? null });
+      this.auth.alPedirEnlaceExterno?.({
+        id: cuenta.id,
+        nombre: cuenta.nombre,
+        empresa: cuenta.sede?.nombre ?? null,
+        sedeId: cuenta.sede?.id ?? null,
+      });
     }
     return { ok: true };
   }
@@ -170,7 +175,7 @@ export class AccesoExternoService {
         sedeId: true,
         claveHash: true,
         debeCambiarClave: true,
-        sede: { select: { nombre: true } },
+        sede: { select: { id: true, nombre: true } },
       },
     });
   }

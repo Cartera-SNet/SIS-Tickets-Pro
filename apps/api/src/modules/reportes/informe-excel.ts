@@ -120,7 +120,14 @@ function nuevaHoja(libro: ExcelJS.Workbook, nombre: string, anchos: number[], co
 }
 
 /** Logo, título y línea lima. Deja libre desde la fila 7. */
-function cabecera(hoja: Hoja, libro: ExcelJS.Workbook, logoId: number | null, titulo: string, subtitulo: string, ultimaColumna: number) {
+function cabecera(
+  hoja: Hoja,
+  libro: ExcelJS.Workbook,
+  logoId: number | null,
+  titulo: string,
+  subtitulo: string,
+  ultimaColumna: number,
+) {
   for (let fila = 1; fila <= 4; fila += 1) hoja.getRow(fila).height = 22;
   if (logoId !== null) {
     hoja.addImage(logoId, { tl: { col: 0.1, row: 0.1 }, ext: { width: 124, height: 80 } });
@@ -164,7 +171,10 @@ function encabezadoTabla(hoja: Hoja, fila: number, titulos: string[], desdeColum
     celda.fill = relleno(C.teal);
     celda.font = fuente({ bold: true, color: { argb: C.blanco }, size: 10.5 });
     celda.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
-    celda.border = { left: { style: 'thin', color: { argb: C.tealOscuro } }, right: { style: 'thin', color: { argb: C.tealOscuro } } };
+    celda.border = {
+      left: { style: 'thin', color: { argb: C.tealOscuro } },
+      right: { style: 'thin', color: { argb: C.tealOscuro } },
+    };
   });
 }
 
@@ -184,7 +194,18 @@ const COLUMNAS_RANKING = [6, 40, 13, 10, 30, 12, 11, 14, 14, 14];
 
 /** Tabla de posiciones: la que más se repite primero, con barra, tiempos y cumplimiento. Devuelve la fila siguiente libre. */
 function tablaRanking(hoja: Hoja, fila: number, columnaNombre: string, filas: FilaRanking[], limite = 50): number {
-  encabezadoTabla(hoja, fila, ['#', columnaNombre, 'Solicitudes', '% del total', 'Proporción', 'Resueltas', 'Vencidas', 'Horas promedio de solución', 'Cumplimiento de ANS', 'Satisfacción (1 a 5)']);
+  encabezadoTabla(hoja, fila, [
+    '#',
+    columnaNombre,
+    'Solicitudes',
+    '% del total',
+    'Proporción',
+    'Resueltas',
+    'Vencidas',
+    'Horas promedio de solución',
+    'Cumplimiento de ANS',
+    'Satisfacción (1 a 5)',
+  ]);
   const visibles = filas.slice(0, limite);
   const maximo = Math.max(1, ...visibles.map((f) => f.total));
   visibles.forEach((datos, indice) => {
@@ -245,7 +266,14 @@ function hojaRanking(
   bloques: { titulo: string; columna: string; filas: FilaRanking[]; limite?: number }[],
 ) {
   const hoja = nuevaHoja(libro, nombre, COLUMNAS_RANKING);
-  cabecera(hoja, libro, logoId, titulo, `${explicacion}\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`, COLUMNAS_RANKING.length);
+  cabecera(
+    hoja,
+    libro,
+    logoId,
+    titulo,
+    `${explicacion}\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`,
+    COLUMNAS_RANKING.length,
+  );
   let fila = 7;
   for (const bloque of bloques) {
     tituloSeccion(hoja, fila, bloque.titulo, COLUMNAS_RANKING.length, `${bloque.filas.length} en total`);
@@ -258,7 +286,13 @@ function hojaRanking(
   return hoja;
 }
 
-type Tarjeta = { etiqueta: string; valor: number | string; formato?: string; nota: string; tono?: 'normal' | 'verde' | 'ambar' | 'rojo' };
+type Tarjeta = {
+  etiqueta: string;
+  valor: number | string;
+  formato?: string;
+  nota: string;
+  tono?: 'normal' | 'verde' | 'ambar' | 'rojo';
+};
 
 function dibujarTarjeta(hoja: Hoja, filaInicial: number, columnaInicial: number, tarjeta: Tarjeta) {
   const columnaFinal = columnaInicial + 2;
@@ -276,9 +310,27 @@ function dibujarTarjeta(hoja: Hoja, filaInicial: number, columnaInicial: number,
   } as const;
   const tono = tonos[tarjeta.tono ?? 'normal'];
   const filas = [
-    { fila: filaInicial, valor: tarjeta.etiqueta.toUpperCase(), fuente: fuente({ size: 9, bold: true, color: { argb: C.gris } }), alto: 20, vertical: 'bottom' as const },
-    { fila: filaInicial + 1, valor: tarjeta.valor, fuente: fuente({ size: 26, bold: true, color: { argb: tono.texto } }), alto: 40, vertical: 'middle' as const },
-    { fila: filaInicial + 2, valor: tarjeta.nota, fuente: fuente({ size: 9, color: { argb: C.gris } }), alto: 20, vertical: 'top' as const },
+    {
+      fila: filaInicial,
+      valor: tarjeta.etiqueta.toUpperCase(),
+      fuente: fuente({ size: 9, bold: true, color: { argb: C.gris } }),
+      alto: 20,
+      vertical: 'bottom' as const,
+    },
+    {
+      fila: filaInicial + 1,
+      valor: tarjeta.valor,
+      fuente: fuente({ size: 26, bold: true, color: { argb: tono.texto } }),
+      alto: 40,
+      vertical: 'middle' as const,
+    },
+    {
+      fila: filaInicial + 2,
+      valor: tarjeta.nota,
+      fuente: fuente({ size: 9, color: { argb: C.gris } }),
+      alto: 20,
+      vertical: 'top' as const,
+    },
   ];
   for (const parte of filas) {
     hoja.mergeCells(parte.fila, columnaInicial, parte.fila, columnaFinal);
@@ -314,7 +366,12 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
     { etiqueta: 'Preventivos', valor: general.preventivos, nota: 'mantenimientos como solicitud' },
     { etiqueta: 'Siguen abiertas', valor: general.abiertas, nota: 'aún sin resolver' },
     { etiqueta: 'Resueltas', valor: general.resueltas, nota: 'solucionadas o cerradas' },
-    { etiqueta: 'Vencidas', valor: general.vencidas, nota: 'pasó la fecha límite', tono: general.vencidas > 0 ? 'rojo' : 'verde' },
+    {
+      etiqueta: 'Vencidas',
+      valor: general.vencidas,
+      nota: 'pasó la fecha límite',
+      tono: general.vencidas > 0 ? 'rojo' : 'verde',
+    },
     {
       etiqueta: 'Cumplimiento de ANS',
       valor: ans === null ? '—' : ans,
@@ -322,8 +379,18 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
       nota: 'resueltas dentro del plazo',
       tono: ans === null ? 'normal' : ans >= 0.9 ? 'verde' : ans >= 0.7 ? 'ambar' : 'rojo',
     },
-    { etiqueta: 'Horas promedio de solución', valor: general.horasPromedio === null ? '—' : Number(general.horasPromedio.toFixed(1)), formato: '0.0', nota: 'desde que se pidió' },
-    { etiqueta: 'Satisfacción', valor: general.satisfaccion === null ? '—' : Number(general.satisfaccion.toFixed(1)), formato: '0.0', nota: `de 5 · ${general.calificadas} calificación${general.calificadas === 1 ? '' : 'es'}` },
+    {
+      etiqueta: 'Horas promedio de solución',
+      valor: general.horasPromedio === null ? '—' : Number(general.horasPromedio.toFixed(1)),
+      formato: '0.0',
+      nota: 'desde que se pidió',
+    },
+    {
+      etiqueta: 'Satisfacción',
+      valor: general.satisfaccion === null ? '—' : Number(general.satisfaccion.toFixed(1)),
+      formato: '0.0',
+      nota: `de 5 · ${general.calificadas} calificación${general.calificadas === 1 ? '' : 'es'}`,
+    },
     { etiqueta: 'Pasaron a N2 o N3', valor: general.escaladas, nota: 'necesitaron más experiencia' },
   ];
   const preventivo = resumenPreventivo(datos.ordenes, datos.nombreEstadoOrden);
@@ -334,7 +401,14 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
       valor: preventivo.cumplimiento === null ? '—' : preventivo.cumplimiento,
       formato: '0%',
       nota: 'cerradas con acta',
-      tono: preventivo.cumplimiento === null ? 'normal' : preventivo.cumplimiento >= 0.9 ? 'verde' : preventivo.cumplimiento >= 0.7 ? 'ambar' : 'rojo',
+      tono:
+        preventivo.cumplimiento === null
+          ? 'normal'
+          : preventivo.cumplimiento >= 0.9
+            ? 'verde'
+            : preventivo.cumplimiento >= 0.7
+              ? 'ambar'
+              : 'rojo',
     },
   );
   tarjetas.forEach((tarjeta, indice) => {
@@ -409,7 +483,11 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
       for (const [columna, valor] of valores) {
         const celda = hoja.getCell(fila, columna);
         celda.value = valor;
-        celda.font = fuente({ size: 10.5, bold: indice === 0 && columna === 2, color: { argb: columna === 8 ? C.teal : C.tinta } });
+        celda.font = fuente({
+          size: 10.5,
+          bold: indice === 0 && columna === 2,
+          color: { argb: columna === 8 ? C.teal : C.tinta },
+        });
         celda.alignment = { vertical: 'middle', horizontal: columna === 2 || columna === 8 ? 'left' : 'center' };
       }
       hoja.getCell(fila, 7).numFmt = '0.0%';
@@ -420,7 +498,11 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
   };
   top('Categorías más solicitadas', 'Categoría', categorias);
   top('Áreas que más solicitan', 'Área', areas);
-  top('Equipos con más casos', 'Equipo', equipos.filter((f) => f.nombre !== 'Sin equipo'));
+  top(
+    'Equipos con más casos',
+    'Equipo',
+    equipos.filter((f) => f.nombre !== 'Sin equipo'),
+  );
   top('Sedes con más solicitudes', 'Sede', sedes);
 
   hoja.views = [{ showGridLines: false, state: 'frozen', ySplit: 6 }];
@@ -428,14 +510,30 @@ function hojaResumen(libro: ExcelJS.Workbook, logoId: number | null, datos: Dato
 }
 
 function hojaSolicitudes(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosInforme) {
-  const columnas: { titulo: string; ancho: number; valor: (s: Solicitud) => string | number | Date | null; formato?: string; centro?: boolean }[] = [
+  const columnas: {
+    titulo: string;
+    ancho: number;
+    valor: (s: Solicitud) => string | number | Date | null;
+    formato?: string;
+    centro?: boolean;
+  }[] = [
     { titulo: 'Número', ancho: 13, valor: (s) => s.numero },
-    { titulo: 'Fecha y hora de creación', ancho: 18, valor: (s) => aHoraColombia(s.fechaCreacion), formato: 'dd/mm/yyyy hh:mm' },
+    {
+      titulo: 'Fecha y hora de creación',
+      ancho: 18,
+      valor: (s) => aHoraColombia(s.fechaCreacion),
+      formato: 'dd/mm/yyyy hh:mm',
+    },
     { titulo: 'Año', ancho: 7, valor: (s) => s.anio, centro: true },
     { titulo: 'Mes', ancho: 12, valor: (s) => MESES[s.mes - 1] },
     { titulo: 'Día de la semana', ancho: 12, valor: (s) => DIAS[s.diaSemana] },
     { titulo: 'Tipo', ancho: 12, valor: (s) => (s.tipo === 'PREVENTIVO' ? 'Preventivo' : 'Correctivo'), centro: true },
-    { titulo: 'Canal', ancho: 11, valor: (s) => ({ WEB: 'Web', WHATSAPP: 'WhatsApp', CORREO: 'Correo' })[s.canal] ?? s.canal, centro: true },
+    {
+      titulo: 'Canal',
+      ancho: 11,
+      valor: (s) => ({ WEB: 'Web', WHATSAPP: 'WhatsApp', CORREO: 'Correo' })[s.canal] ?? s.canal,
+      centro: true,
+    },
     { titulo: 'Categoría', ancho: 22, valor: (s) => s.categoria ?? 'Sin categoría' },
     { titulo: 'Subcategoría', ancho: 22, valor: (s) => s.subcategoria ?? '' },
     { titulo: 'Prioridad', ancho: 13, valor: (s) => s.prioridad ?? '', centro: true },
@@ -448,18 +546,48 @@ function hojaSolicitudes(libro: ExcelJS.Workbook, logoId: number | null, datos: 
     { titulo: 'Ubicación', ancho: 20, valor: (s) => s.ubicacion ?? '' },
     { titulo: 'Equipo', ancho: 30, valor: (s) => etiquetaEquipo(s) },
     { titulo: 'Responsable', ancho: 26, valor: (s) => s.responsable ?? 'Sin asignar' },
-    { titulo: 'Fecha límite de solución', ancho: 18, valor: (s) => (s.fechaObjetivoSolucion ? aHoraColombia(s.fechaObjetivoSolucion) : null), formato: 'dd/mm/yyyy hh:mm' },
-    { titulo: 'Fecha de resolución', ancho: 18, valor: (s) => (s.fechaResolucion ? aHoraColombia(s.fechaResolucion) : null), formato: 'dd/mm/yyyy hh:mm' },
-    { titulo: 'Fecha de cierre', ancho: 18, valor: (s) => (s.fechaCierre ? aHoraColombia(s.fechaCierre) : null), formato: 'dd/mm/yyyy hh:mm' },
-    { titulo: 'Horas de solución', ancho: 12, valor: (s) => (s.horasSolucion === null ? null : Number(s.horasSolucion.toFixed(1))), formato: '0.0', centro: true },
-    { titulo: 'Cumplió el plazo (ANS)', ancho: 13, valor: (s) => (s.cumplioAns === null ? '' : s.cumplioAns ? 'Sí' : 'No'), centro: true },
+    {
+      titulo: 'Fecha límite de solución',
+      ancho: 18,
+      valor: (s) => (s.fechaObjetivoSolucion ? aHoraColombia(s.fechaObjetivoSolucion) : null),
+      formato: 'dd/mm/yyyy hh:mm',
+    },
+    {
+      titulo: 'Fecha de resolución',
+      ancho: 18,
+      valor: (s) => (s.fechaResolucion ? aHoraColombia(s.fechaResolucion) : null),
+      formato: 'dd/mm/yyyy hh:mm',
+    },
+    {
+      titulo: 'Fecha de cierre',
+      ancho: 18,
+      valor: (s) => (s.fechaCierre ? aHoraColombia(s.fechaCierre) : null),
+      formato: 'dd/mm/yyyy hh:mm',
+    },
+    {
+      titulo: 'Horas de solución',
+      ancho: 12,
+      valor: (s) => (s.horasSolucion === null ? null : Number(s.horasSolucion.toFixed(1))),
+      formato: '0.0',
+      centro: true,
+    },
+    {
+      titulo: 'Cumplió el plazo (ANS)',
+      ancho: 13,
+      valor: (s) => (s.cumplioAns === null ? '' : s.cumplioAns ? 'Sí' : 'No'),
+      centro: true,
+    },
     { titulo: 'Calificación (1 a 5)', ancho: 12, valor: (s) => s.calificacion, centro: true },
     { titulo: 'Veces que se escaló', ancho: 11, valor: (s) => s.escalamientos, centro: true },
     { titulo: 'Título', ancho: 42, valor: (s) => s.titulo },
     { titulo: 'Descripción', ancho: 60, valor: (s) => s.descripcion },
     { titulo: 'Solución aplicada', ancho: 60, valor: (s) => s.solucion ?? '' },
   ];
-  const hoja = nuevaHoja(libro, 'Solicitudes', columnas.map((c) => c.ancho));
+  const hoja = nuevaHoja(
+    libro,
+    'Solicitudes',
+    columnas.map((c) => c.ancho),
+  );
   const filtradas = datos.solicitudes.slice(0, MAX_FILAS_DETALLE);
   cabecera(
     hoja,
@@ -472,7 +600,11 @@ function hojaSolicitudes(libro: ExcelJS.Workbook, logoId: number | null, datos: 
   for (let columna = 13; columna <= columnas.length; columna += 1) hoja.getCell(5, columna).fill = relleno(C.lima);
   hoja.pageSetup.fitToWidth = 2;
   const filaEncabezado = 7;
-  encabezadoTabla(hoja, filaEncabezado, columnas.map((c) => c.titulo));
+  encabezadoTabla(
+    hoja,
+    filaEncabezado,
+    columnas.map((c) => c.titulo),
+  );
   const colSituacion = columnas.findIndex((c) => c.titulo === 'Situación') + 1;
   const colAns = columnas.findIndex((c) => c.titulo === 'Cumplió el plazo (ANS)') + 1;
   filtradas.forEach((solicitud, indice) => {
@@ -503,8 +635,18 @@ function hojaSolicitudes(libro: ExcelJS.Workbook, logoId: number | null, datos: 
   hoja.addConditionalFormatting({
     ref: `A${filaEncabezado + 1}:${hoja.getColumn(columnas.length).letter}${ultima}`,
     rules: [
-      { type: 'expression', priority: 1, formulae: [`$A${filaEncabezado + 1}<>""`], style: { border: { bottom: { style: 'thin', color: { argb: C.grisLinea } } } } },
-      { type: 'expression', priority: 2, formulae: [`AND($A${filaEncabezado + 1}<>"",MOD(ROW(),2)=0)`], style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.grisBanda } } } },
+      {
+        type: 'expression',
+        priority: 1,
+        formulae: [`$A${filaEncabezado + 1}<>""`],
+        style: { border: { bottom: { style: 'thin', color: { argb: C.grisLinea } } } },
+      },
+      {
+        type: 'expression',
+        priority: 2,
+        formulae: [`AND($A${filaEncabezado + 1}<>"",MOD(ROW(),2)=0)`],
+        style: { fill: { type: 'pattern', pattern: 'solid', bgColor: { argb: C.grisBanda } } },
+      },
     ],
   });
   if (filtradas.length === 0) {
@@ -516,7 +658,14 @@ function hojaSolicitudes(libro: ExcelJS.Workbook, logoId: number | null, datos: 
 function hojaTiempo(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosInforme) {
   const anchos = [24, 13, 13, 13, 40];
   const hoja = nuevaHoja(libro, 'Por mes y día', anchos);
-  cabecera(hoja, libro, logoId, 'Cuándo se solicita', `Para ver en qué meses y días hay más trabajo.\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`, anchos.length);
+  cabecera(
+    hoja,
+    libro,
+    logoId,
+    'Cuándo se solicita',
+    `Para ver en qué meses y días hay más trabajo.\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`,
+    anchos.length,
+  );
   const meses = porMes(datos.solicitudes);
   let fila = 7;
   tituloSeccion(hoja, fila, 'Solicitudes por mes', anchos.length);
@@ -526,14 +675,20 @@ function hojaTiempo(libro: ExcelJS.Workbook, logoId: number | null, datos: Datos
   const mayorMes = Math.max(0, ...meses.map((m) => m.total));
   meses.forEach((mes, indice) => {
     fila += 1;
-    [mes.etiqueta, mes.total, mes.correctivos, mes.preventivos, barra(mes.total, maxMes, 34)].forEach((valor, columna) => {
-      const celda = hoja.getCell(fila, columna + 1);
-      celda.value = valor;
-      celda.font = fuente({ size: 10.5, color: { argb: columna === 4 ? C.teal : C.tinta }, bold: columna === 1 && mes.total === mayorMes && mayorMes > 0 });
-      celda.alignment = { horizontal: columna === 0 || columna === 4 ? 'left' : 'center', vertical: 'middle' };
-      celda.border = LINEA;
-      if (indice % 2 === 1) celda.fill = relleno(C.grisBanda);
-    });
+    [mes.etiqueta, mes.total, mes.correctivos, mes.preventivos, barra(mes.total, maxMes, 34)].forEach(
+      (valor, columna) => {
+        const celda = hoja.getCell(fila, columna + 1);
+        celda.value = valor;
+        celda.font = fuente({
+          size: 10.5,
+          color: { argb: columna === 4 ? C.teal : C.tinta },
+          bold: columna === 1 && mes.total === mayorMes && mayorMes > 0,
+        });
+        celda.alignment = { horizontal: columna === 0 || columna === 4 ? 'left' : 'center', vertical: 'middle' };
+        celda.border = LINEA;
+        if (indice % 2 === 1) celda.fill = relleno(C.grisBanda);
+      },
+    );
   });
   if (meses.length === 0) hoja.getCell(fila + 1, 1).value = 'Sin datos en el periodo.';
   fila += 3;
@@ -545,10 +700,20 @@ function hojaTiempo(libro: ExcelJS.Workbook, logoId: number | null, datos: Datos
   const totalDias = datos.solicitudes.length || 1;
   dias.forEach((dia, indice) => {
     fila += 1;
-    [dia.etiqueta[0].toUpperCase() + dia.etiqueta.slice(1), dia.total, dia.total / totalDias, '', barra(dia.total, maxDia, 34)].forEach((valor, columna) => {
+    [
+      dia.etiqueta[0].toUpperCase() + dia.etiqueta.slice(1),
+      dia.total,
+      dia.total / totalDias,
+      '',
+      barra(dia.total, maxDia, 34),
+    ].forEach((valor, columna) => {
       const celda = hoja.getCell(fila, columna + 1);
       celda.value = valor;
-      celda.font = fuente({ size: 10.5, color: { argb: columna === 4 ? C.teal : C.tinta }, bold: columna === 0 && dia.total === Math.max(...dias.map((d) => d.total)) && dia.total > 0 });
+      celda.font = fuente({
+        size: 10.5,
+        color: { argb: columna === 4 ? C.teal : C.tinta },
+        bold: columna === 0 && dia.total === Math.max(...dias.map((d) => d.total)) && dia.total > 0,
+      });
       celda.alignment = { horizontal: columna === 0 || columna === 4 ? 'left' : 'center', vertical: 'middle' };
       celda.border = LINEA;
       if (columna === 2) celda.numFmt = '0.0%';
@@ -561,7 +726,14 @@ function hojaPreventivo(libro: ExcelJS.Workbook, logoId: number | null, datos: D
   const anchos = [14, 30, 18, 14, 30, 20, 26, 18, 20];
   const hoja = nuevaHoja(libro, 'Preventivos', anchos);
   const resumen = resumenPreventivo(datos.ordenes, datos.nombreEstadoOrden);
-  cabecera(hoja, libro, logoId, 'Mantenimientos preventivos', `Órdenes programadas en el periodo y cómo van.\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`, anchos.length);
+  cabecera(
+    hoja,
+    libro,
+    logoId,
+    'Mantenimientos preventivos',
+    `Órdenes programadas en el periodo y cómo van.\nPeriodo: ${textoPeriodo(datos.desde, datos.hasta, datos.solicitudes)}`,
+    anchos.length,
+  );
   let fila = 7;
   tituloSeccion(hoja, fila, 'Cómo van las órdenes', anchos.length);
   fila += 1;
@@ -587,7 +759,11 @@ function hojaPreventivo(libro: ExcelJS.Workbook, logoId: number | null, datos: D
   resumen.porPlan.forEach((plan, indice) => {
     fila += 1;
     hoja.mergeCells(fila, 1, fila, 2);
-    [[1, plan.nombre], [3, plan.total], [4, plan.cerradas]].forEach(([columna, valor]) => {
+    [
+      [1, plan.nombre],
+      [3, plan.total],
+      [4, plan.cerradas],
+    ].forEach(([columna, valor]) => {
       const celda = hoja.getCell(fila, columna as number);
       celda.value = valor as string | number;
       celda.font = fuente({ size: 10.5 });
@@ -602,7 +778,17 @@ function hojaPreventivo(libro: ExcelJS.Workbook, logoId: number | null, datos: D
   tituloSeccion(hoja, fila, 'Detalle de las órdenes', anchos.length, `${datos.ordenes.length} en total`);
   fila += 1;
   const encabezado = fila;
-  encabezadoTabla(hoja, fila, ['Número', 'Plan', 'Tipo de equipo', 'Frecuencia', 'Equipo', 'Sede', 'Técnico', 'Fecha programada', 'Estado']);
+  encabezadoTabla(hoja, fila, [
+    'Número',
+    'Plan',
+    'Tipo de equipo',
+    'Frecuencia',
+    'Equipo',
+    'Sede',
+    'Técnico',
+    'Fecha programada',
+    'Estado',
+  ]);
   datos.ordenes.forEach((orden, indice) => {
     fila += 1;
     const valores: (string | Date)[] = [
@@ -632,16 +818,30 @@ function hojaPreventivo(libro: ExcelJS.Workbook, logoId: number | null, datos: D
     celdaEstado.fill = relleno(bien ? C.verdeFondo : mal ? C.rojoFondo : C.neutroFondo);
   });
   if (datos.ordenes.length > 0) {
-    hoja.autoFilter = { from: { row: encabezado, column: 1 }, to: { row: encabezado + datos.ordenes.length, column: 9 } };
+    hoja.autoFilter = {
+      from: { row: encabezado, column: 1 },
+      to: { row: encabezado + datos.ordenes.length, column: 9 },
+    };
   }
 }
 
 function hojaGuia(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosInforme) {
   const anchos = [26, 90];
   const hoja = nuevaHoja(libro, 'Cómo leerlo', anchos, C.gris);
-  cabecera(hoja, libro, logoId, 'Cómo leer este informe', 'Qué trae cada hoja, qué significan los colores y cómo se calcula cada cifra.', 2);
+  cabecera(
+    hoja,
+    libro,
+    logoId,
+    'Cómo leer este informe',
+    'Qué trae cada hoja, qué significan los colores y cómo se calcula cada cifra.',
+    2,
+  );
   let fila = 7;
-  const bloque = (titulo: string, filas: [string, string][], pintar?: (celda: ExcelJS.Cell, indice: number) => void) => {
+  const bloque = (
+    titulo: string,
+    filas: [string, string][],
+    pintar?: (celda: ExcelJS.Cell, indice: number) => void,
+  ) => {
     tituloSeccion(hoja, fila, titulo, 2);
     fila += 1;
     filas.forEach(([izquierda, derecha], indice) => {
@@ -663,7 +863,10 @@ function hojaGuia(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosIn
   };
   bloque('Las hojas', [
     ['Resumen', 'Las cifras principales y lo que más se pidió, en una sola mirada.'],
-    ['Solicitudes', 'Todas las solicitudes, una por fila, con todos sus datos. Se puede filtrar y ordenar; sirve para hacer tablas dinámicas.'],
+    [
+      'Solicitudes',
+      'Todas las solicitudes, una por fila, con todos sus datos. Se puede filtrar y ordenar; sirve para hacer tablas dinámicas.',
+    ],
     ['Categorías', 'Qué tipo de problemas son los más frecuentes (y sus subcategorías).'],
     ['Áreas y sedes', 'Qué áreas y sedes piden más ayuda.'],
     ['Equipos', 'Los equipos con más casos, para decidir cuáles revisar o cambiar.'],
@@ -683,7 +886,10 @@ function hojaGuia(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosIn
   bloque(
     'Los colores',
     [
-      ['Verde azulado (logo SIS)', 'Estructura: títulos, encabezados y cifras principales. No significa bueno ni malo.'],
+      [
+        'Verde azulado (logo SIS)',
+        'Estructura: títulos, encabezados y cifras principales. No significa bueno ni malo.',
+      ],
       ['Verde', 'Va bien: resuelta o cerrada, plazo cumplido, cumplimiento de 90 % o más.'],
       ['Ámbar', 'Por mejorar: cumplimiento entre 70 % y 89 %.'],
       ['Rojo', 'Hay que mirarlo: vencida, plazo no cumplido, cumplimiento menor de 70 %.'],
@@ -697,13 +903,28 @@ function hojaGuia(libro: ExcelJS.Workbook, logoId: number | null, datos: DatosIn
     },
   );
   bloque('Cómo se calcula', [
-    ['Situación', 'Cerrada: el caso ya terminó. Resuelta: ya tiene solución y espera la confirmación de quien lo pidió. Vencida: sigue sin resolver y ya pasó la fecha límite. Abierta: sigue sin resolver, todavía dentro del plazo.'],
-    ['Horas de solución', 'Desde que se creó el caso hasta que se resolvió (o cerró). Incluye noches y fines de semana: son horas corridas, no horas de trabajo.'],
-    ['ANS (plazo)', 'Es el tiempo máximo para solucionar según la prioridad del caso. «Cumplió» = se resolvió antes de esa fecha límite. Los descartados y cancelados no cuentan.'],
-    ['Satisfacción', 'Promedio de las calificaciones de 1 a 5 que dan los solicitantes al confirmar la solución. Solo cuentan los casos calificados.'],
+    [
+      'Situación',
+      'Cerrada: el caso ya terminó. Resuelta: ya tiene solución y espera la confirmación de quien lo pidió. Vencida: sigue sin resolver y ya pasó la fecha límite. Abierta: sigue sin resolver, todavía dentro del plazo.',
+    ],
+    [
+      'Horas de solución',
+      'Desde que se creó el caso hasta que se resolvió (o cerró). Incluye noches y fines de semana: son horas corridas, no horas de trabajo.',
+    ],
+    [
+      'ANS (plazo)',
+      'Es el tiempo máximo para solucionar según la prioridad del caso. «Cumplió» = se resolvió antes de esa fecha límite. Los descartados y cancelados no cuentan.',
+    ],
+    [
+      'Satisfacción',
+      'Promedio de las calificaciones de 1 a 5 que dan los solicitantes al confirmar la solución. Solo cuentan los casos calificados.',
+    ],
     ['Proporción', 'La barra más larga es la que más solicitudes tiene; las demás se comparan con ella.'],
     ['Fechas', 'Todas están en hora de Colombia.'],
-    ['Foto del momento', `Este informe es una foto tomada el ${fechaCorta(datos.generadoEn)}. Si cambia algo en el sistema, hay que descargar uno nuevo.`],
+    [
+      'Foto del momento',
+      `Este informe es una foto tomada el ${fechaCorta(datos.generadoEn)}. Si cambia algo en el sistema, hay que descargar uno nuevo.`,
+    ],
   ]);
 }
 
@@ -714,14 +935,20 @@ export async function construirInformeExcel(datos: DatosInforme): Promise<Buffer
   libro.title = 'Informe de servicio';
   libro.company = datos.empresa;
   libro.created = datos.generadoEn;
-  const logoId = datos.logo ? libro.addImage({ buffer: datos.logo as unknown as ExcelJS.Buffer, extension: 'png' }) : null;
+  const logoId = datos.logo
+    ? libro.addImage({ buffer: datos.logo as unknown as ExcelJS.Buffer, extension: 'png' })
+    : null;
 
   hojaResumen(libro, logoId, datos);
   hojaSolicitudes(libro, logoId, datos);
 
   const todas = datos.solicitudes;
   const categorias = ranking(todas, (s) => s.categoria ?? 'Sin categoría');
-  const subcategorias = ranking(todas, (s) => (s.subcategoria ? `${s.categoria ?? 'Sin categoría'} › ${s.subcategoria}` : `${s.categoria ?? 'Sin categoría'} › (sin subcategoría)`));
+  const subcategorias = ranking(todas, (s) =>
+    s.subcategoria
+      ? `${s.categoria ?? 'Sin categoría'} › ${s.subcategoria}`
+      : `${s.categoria ?? 'Sin categoría'} › (sin subcategoría)`,
+  );
   hojaRanking(libro, logoId, datos, 'Categorías', 'Qué se solicita', 'De lo que más se pide a lo que menos.', [
     { titulo: 'Por categoría', columna: 'Categoría', filas: categorias },
     { titulo: 'Por subcategoría', columna: 'Categoría › Subcategoría', filas: subcategorias, limite: 40 },
@@ -730,19 +957,47 @@ export async function construirInformeExcel(datos: DatosInforme): Promise<Buffer
     { titulo: 'Por área', columna: 'Área', filas: ranking(todas, (s) => s.area ?? 'Sin área') },
     { titulo: 'Por sede', columna: 'Sede', filas: ranking(todas, (s) => s.sede ?? 'Sin sede') },
   ]);
-  hojaRanking(libro, logoId, datos, 'Equipos', 'Equipos con más casos', 'Los equipos que más fallan son candidatos a revisión o cambio.', [
-    { titulo: 'Por equipo', columna: 'Equipo', filas: ranking(todas, (s) => etiquetaEquipo(s)), limite: 100 },
-  ]);
-  hojaRanking(libro, logoId, datos, 'Técnicos', 'Atención por técnico', 'Casos que tuvo asignados cada técnico en el periodo.', [
-    { titulo: 'Por técnico', columna: 'Técnico', filas: ranking(todas, (s) => s.responsable ?? 'Sin asignar') },
-  ]);
-  hojaRanking(libro, logoId, datos, 'Distribución', 'Cómo se reparten las solicitudes', 'Por nivel de atención, prioridad, canal, tipo y estado.', [
-    { titulo: 'Por nivel de atención', columna: 'Nivel', filas: ranking(todas, (s) => s.nivel) },
-    { titulo: 'Por prioridad', columna: 'Prioridad', filas: ranking(todas, (s) => s.prioridad ?? 'Sin prioridad') },
-    { titulo: 'Por canal', columna: 'Canal', filas: ranking(todas, (s) => ({ WEB: 'Web', WHATSAPP: 'WhatsApp', CORREO: 'Correo' })[s.canal] ?? s.canal) },
-    { titulo: 'Por tipo', columna: 'Tipo', filas: ranking(todas, (s) => (s.tipo === 'PREVENTIVO' ? 'Preventivo' : 'Correctivo')) },
-    { titulo: 'Por estado actual', columna: 'Estado', filas: ranking(todas, (s) => datos.nombreEstado(s.estado)) },
-  ]);
+  hojaRanking(
+    libro,
+    logoId,
+    datos,
+    'Equipos',
+    'Equipos con más casos',
+    'Los equipos que más fallan son candidatos a revisión o cambio.',
+    [{ titulo: 'Por equipo', columna: 'Equipo', filas: ranking(todas, (s) => etiquetaEquipo(s)), limite: 100 }],
+  );
+  hojaRanking(
+    libro,
+    logoId,
+    datos,
+    'Técnicos',
+    'Atención por técnico',
+    'Casos que tuvo asignados cada técnico en el periodo.',
+    [{ titulo: 'Por técnico', columna: 'Técnico', filas: ranking(todas, (s) => s.responsable ?? 'Sin asignar') }],
+  );
+  hojaRanking(
+    libro,
+    logoId,
+    datos,
+    'Distribución',
+    'Cómo se reparten las solicitudes',
+    'Por nivel de atención, prioridad, canal, tipo y estado.',
+    [
+      { titulo: 'Por nivel de atención', columna: 'Nivel', filas: ranking(todas, (s) => s.nivel) },
+      { titulo: 'Por prioridad', columna: 'Prioridad', filas: ranking(todas, (s) => s.prioridad ?? 'Sin prioridad') },
+      {
+        titulo: 'Por canal',
+        columna: 'Canal',
+        filas: ranking(todas, (s) => ({ WEB: 'Web', WHATSAPP: 'WhatsApp', CORREO: 'Correo' })[s.canal] ?? s.canal),
+      },
+      {
+        titulo: 'Por tipo',
+        columna: 'Tipo',
+        filas: ranking(todas, (s) => (s.tipo === 'PREVENTIVO' ? 'Preventivo' : 'Correctivo')),
+      },
+      { titulo: 'Por estado actual', columna: 'Estado', filas: ranking(todas, (s) => datos.nombreEstado(s.estado)) },
+    ],
+  );
   hojaTiempo(libro, logoId, datos);
   hojaPreventivo(libro, logoId, datos);
   hojaGuia(libro, logoId, datos);
@@ -750,4 +1005,3 @@ export async function construirInformeExcel(datos: DatosInforme): Promise<Buffer
   const salida = await libro.xlsx.writeBuffer();
   return Buffer.from(salida as ArrayBuffer);
 }
-

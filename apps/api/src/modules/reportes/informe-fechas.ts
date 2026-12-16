@@ -10,7 +10,8 @@ function leerDia(texto: string | undefined): { anio: number; mes: number; dia: n
   if (!partes) throw error;
   const [anio, mes, dia] = [Number(partes[1]), Number(partes[2]), Number(partes[3])];
   const control = new Date(Date.UTC(anio, mes - 1, dia));
-  if (control.getUTCFullYear() !== anio || control.getUTCMonth() !== mes - 1 || control.getUTCDate() !== dia) throw error;
+  if (control.getUTCFullYear() !== anio || control.getUTCMonth() !== mes - 1 || control.getUTCDate() !== dia)
+    throw error;
   return { anio, mes, dia };
 }
 
