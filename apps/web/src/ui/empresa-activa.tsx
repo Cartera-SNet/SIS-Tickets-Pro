@@ -33,7 +33,8 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
   const [opciones, setOpciones] = useState<EmpresaOpcion[]>([]);
   const [clave, setClave] = useState('');
   const usuarioId = sesion?.id;
-  const esAdministrador = sesion?.rol === 'ADMINISTRADOR';
+  // Solo el administrador del grupo ve todas las empresas; el de una empresa externa ve únicamente la suya.
+  const esAdministrador = sesion?.rol === 'ADMINISTRADOR' && !sesion.externa;
 
   useEffect(() => {
     if (!usuarioId) return;

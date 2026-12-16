@@ -208,9 +208,11 @@ export function MiEmpresaPage() {
                     <tr key={persona.id}>
                       <td>
                         <strong>{persona.nombre}</strong>
-                        <small className="celda-sub">
-                          {persona.correoNotificaciones ?? '—'}
-                          {persona.usuarioLocal ? ` · ${persona.usuarioLocal}` : ''}
+                        <small
+                          className="celda-sub celda-sub-una"
+                          title={[persona.correoNotificaciones, persona.usuarioLocal].filter(Boolean).join(' · ')}
+                        >
+                          {persona.correoNotificaciones ?? persona.usuarioLocal ?? '—'}
                         </small>
                       </td>
                       <td data-etiqueta="Rol">

@@ -68,7 +68,7 @@ const ETIQUETA_ROL: Record<string, string> = {
 function EmpresaDeLaCabecera({ sesion }: { sesion: Sesion }) {
   const { opciones } = useEmpresaActiva();
   if (opciones.length > 1) return <SelectorEmpresaActiva rol={sesion.rol} />;
-  if (sesion.rol === 'ADMINISTRADOR') return <>Todas las empresas</>;
+  if (sesion.rol === 'ADMINISTRADOR' && !sesion.externa) return <>Todas las empresas</>;
   return <>{empresaDeSesion(sesion) || 'Sin sede'}</>;
 }
 

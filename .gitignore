@@ -13,3 +13,7 @@ backup/
 apps/api/dist/
 apps/web/dist/
 packages/shared/dist/
+
+# Archivos que crean Windows / Google Drive / OneDrive en carpetas sincronizadas
+desktop.ini
+Thumbs.db

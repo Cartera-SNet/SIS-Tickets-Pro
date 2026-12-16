@@ -1063,3 +1063,58 @@ input[type='file']::file-selector-button:hover {
   border-color: var(--ctl-borde-sobre);
   background: var(--ctl-fondo-sobre);
 }
+
+/* ============================================================================
+ * Botones al final de cada fila: con aire hacia el borde del cuadro (no quedan pegados ni a punto de salirse)
+ * y todos del mismo ancho, ajustado al texto más largo del grupo.
+ * ============================================================================ */
+@media (min-width: 761px) {
+  :root .tabla-sis th:last-child,
+  :root .tabla-sis td:last-child {
+    padding-inline-end: 1.5rem;
+  }
+}
+:root:root .acciones-caja,
+:root:root .acciones-caja.acciones-largas {
+  grid-auto-columns: 8rem;
+  gap: 0.5rem;
+  max-width: 100%;
+}
+:root:root .acciones-caja .ant-btn,
+:root:root .acciones-caja.acciones-largas .ant-btn {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 0.6rem;
+  white-space: nowrap;
+}
+/* En ventanas angostas los botones de la fila se apilan en vez de empujar la tabla hacia los lados. */
+@media (min-width: 761px) and (max-width: 1250px) {
+  :root:root .acciones-caja,
+  :root:root .acciones-caja.acciones-largas {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: 8rem;
+  }
+}
+
+/* Nombre y correo en dos renglones limpios: el segundo en una sola línea (con «…» si no cabe), sin partirse. */
+:root .tabla-personas td:nth-child(1) {
+  min-width: 10.5rem;
+  max-width: 15rem;
+}
+:root .tabla-mi-empresa .celda-sub.celda-sub-una {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: 0.1rem;
+}
+@media (min-width: 761px) {
+  :root .tabla-mi-empresa td:nth-child(2) .ant-select {
+    width: 8.6rem !important;
+    min-width: 0;
+  }
+  :root .tabla-mi-empresa td:nth-child(3) .ant-select {
+    width: 11.5rem !important;
+    min-width: 0;
+  }
+}
