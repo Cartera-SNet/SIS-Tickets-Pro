@@ -134,6 +134,9 @@ export class TicketsService {
           canalOrigen: true,
           asisEstado: true,
           fechaObjetivoSolucion: true,
+          empresaCod: true,
+          empresaNombre: true,
+          sede: { select: { nombre: true, esExterna: true } },
           categoria: { select: { nombre: true } },
           responsable: { select: { nombre: true } },
           solicitante: { select: { nombre: true } },
@@ -150,6 +153,13 @@ export class TicketsService {
         nivel: item.nivel,
         canal: item.canalOrigen,
         categoria: item.categoria?.nombre ?? '',
+        // Una empresa externa se identifica por su nombre; las del grupo, por la empresa de Esculapio del caso.
+        empresa: item.sede?.esExterna
+          ? item.sede.nombre
+          : item.empresaCod
+            ? etiquetaEmpresa({ cod: item.empresaCod, nombre: item.empresaNombre ?? item.empresaCod })
+            : (item.sede?.nombre ?? null),
+        empresaExterna: Boolean(item.sede?.esExterna),
         asisEstado: item.asisEstado,
         responsableId: item.responsableId,
         solicitanteId: item.solicitanteId,

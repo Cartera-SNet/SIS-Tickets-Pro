@@ -21,6 +21,8 @@ type Ticket = {
   nivel: string;
   canal: string;
   categoria: string;
+  empresa?: string | null;
+  empresaExterna?: boolean;
   responsableNombre?: string | null;
   responsableId?: string | null;
   solicitanteId?: string | null;
@@ -78,6 +80,8 @@ export function TicketsPage() {
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '');
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
+  // El personal del grupo ve de qué empresa es cada caso (las empresas externas incluidas).
+  const veEmpresa = veBandejaMesa && !sesion?.externa;
   const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
   const [marcados, setMarcados] = useState<string[]>([]);
   const { sedeId: sedeActiva, empresaCod } = useEmpresaActiva();
@@ -400,6 +404,7 @@ export function TicketsPage() {
                   )}
                   {encabezado('numero', 'Ticket')}
                   {encabezado('titulo', 'Asunto')}
+                  {veEmpresa && <th>Empresa</th>}
                   {encabezado('categoria', 'Categoría')}
                   {encabezado('nivel', 'Nivel')}
                   <th>Canal</th>
@@ -439,6 +444,17 @@ export function TicketsPage() {
                         {ticket.titulo}
                       </span>
                     </td>
+                    {veEmpresa && (
+                      <td className="c-empresa" data-etiqueta="Empresa">
+                        {ticket.empresa ? (
+                          <span className={ticket.empresaExterna ? 'chip chip-info chip-empresa' : 'celda-empresa'}>
+                            {ticket.empresa}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    )}
                     <td className="c-categoria">{ticket.categoria || '—'}</td>
                     <td className="c-nivel">
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>

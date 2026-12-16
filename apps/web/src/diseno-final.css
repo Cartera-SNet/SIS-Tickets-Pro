@@ -1118,3 +1118,15 @@ input[type='file']::file-selector-button:hover {
     min-width: 0;
   }
 }
+
+/* Columna «Empresa» de la bandeja de tickets */
+.tabla-sis td.c-empresa { max-width: 14rem; }
+.tabla-sis .celda-empresa { color: var(--text-muted); font-size: 0.84rem; }
+.tabla-sis .chip-empresa {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
