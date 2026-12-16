@@ -402,5 +402,6 @@ function principalDe(peticion: Request) {
     rol: usuario.rol as RolAcceso,
     sedeId: usuario.sedeId,
     niveles: usuario.niveles,
+    externa: usuario.externa,
   };
 }

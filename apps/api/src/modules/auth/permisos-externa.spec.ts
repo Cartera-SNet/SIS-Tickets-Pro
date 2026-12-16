@@ -15,6 +15,7 @@ describe('permisos del administrador de una empresa externa', () => {
       'catalogos.editar',
       'kb.aprobar',
       'tickets.borrar',
+      'reportes.globales',
     ]) {
       expect(permisos).not.toContain(quitado);
     }

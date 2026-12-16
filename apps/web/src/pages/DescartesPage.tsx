@@ -2,6 +2,7 @@ import { Button } from 'antd';
 import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { ErrorHttp, api } from '../api/http';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Descarte = { id: string; numero: string; titulo: string; estadoNombre?: string };
 
@@ -32,7 +33,7 @@ export function DescartesPage() {
       </p>
       <article className="tabla-caja">
         {casos.length === 0 ? (
-          <p className="vacio-suave">No hay descartes.</p>
+          <PantallaVacia titulo="No hay descartes." />
         ) : (
           <ul className="descartes-lista">
             {casos.map((caso) => (

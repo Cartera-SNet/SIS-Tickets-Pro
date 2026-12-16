@@ -54,7 +54,7 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
 
   async handleConnection(cliente: Socket): Promise<void> {
     const token = leerCookie(cliente.handshake.headers.cookie, 'sis_sesion');
-    const usuario = await this.auth.resolver(token);
+    const usuario = await this.auth.resolver(token, false);
     if (!usuario) {
       cliente.disconnect();
       return;

@@ -947,6 +947,8 @@ model Sesion {
   sedeId         String?    @map("sede_id") @db.Uuid
   sede           Sede?      @relation(fields: [sedeId], references: [id], onDelete: Restrict)
   expira         DateTime   @db.Timestamptz(6)
+  /// Última vez que la persona usó el programa: sin uso por 24 horas la sesión se cierra (salvo administradores).
+  ultimaActividad DateTime  @default(now()) @map("ultima_actividad") @db.Timestamptz(6)
   ip             String?
   userAgent      String?    @map("user_agent")
   createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)

@@ -307,3 +307,32 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - Casos: máximo 60 palabras y 3 pasos.
 - Red de seguridad: el modelo Claude responde con `max_tokens` de 500 (antes 1024). Si algún día se necesitan respuestas más largas, súbelo en `adapters/proveedores.ts`.
 - No requiere variables nuevas en Railway.
+
+## 24. Técnicos ven solo lo suyo y desplegables completos
+
+- **Alcance del técnico:** `dondeTickets` (`apps/api/src/modules/auth/reglas-acceso.ts`) deja ver al técnico solo los tickets donde es responsable o solicitante. Ya no ve los de su nivel ni los sin asignar: los reparte el administrador desde «Asignar tickets». La regla vale para la bandeja, el detalle, las actas y la auditoría. Si un técnico escala su ticket a otra persona, deja de verlo.
+- **Desplegables:** `App.tsx` aplica `popupMatchSelectWidth={false}` y `virtual={false}` a todo el sistema: la lista se abre con el ancho de su opción más larga y sin scroll interno (hasta 24 rem). Estilos en `diseno-final.css`.
+- **Asunto de la bandeja:** ocupa todo el espacio libre antes de «Categoría» (mínimo 11 rem) y solo se corta con «…» si de verdad no cabe; al pasar el cursor se ve completo.
+
+## 25. Empresa externa limitada, bajas de técnicos, historial y bandeja nueva
+
+- **Administrador de empresa externa:** `dondeTickets` le deja ver solo los tickets de su empresa (`sedeId`). El inicio (`panel.module.ts`) fuerza su empresa y oculta el selector. Pierde también «Reportes»: el permiso nuevo `reportes.globales` (solo del grupo, incluido en `PERMISOS_SOLO_DEL_GRUPO`) protege `/api/reportes` y la página. Inventario, Preventivo y Actas siguen con `reportes.ver` y todavía no filtran por empresa para un administrador externo.
+- **Técnico dado de baja:** `UsuariosController.editar` llama a `liberarCasos` cuando un técnico se desactiva o cambia de rol. Sus tickets abiertos pasan a «sin responsable» (los `ASIGNADO` vuelven a `NUEVO`), cada uno deja una fila `liberacion` en `historial` y los administradores reciben el aviso `casos_liberados` (enlace a `/tickets/asignacion`).
+- **Tickets sin asignar demasiado tiempo:** `TicketsService.revisarPlazos` (corre con la vigilancia) avisa a los administradores con el evento `sin_asignar_largo`, una vez por día por ticket. El plazo sale de la configuración `horas_sin_asignar` (4 por defecto). Ambos eventos están en la matriz de avisos (Configuración → Matriz).
+- **Claves temporales:** al entregar una clave temporal se guarda una fila `clave_temporal` en `historial`; pasados `DIAS_CLAVE_TEMPORAL` (3) el ingreso responde «Tu clave temporal venció». El bloqueo por intentos ya existía (5 fallos = 15 minutos); ahora el quinto fallo deja una fila `bloqueo_acceso`. No hay migración: todo usa la tabla `historial`.
+- **Historial de cambios:** `GET /api/usuarios/historial?tipo=` (permiso `usuarios.administrar`) junta `usuario`, `ticket_borrado`, `liberacion`, `clave_temporal` y `bloqueo_acceso`. Pantalla: Configuración → «Historial de cambios».
+- **Servidor caído:** `AccesosEsculapioService.catalogo()` devuelve `avisos.servidoresCaidos` y `avisos.motivo`; `UsuariosPage` los muestra en una franja amarilla.
+- **Bandeja:** botones «Todos / Mis tickets / Vencidos / Sin asignar» (con cifra), orden al pulsar el título de cada columna (`ui/orden.tsx` para las demás tablas), filtros y orden recordados por persona en `localStorage` (`sis-filtros-tickets`), «Limpiar», `PantallaVacia` (ícono + frase + botón) y `TablaCargando` mientras llega la lista.
+
+## 26. Manual de desarrollador y regla de manuales
+
+- Nuevo `MANUAL_DE_DESARROLLADOR.md` en la raíz: mapa del programa, reglas, permisos, patrones de diseño y **registro de cambios**. Se lee primero y se actualiza con cada cambio, de cualquier persona o IA.
+- La regla está escrita en `AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.windsurfrules` y `.github/copilot-instructions.md` para que cualquier IA la lea.
+- `npm run verificar:manuales` (`scripts/verificar-manuales.mjs`) falla si se cambia código sin tocar el manual de desarrollador; corre también en el CI. Aviso: si se cambia una pantalla sin tocar `manual-datos.ts`, pide revisarlo.
+- Marca única «Necesita técnico» (antes también había «Pidió técnico»), ahora debajo del nombre en la columna Responsable. La tabla «Personas» de empresas externas junta correo y usuario en una celda para verse compacta.
+
+## 27. Cierre de sesión por inactividad
+
+- Quien no usa el programa por 24 horas debe volver a ingresar. **No aplica a administradores.** Regla: `sesionPorInactividad` (`auth/reglas-acceso.ts`), aplicada en `AuthService.resolver`.
+- Nueva columna `sesiones.ultima_actividad` (migración `20261216100000_sesiones_ultima_actividad`, repetible y sin BOM). Se actualiza como máximo cada 5 minutos; la conexión de tiempo real no cuenta como uso.
+- Log: `sesion_inactiva` (info) trae el `usuario` cuya sesión se cerró. La migración corre sola al desplegar.

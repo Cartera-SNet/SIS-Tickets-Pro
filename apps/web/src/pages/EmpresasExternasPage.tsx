@@ -4,6 +4,8 @@ import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
+import { useOrdenTabla } from '../ui/orden';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Empresa = {
   id: string;
@@ -178,6 +180,21 @@ export function EmpresasExternasPage() {
 
   const activas = empresas.filter((empresa) => empresa.activo);
 
+  const { ordenadas: empresasOrdenadas, titulo: tituloEmpresas } = useOrdenTabla(empresas, {
+    nombre: (fila) => fila.nombre,
+    nit: (fila) => fila.nit,
+    contacto: (fila) => fila.contacto,
+    personas: (fila) => fila.cuentas,
+    estado: (fila) => (fila.activo ? 0 : 1),
+  });
+  const { ordenadas: cuentasOrdenadas, titulo: tituloCuentas } = useOrdenTabla(cuentas, {
+    nombre: (fila) => fila.nombre,
+    empresa: (fila) => fila.sede?.nombre,
+    correo: (fila) => fila.correoNotificaciones,
+    acceso: (fila) => fila.estadoAcceso,
+    estado: (fila) => (fila.activo ? 0 : 1),
+  });
+
   return (
     <section className="config-page">
       <ConfigSubnav actual="Empresas externas" />
@@ -199,25 +216,32 @@ export function EmpresasExternasPage() {
 
       <article className="tabla-caja">
         {empresas.length === 0 ? (
-          <div className="vacio-caja">
-            <strong>Sin empresas externas</strong>
-            <p>Crea la primera con «Nueva empresa».</p>
-          </div>
+          <PantallaVacia
+            titulo="Sin empresas externas"
+            texto="Crea la primera con «Nueva empresa»."
+            accion={{
+              texto: 'Nueva empresa',
+              alPulsar: () => {
+                setError('');
+                setEmpresaForm({ ...VACIA });
+              },
+            }}
+          />
         ) : (
           <div className="tabla-scroll">
             <table className="tabla-sis tabla-externas tabla-externas-tarjetas">
               <thead>
                 <tr>
-                  <th>Empresa</th>
-                  <th>NIT</th>
-                  <th>Contacto</th>
-                  <th>Personas</th>
-                  <th>Estado</th>
+                  {tituloEmpresas('nombre', 'Empresa')}
+                  {tituloEmpresas('nit', 'NIT')}
+                  {tituloEmpresas('contacto', 'Contacto')}
+                  {tituloEmpresas('personas', 'Personas')}
+                  {tituloEmpresas('estado', 'Estado')}
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {empresas.map((empresa) => (
+                {empresasOrdenadas.map((empresa) => (
                   <tr key={empresa.id}>
                     <td>
                       <strong>{empresa.nombre}</strong>
@@ -287,33 +311,34 @@ export function EmpresasExternasPage() {
 
       <article className="tabla-caja">
         {cuentas.length === 0 ? (
-          <div className="vacio-caja">
-            <strong>Sin personas</strong>
-            <p>{activas.length === 0 ? 'Primero crea una empresa.' : 'Agrega la primera con «Nueva persona».'}</p>
-          </div>
+          <PantallaVacia
+            titulo="Sin personas"
+            texto={activas.length === 0 ? 'Primero crea una empresa.' : 'Agrega la primera con «Nueva persona».'}
+          />
         ) : (
           <div className="tabla-scroll">
-            <table className="tabla-sis tabla-externas tabla-externas-tarjetas">
+            <table className="tabla-sis tabla-externas tabla-personas tabla-externas-tarjetas">
               <thead>
                 <tr>
-                  <th>Nombre</th>
-                  <th>Empresa</th>
-                  <th>Correo</th>
-                  <th>Usuario</th>
-                  <th>Acceso</th>
-                  <th>Estado</th>
+                  {tituloCuentas('nombre', 'Nombre')}
+                  {tituloCuentas('empresa', 'Empresa')}
+                  {tituloCuentas('correo', 'Correo y usuario')}
+                  {tituloCuentas('acceso', 'Acceso')}
+                  {tituloCuentas('estado', 'Estado')}
                   <th />
                 </tr>
               </thead>
               <tbody>
-                {cuentas.map((cuenta) => (
+                {cuentasOrdenadas.map((cuenta) => (
                   <tr key={cuenta.id}>
                     <td>
                       <strong>{cuenta.nombre}</strong>
                     </td>
                     <td>{cuenta.sede?.nombre ?? '—'}</td>
-                    <td>{cuenta.correoNotificaciones ?? '—'}</td>
-                    <td>{cuenta.usuarioLocal ?? '—'}</td>
+                    <td>
+                      {cuenta.correoNotificaciones ?? '—'}
+                      {cuenta.usuarioLocal ? <small className="celda-sub">{cuenta.usuarioLocal}</small> : null}
+                    </td>
                     <td>
                       <span className={ESTADO_ACCESO[cuenta.estadoAcceso].clase}>
                         {ESTADO_ACCESO[cuenta.estadoAcceso].texto}

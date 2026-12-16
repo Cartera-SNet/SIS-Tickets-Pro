@@ -15,6 +15,7 @@ import {
 import { normalizarNombre } from '@sis/shared';
 import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
+import { registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccesosEsculapioService } from './accesos-esculapio.service';
 import { AprobarDto } from './auth.dto';
@@ -64,6 +65,55 @@ export class UsuariosController {
   @CualquierPermiso('usuarios.administrar')
   catalogoEsculapio() {
     return this.accesos.catalogo();
+  }
+
+  /** Historial de cambios importantes (roles, bajas, claves, bloqueos y tickets borrados). Solo para administradores. */
+  @Get('historial')
+  @CualquierPermiso('usuarios.administrar')
+  async historial(@Query('tipo') tipo?: string, @Query('limite') limite?: string) {
+    const tipos = ['usuario', 'ticket_borrado', 'liberacion', 'clave_temporal', 'bloqueo_acceso'];
+    const filtro = tipo && tipos.includes(tipo) ? [tipo] : tipos;
+    const cantidad = Math.min(Math.max(Number(limite) || 100, 1), 300);
+    const filas = await this.prisma.historial.findMany({
+      where: { tipo: { in: filtro } },
+      orderBy: { fecha: 'desc' },
+      take: cantidad,
+      select: {
+        id: true,
+        tipo: true,
+        fecha: true,
+        datosPrevios: true,
+        datosNuevos: true,
+        usuario: { select: { nombre: true } },
+        ticket: { select: { numero: true } },
+      },
+    });
+    const ids = new Set<string>();
+    for (const fila of filas) {
+      const nuevos = fila.datosNuevos as { usuarioId?: string } | null;
+      if (fila.tipo === 'usuario' && nuevos?.usuarioId) ids.add(nuevos.usuarioId);
+    }
+    const afectados = ids.size
+      ? await this.prisma.usuario.findMany({ where: { id: { in: [...ids] } }, select: { id: true, nombre: true } })
+      : [];
+    const nombreDe = new Map(afectados.map((fila) => [fila.id, fila.nombre]));
+    return filas.map((fila) => {
+      const nuevos = (fila.datosNuevos ?? {}) as Record<string, unknown>;
+      const previos = (fila.datosPrevios ?? {}) as Record<string, unknown>;
+      return {
+        id: fila.id,
+        tipo: fila.tipo,
+        fecha: fila.fecha,
+        quien: fila.usuario?.nombre ?? '—',
+        sobre:
+          fila.tipo === 'ticket_borrado'
+            ? (fila.ticket?.numero ?? String(previos.numero ?? ''))
+            : fila.tipo === 'usuario'
+              ? (nombreDe.get(String(nuevos.usuarioId ?? '')) ?? '')
+              : (fila.usuario?.nombre ?? ''),
+        detalle: describirCambio(fila.tipo, previos, nuevos),
+      };
+    });
   }
 
   /** Los que no tienen rol asignado van primero y, después, los más recientes. */
@@ -200,7 +250,47 @@ export class UsuariosController {
         datosNuevos: { usuarioId: id, ...cuerpo },
       },
     });
+    // Si deja de atender (baja o ya no es técnico), sus casos abiertos quedan sin responsable.
+    const dejaDeAtender =
+      previo?.rol === 'TECNICO' && (cuerpo.activo === false || (cuerpo.rol !== undefined && cuerpo.rol !== 'TECNICO'));
+    if (dejaDeAtender) {
+      await this.liberarCasos(id, actualizado.nombre, peticion.usuario!.id);
+    }
     return actualizado;
+  }
+
+  /** Los casos abiertos de quien ya no atiende vuelven a «sin asignar» y se avisa a los administradores. */
+  private async liberarCasos(personaId: string, nombre: string, actorId: string): Promise<void> {
+    const abiertos = await this.prisma.ticket.findMany({
+      where: {
+        responsableId: personaId,
+        deletedAt: null,
+        estado: { notIn: ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] },
+      },
+      select: { id: true, numero: true, estado: true },
+    });
+    if (abiertos.length === 0) return;
+    for (const ticket of abiertos) {
+      await this.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { responsableId: null, estado: ticket.estado === 'ASIGNADO' ? 'NUEVO' : ticket.estado },
+      });
+      await this.prisma.historial.create({
+        data: {
+          ticketId: ticket.id,
+          usuarioId: actorId,
+          tipo: 'liberacion',
+          datosPrevios: { responsableId: personaId, estado: ticket.estado },
+          datosNuevos: { responsableId: null, motivo: 'La persona ya no atiende casos.' },
+        },
+      });
+    }
+    registrar('info', 'Casos liberados porque su responsable ya no atiende.', {
+      evento: 'casos_liberados',
+      persona: personaId,
+      cantidad: abiertos.length,
+    });
+    this.auth.alLiberarCasos?.({ persona: nombre, numeros: abiertos.map((fila) => fila.numero), actorId });
   }
 
   @Post(':id/delegados')
@@ -232,4 +322,33 @@ export class UsuariosController {
       select: { id: true, nombre: true, celular: true, rol: true, estadoAprobacion: true },
     });
   }
+}
+
+const ETIQUETA_ROL: Record<string, string> = {
+  ADMINISTRADOR: 'Administrador',
+  TECNICO: 'Técnico',
+  SOLICITANTE: 'Solicitante',
+};
+
+/** Frase corta de lo que cambió, para que el administrador la lea sin conocer el sistema. */
+export function describirCambio(
+  tipo: string,
+  previos: Record<string, unknown>,
+  nuevos: Record<string, unknown>,
+): string {
+  if (tipo === 'ticket_borrado') return `Se borró el ticket «${String(previos.titulo ?? '')}».`;
+  if (tipo === 'liberacion') return 'Su caso quedó sin técnico porque la persona ya no atiende.';
+  if (tipo === 'clave_temporal') return 'Se entregó una clave temporal.';
+  if (tipo === 'bloqueo_acceso') return 'Se bloqueó el ingreso por demasiados intentos fallidos.';
+  const partes: string[] = [];
+  if (typeof nuevos.rol === 'string') {
+    const antes = typeof previos.rol === 'string' ? (ETIQUETA_ROL[previos.rol] ?? previos.rol) : null;
+    partes.push(`Rol: ${antes ? `${antes} → ` : ''}${ETIQUETA_ROL[nuevos.rol] ?? nuevos.rol}.`);
+  }
+  if (typeof nuevos.activo === 'boolean')
+    partes.push(nuevos.activo ? 'Se activó la cuenta.' : 'Se desactivó la cuenta.');
+  if (nuevos.niveles !== undefined) partes.push('Cambió los niveles de atención.');
+  if (nuevos.servidores !== undefined || nuevos.empresas !== undefined)
+    partes.push('Cambió sus servidores o empresas.');
+  return partes.join(' ') || 'Se editó la cuenta.';
 }

@@ -4,6 +4,7 @@ import { AuthService } from '../auth/auth.service';
 import { hashToken } from '../auth/cripto';
 import { evaluarIntento, mensajeCredenciales, registrarFallo, type EstadoIntentos } from '../auth/reglas-acceso';
 import { errorDeClave, hashClave, verificarClave } from './clave';
+import { DIAS_CLAVE_TEMPORAL } from './externas.service';
 
 const MENSAJE_ENLACE = 'Este enlace ya no sirve. Pide uno nuevo a tu administrador.';
 
@@ -40,9 +41,21 @@ export class AccesoExternoService {
         await this.guardarIntentos(llaves[i]!, paso.siguiente);
         if (i === 0) restantes = paso.restantes;
       }
+      if (cuenta && restantes <= 0) {
+        await this.prisma.historial.create({
+          data: { usuarioId: cuenta.id, tipo: 'bloqueo_acceso', datosNuevos: { ip: entrada.ip } },
+        });
+      }
       throw mal(
         'unauthenticated',
         `${mensajeCredenciales(restantes).replace('Credenciales inválidas', 'Correo, usuario o clave incorrectos')}`,
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+    if (cuenta.debeCambiarClave && (await this.claveTemporalVencida(cuenta.id))) {
+      throw mal(
+        'unauthenticated',
+        'Tu clave temporal venció. Pídele al administrador una nueva.',
         HttpStatus.UNAUTHORIZED,
       );
     }
@@ -125,6 +138,17 @@ export class AccesoExternoService {
       this.auth.alPedirEnlaceExterno?.({ id: cuenta.id, nombre: cuenta.nombre, empresa: cuenta.sede?.nombre ?? null });
     }
     return { ok: true };
+  }
+
+  /** La clave temporal se entrega con fecha: si pasaron los días permitidos ya no sirve. */
+  private async claveTemporalVencida(usuarioId: string): Promise<boolean> {
+    const ultima = await this.prisma.historial.findFirst({
+      where: { usuarioId, tipo: 'clave_temporal' },
+      orderBy: { fecha: 'desc' },
+      select: { fecha: true },
+    });
+    if (!ultima) return false;
+    return Date.now() - ultima.fecha.getTime() > DIAS_CLAVE_TEMPORAL * 86_400_000;
   }
 
   private buscarCuenta(identificador: string) {

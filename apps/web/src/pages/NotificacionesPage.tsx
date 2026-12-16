@@ -6,6 +6,7 @@ import { ErrorHttp, api } from '../api/http';
 import { useTiempoReal } from '../api/tiempo-real';
 import { enlaceDeNotificacion, etiquetaDeEnlace } from '../ui/notificacion-enlace';
 import { hace } from '../ui/hace';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Aviso = {
   id: string;
@@ -97,7 +98,7 @@ export function NotificacionesPage() {
 
       <article className="tabla-caja">
         {visibles.length === 0 && (
-          <p className="vacio-suave">{filtro === 'sin-leer' ? 'No tienes avisos sin leer.' : 'No tienes avisos.'}</p>
+          <PantallaVacia titulo={filtro === 'sin-leer' ? 'No tienes avisos sin leer.' : 'No tienes avisos.'} />
         )}
         <div className="lista-avisos">
           {visibles.map((aviso) => {

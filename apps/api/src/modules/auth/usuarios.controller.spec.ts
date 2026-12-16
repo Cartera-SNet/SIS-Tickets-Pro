@@ -93,3 +93,57 @@ describe('activar y desactivar personas', () => {
     ).rejects.toMatchObject({ status: 403 });
   });
 });
+
+describe('un técnico que deja de atender', () => {
+  function armarTecnico() {
+    const tickets = [
+      { id: 't1', numero: 'TK-1', estado: 'ASIGNADO' },
+      { id: 't2', numero: 'TK-2', estado: 'EN_PROCESO' },
+    ];
+    const cambios: { id: string; data: Record<string, unknown> }[] = [];
+    const historial: { tipo: string }[] = [];
+    const avisos: { persona: string; numeros: string[] }[] = [];
+    const prisma = {
+      usuario: {
+        findUnique: async () => ({
+          rol: 'TECNICO',
+          sedeId: null,
+          areaId: null,
+          activo: true,
+          esJefeArea: false,
+          externa: false,
+        }),
+        update: async () => ({ id: 'x', nombre: 'Luis', rol: 'TECNICO', activo: false }),
+      },
+      ticket: {
+        findMany: async () => tickets,
+        update: async (args: { where: { id: string }; data: Record<string, unknown> }) => {
+          cambios.push({ id: args.where.id, data: args.data });
+        },
+      },
+      usuarioNivelAtencion: { deleteMany: async () => ({}), createMany: async () => ({}) },
+      historial: { create: async (args: { data: { tipo: string } }) => historial.push({ tipo: args.data.tipo }) },
+      $transaction: async () => [],
+    };
+    const auth = { alLiberarCasos: (datos: { persona: string; numeros: string[] }) => avisos.push(datos) };
+    const controlador = new UsuariosController(auth as never, prisma as never, {} as never);
+    return { controlador, cambios, historial, avisos };
+  }
+
+  it('al desactivarlo, sus casos abiertos quedan sin responsable y se avisa', async () => {
+    const { controlador, cambios, historial, avisos } = armarTecnico();
+    await controlador.editar(ID_OTRA, { activo: false }, ADMIN);
+    expect(cambios).toEqual([
+      { id: 't1', data: { responsableId: null, estado: 'NUEVO' } },
+      { id: 't2', data: { responsableId: null, estado: 'EN_PROCESO' } },
+    ]);
+    expect(historial.filter((fila) => fila.tipo === 'liberacion')).toHaveLength(2);
+    expect(avisos).toEqual([{ persona: 'Luis', numeros: ['TK-1', 'TK-2'], actorId: expect.any(String) }]);
+  });
+
+  it('si solo cambia de datos que no son la baja, no toca sus casos', async () => {
+    const { controlador, cambios } = armarTecnico();
+    await controlador.editar(ID_OTRA, { esJefeArea: true }, ADMIN);
+    expect(cambios).toHaveLength(0);
+  });
+});

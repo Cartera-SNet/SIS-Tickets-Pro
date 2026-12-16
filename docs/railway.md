@@ -176,6 +176,9 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `catalogo_esculapio_actualizado` | (info) La lista de servidores y empresas se actualizó. Trae cuántas empresas dio cada servidor. |
 | `catalogo_esculapio_servidor_fallo` | (warn) Un servidor no respondió al armar la lista; los demás se guardan igual. `servidor` y `causa` dicen cuál y por qué. |
 | `catalogo_esculapio_vacio` | (warn) Ningún servidor devolvió empresas: revisa `ESCULAPIO_CATALOGO_USUARIO` y `ESCULAPIO_CATALOGO_CLAVE`. |
+| `sesion_inactiva` | (info) Se cerró la sesión de una persona (no administradora) por 24 horas sin usar el programa. Trae `usuario`. |
+| `casos_liberados` | (info) Un técnico se desactivó o dejó de ser técnico y sus casos abiertos quedaron sin responsable. Trae `persona` y `cantidad`. |
+| `aviso_casos_liberados_fallo` | (warn) No se pudo avisar a los administradores de los casos liberados; `causa` dice por qué. |
 | `google_dominio_rechazado` | Info: alguien intentó ingresar con Google con un correo cuyo dominio no está permitido (por ejemplo `gmail.com`). Trae `dominio`, nunca el correo. Si es una persona del grupo, agrega su dominio en Configuración → Dominios permitidos. |
 | `dominio_agregado` / `dominio_cambiado` / `dominio_quitado` | Info: un administrador cambió la lista de dominios permitidos. Trae `dominio` y `actor` (id de quien lo hizo). |
 | `accesos_esculapio_cambiados` | Info: un administrador cambió los servidores o empresas de Esculapio de una persona. Trae `usuarioId`, `actor`, y cuántos servidores y empresas quedaron. |

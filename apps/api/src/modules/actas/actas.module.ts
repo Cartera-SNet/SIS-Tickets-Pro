@@ -356,7 +356,13 @@ export class ActasController {
   generar(@Req() peticion: Request, @Body() cuerpo: GenerarActaDto) {
     const usuario = peticion.usuario!;
     return this.actas.generar(
-      { id: usuario.id, rol: usuario.rol as RolAcceso, sedeId: usuario.sedeId, niveles: usuario.niveles },
+      {
+        id: usuario.id,
+        rol: usuario.rol as RolAcceso,
+        sedeId: usuario.sedeId,
+        niveles: usuario.niveles,
+        externa: usuario.externa,
+      },
       cuerpo,
     );
   }

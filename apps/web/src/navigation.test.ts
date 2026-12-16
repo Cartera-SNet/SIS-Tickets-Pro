@@ -41,6 +41,7 @@ describe('navegación y tema', () => {
       'descartes.revisar',
       'kb.aprobar',
       'reportes.ver',
+      'reportes.globales',
       'catalogos.editar',
       'usuarios.administrar',
       'configuracion.editar',

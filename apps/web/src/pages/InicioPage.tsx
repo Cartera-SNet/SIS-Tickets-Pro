@@ -31,7 +31,7 @@ export function InicioPage() {
   const esAdmin = sesion?.rol === 'ADMINISTRADOR';
 
   useEffect(() => {
-    if (!esAdmin) return;
+    if (!esAdmin || sesion?.externa) return;
     api<SedeLista[]>('/api/catalogos/sedes')
       .then(setSedes)
       .catch(() => setSedes([]));
@@ -41,7 +41,7 @@ export function InicioPage() {
 
   const puedeCrear = sesion.permisos.includes('tickets.crear');
   const puedeAsignar = sesion.permisos.includes('tickets.asignar');
-  const puedeReportes = sesion.permisos.includes('reportes.ver');
+  const puedeReportes = sesion.permisos.includes('reportes.globales');
 
   return (
     <section className="inicio-compacto">
@@ -52,7 +52,7 @@ export function InicioPage() {
           <p>{SUBTITULO[sesion.rol] ?? ''}</p>
         </div>
         <div className="hero-acciones">
-          {esAdmin && sedes.length > 1 && (
+          {esAdmin && !sesion.externa && sedes.length > 1 && (
             <Select
               value={sede}
               onChange={setSede}

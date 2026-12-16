@@ -112,6 +112,8 @@ export class TicketsService {
           numero: true,
           titulo: true,
           estado: true,
+          responsableId: true,
+          solicitanteId: true,
           nivel: true,
           canalOrigen: true,
           asisEstado: true,
@@ -133,6 +135,8 @@ export class TicketsService {
         canal: item.canalOrigen,
         categoria: item.categoria?.nombre ?? '',
         asisEstado: item.asisEstado,
+        responsableId: item.responsableId,
+        solicitanteId: item.solicitanteId,
         responsableNombre: item.responsable?.nombre ?? null,
         solicitanteNombre: item.solicitante?.nombre ?? null,
         fechaObjetivoSolucion: item.fechaObjetivoSolucion,
@@ -1089,7 +1093,39 @@ export class TicketsService {
         }
       }
     }
+    avisos += await this.avisarSinAsignar(ahora);
     return { avisos, reabiertos };
+  }
+
+  /** Avisa a los administradores de los casos que llevan demasiado tiempo sin responsable (una vez por día). */
+  private async avisarSinAsignar(ahora: Date): Promise<number> {
+    const horas = await this.configuracion.numero('horas_sin_asignar', 4);
+    const limite = new Date(ahora.getTime() - horas * 3_600_000);
+    const olvidados = await this.prisma.ticket.findMany({
+      where: {
+        deletedAt: null,
+        responsableId: null,
+        fechaCreacion: { lte: limite },
+        estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
+        OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }],
+      },
+      select: { id: true, numero: true, titulo: true },
+      take: 20,
+    });
+    if (olvidados.length === 0) return 0;
+    const admins = await this.avisos.idsAdministradores();
+    const dia = ahora.toISOString().slice(0, 10);
+    for (const ticket of olvidados) {
+      await this.avisos.avisar({
+        evento: 'sin_asignar_largo',
+        usuarios: admins,
+        titulo: `${ticket.numero} sigue sin técnico`,
+        cuerpo: `Lleva más de ${horas} horas sin asignar: ${ticket.titulo}.`,
+        clave: (destino) => `sin_asignar_largo:${ticket.id}:${dia}:${destino}`,
+        ticketId: ticket.id,
+      });
+    }
+    return olvidados.length;
   }
 
   async escalar(

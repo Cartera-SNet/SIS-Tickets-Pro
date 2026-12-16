@@ -25,11 +25,14 @@ jobs:
       DATABASE_URL: postgresql://sis:sis@localhost:5432/sis_tickets?schema=public
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run verificar:manuales
       - run: npm run lint
       - run: npm test
       - run: npm run build

@@ -28,6 +28,8 @@ const QUINCE_MINUTOS = 15 * 60 * 1000;
 @Injectable()
 export class AccesosEsculapioService implements OnApplicationBootstrap {
   private ultimaActualizacion = 0;
+  /** Lo que pasó en la última consulta, para avisarle al administrador en pantalla. */
+  private estadoCatalogo: { caidos: string[]; motivo: string | null } = { caidos: [], motivo: null };
   private enCurso: Promise<ResultadoCatalogo> | null = null;
 
   constructor(
@@ -60,7 +62,10 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
   private async consultarCatalogo(): Promise<ResultadoCatalogo> {
     const usuario = this.entorno?.esculapioCatalogoUsuario;
     const password = this.entorno?.esculapioCatalogoClave;
-    if (!usuario || !password) return { ok: false, empresas: 0, motivo: 'sin_usuario' };
+    if (!usuario || !password) {
+      this.estadoCatalogo = { caidos: [], motivo: 'sin_usuario' };
+      return { ok: false, empresas: 0, motivo: 'sin_usuario' };
+    }
     const inicio = Date.now();
     let servidores;
     try {
@@ -70,6 +75,7 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
         evento: 'catalogo_esculapio_fallo',
         causa: error instanceof Error ? error.message : String(error),
       });
+      this.estadoCatalogo = { caidos: [], motivo: 'sin_servidores' };
       return { ok: false, empresas: 0, motivo: 'sin_servidores' };
     }
     const respuestas = await Promise.all(
@@ -92,6 +98,10 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
         }
       }),
     );
+    this.estadoCatalogo = {
+      caidos: respuestas.filter((item) => item.error && item.nombre).map((item) => item.nombre),
+      motivo: null,
+    };
     for (const fila of respuestas.filter((item) => item.error)) {
       registrar('warn', 'Un servidor de Esculapio no respondió al armar la lista de empresas.', {
         evento: 'catalogo_esculapio_servidor_fallo',
@@ -112,6 +122,7 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
         'La lista de empresas quedó vacía. Revisa ESCULAPIO_CATALOGO_USUARIO y ESCULAPIO_CATALOGO_CLAVE en Railway.',
         { evento: 'catalogo_esculapio_vacio', servidores: servidores.length },
       );
+      this.estadoCatalogo = { ...this.estadoCatalogo, motivo: 'sin_empresas' };
       return { ok: false, empresas: 0, motivo: 'sin_empresas' };
     }
     await this.guardarEmpresas(lista);
@@ -180,7 +191,11 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
   }
 
   /** Lo que el administrador puede elegir: servidores de Esculapio y las empresas vistas en cada uno. */
-  async catalogo(): Promise<{ servidores: string[]; empresas: { servidor: string; cod: string; nombre: string }[] }> {
+  async catalogo(): Promise<{
+    servidores: string[];
+    empresas: { servidor: string; cod: string; nombre: string }[];
+    avisos: { servidoresCaidos: string[]; motivo: string | null };
+  }> {
     await this.actualizarCatalogo().catch(() => undefined);
     const nombres = new Set<string>();
     try {
@@ -201,7 +216,11 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
       select: { servidor: true },
     });
     for (const fila of asignados) nombres.add(fila.servidor);
-    return { servidores: [...nombres].sort((a, b) => a.localeCompare(b, 'es')), empresas };
+    return {
+      servidores: [...nombres].sort((a, b) => a.localeCompare(b, 'es')),
+      empresas,
+      avisos: { servidoresCaidos: this.estadoCatalogo.caidos, motivo: this.estadoCatalogo.motivo },
+    };
   }
 
   async guardar(usuarioId: string, entrada: { servidores?: unknown; empresas?: unknown }, actor: string) {

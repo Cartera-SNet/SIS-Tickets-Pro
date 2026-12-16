@@ -34,10 +34,11 @@ const PERMISOS_DE_RUTA: Record<string, readonly string[] | null> = {
   '/notificaciones': null,
   /* Solo el administrador (quien aprueba los artículos) ve la base de conocimiento. */
   '/conocimiento': ['kb.aprobar'],
-  '/reportes': ['reportes.ver'],
+  '/reportes': ['reportes.globales'],
   '/configuracion': ['configuracion.editar', 'catalogos.editar', 'usuarios.administrar'],
   '/configuracion/catalogos': ['catalogos.editar'],
   '/configuracion/usuarios': ['usuarios.administrar'],
+  '/configuracion/historial': ['usuarios.administrar'],
   '/configuracion/matriz': ['configuracion.editar'],
   '/configuracion/agente': ['configuracion.editar'],
   '/configuracion/plantillas': ['configuracion.editar'],

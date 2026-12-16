@@ -515,19 +515,19 @@ export class ReportesController {
   constructor(private readonly reportes: ReportesService) {}
 
   @Get('servicio')
-  @CualquierPermiso('reportes.ver')
+  @CualquierPermiso('reportes.globales')
   servicio() {
     return this.reportes.resumen();
   }
 
   @Get('trazabilidad')
-  @CualquierPermiso('reportes.ver')
+  @CualquierPermiso('reportes.globales')
   trazabilidad(@Query('numero') numero?: string) {
     return this.reportes.trazabilidadPorNumero(numero ?? '');
   }
 
   @Get('informe-excel')
-  @CualquierPermiso('reportes.ver')
+  @CualquierPermiso('reportes.globales')
   async informeExcel(
     @Req() peticion: Request,
     @Res({ passthrough: true }) respuesta: Response,
@@ -545,7 +545,7 @@ export class ReportesController {
   }
 
   @Get('tecnicos')
-  @CualquierPermiso('reportes.ver')
+  @CualquierPermiso('reportes.globales')
   tecnicos(@Query('tecnicoId') tecnicoId?: string) {
     return this.reportes.atencionesPorTecnico(tecnicoId || undefined);
   }

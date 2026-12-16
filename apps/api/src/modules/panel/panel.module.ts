@@ -257,7 +257,10 @@ export class PanelController {
 
   @Get()
   @CualquierPermiso('reportes.ver')
-  resumen(@Query('sede') sede?: string) {
+  resumen(@Req() peticion: Request, @Query('sede') sede?: string) {
+    // Quien es de una empresa externa solo ve el resumen de su empresa.
+    const usuario = peticion.usuario;
+    if (usuario?.externa && usuario.sedeId) return this.panel.resumen(usuario.sedeId);
     return this.panel.resumen(sedeValida(sede));
   }
 
@@ -272,7 +275,7 @@ export class PanelController {
         sedeId: usuario.sedeId,
         niveles: usuario.niveles,
       },
-      usuario.rol === 'ADMINISTRADOR' ? sedeValida(sede) : undefined,
+      usuario.rol === 'ADMINISTRADOR' ? (usuario.externa && usuario.sedeId ? usuario.sedeId : sedeValida(sede)) : undefined,
     );
   }
 }

@@ -1,5 +1,7 @@
 # SIS · Mesa de Ayuda TI
 
+> Desarrolladores y IA: lean primero [`MANUAL_DE_DESARROLLADOR.md`](./MANUAL_DE_DESARROLLADOR.md). Cada cambio lo actualiza.
+
 Base del sprint 1: monorepo, modelo de PostgreSQL, API NestJS y la web en tema oscuro. El ingreso y los tickets llegan en los sprints siguientes.
 
 No usa Docker. PostgreSQL 16 se instala en el equipo.

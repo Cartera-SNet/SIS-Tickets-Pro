@@ -7,6 +7,8 @@ import { useBorrarTickets } from '../components/BorrarTicketsModal';
 import { useAvisarEnVista } from '../ui/avisar';
 import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
+import { useOrdenTabla } from '../ui/orden';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Carga = {
   pendientes: {
@@ -70,6 +72,13 @@ export function AsignacionPage() {
     }
   }
 
+  const { ordenadas: pendientesOrdenados, titulo: tituloOrden } = useOrdenTabla(carga?.pendientes ?? [], {
+    numero: (fila) => fila.numero,
+    titulo: (fila) => fila.titulo,
+    sede: (fila) => fila.sede,
+    nivel: (fila) => fila.nivel,
+  });
+
   return (
     <section>
       <div className="pagina-cabecera">
@@ -98,10 +107,10 @@ export function AsignacionPage() {
           </div>
         )}
         {(carga?.pendientes.length ?? 0) === 0 ? (
-          <div className="vacio-caja">
-            <strong>No hay pendientes</strong>
-            <p>Cuando lleguen tickets nuevos aparecerán aquí para asignarlos.</p>
-          </div>
+          <PantallaVacia
+            titulo="No hay pendientes"
+            texto="Cuando lleguen tickets nuevos aparecerán aquí para asignarlos."
+          />
         ) : (
           <div className="tabla-scroll">
             <table className="tabla-sis tabla-asig-tarjetas">
@@ -119,15 +128,15 @@ export function AsignacionPage() {
                       />
                     </th>
                   )}
-                  <th>Ticket</th>
-                  <th>Asunto</th>
-                  <th>Sede</th>
-                  <th>Nivel</th>
+                  {tituloOrden('numero', 'Ticket')}
+                  {tituloOrden('titulo', 'Asunto')}
+                  {tituloOrden('sede', 'Sede')}
+                  {tituloOrden('nivel', 'Nivel')}
                   <th>Asignar a</th>
                 </tr>
               </thead>
               <tbody>
-                {(carga?.pendientes ?? []).map((ticket) => (
+                {pendientesOrdenados.map((ticket) => (
                   <tr key={ticket.id}>
                     {puedeBorrar && (
                       <td className="celda-marca">

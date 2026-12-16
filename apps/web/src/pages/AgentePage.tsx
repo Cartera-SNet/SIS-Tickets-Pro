@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Burbuja = { id: string; lado: 'usuario' | 'agente'; texto: string; fecha: string };
 
@@ -76,7 +77,9 @@ export function AgentePage() {
         : [];
 
   const sesion = useOutletContext<Sesion | null>();
-  const esMesa = (sesion?.permisos ?? []).some((permiso) => permiso === 'tickets.ver_sede' || permiso === 'tickets.asignar');
+  const esMesa = (sesion?.permisos ?? []).some(
+    (permiso) => permiso === 'tickets.ver_sede' || permiso === 'tickets.asignar',
+  );
 
   async function tomar() {
     if (!activa) {
@@ -101,10 +104,10 @@ export function AgentePage() {
       </div>
 
       {filas.length === 0 && (
-        <div className="vacio-caja">
-          <strong>No hay conversaciones del agente</strong>
-          <p>Cuando un usuario escriba por WhatsApp, verás el hilo aquí.</p>
-        </div>
+        <PantallaVacia
+          titulo="No hay conversaciones del agente"
+          texto="Cuando un usuario escriba por WhatsApp, verás el hilo aquí."
+        />
       )}
 
       {filas.length > 0 && (
@@ -126,7 +129,9 @@ export function AgentePage() {
                   <span className="agente-lista-preview">
                     {ultima?.texto ?? DECISION[fila.decision] ?? 'Sin mensajes'}
                   </span>
-                  <time>{new Date(fila.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}</time>
+                  <time>
+                    {new Date(fila.fecha).toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' })}
+                  </time>
                 </button>
               );
             })}

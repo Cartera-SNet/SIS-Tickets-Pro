@@ -1,4 +1,5 @@
 import {
+  sesionPorInactividad,
   celularEstaPermitido,
   datosPreauthEsculapio,
   dondeTickets,
@@ -35,17 +36,30 @@ describe('reglas de acceso', () => {
     expect(empresaPermitida([{ cod: '01' }], '99')).toBe(false);
   });
 
-  it('el solicitante solo ve sus tickets y el técnico los de su sede', () => {
+  it('el solicitante solo ve sus tickets y el técnico solo los que le asignaron o creó', () => {
     expect(dondeTickets({ id: 'ana', rol: 'SOLICITANTE', sedeId: 'norte', niveles: [] })).toEqual({
       deletedAt: null,
       solicitanteId: 'ana',
     });
     const tecnico = dondeTickets({ id: 'luis', rol: 'TECNICO', sedeId: 'norte', niveles: ['N1', 'N2'] });
-    expect(tecnico).toMatchObject({ deletedAt: null });
-    expect(JSON.stringify(tecnico)).toContain('"sedeId":"norte"');
-    // …y también los de las empresas externas, que atiende todo el equipo.
-    expect(JSON.stringify(tecnico)).toContain('"esExterna":true');
+    expect(tecnico).toEqual({
+      deletedAt: null,
+      AND: [{ OR: [{ responsableId: 'luis' }, { solicitanteId: 'luis' }] }],
+    });
+    // Ya no ve los de su nivel ni los de su sede si no son suyos.
+    expect(JSON.stringify(tecnico)).not.toContain('nivel');
+    expect(JSON.stringify(tecnico)).not.toContain('sedeId');
     expect(dondeTickets({ id: 'marta', rol: 'ADMINISTRADOR', sedeId: null, niveles: [] })).toEqual({
+      deletedAt: null,
+    });
+  });
+
+  it('el administrador de una empresa externa solo ve los casos de su empresa', () => {
+    expect(dondeTickets({ id: 'eva', rol: 'ADMINISTRADOR', sedeId: 'salud-net', niveles: [], externa: true })).toEqual({
+      deletedAt: null,
+      sedeId: 'salud-net',
+    });
+    expect(dondeTickets({ id: 'marta', rol: 'ADMINISTRADOR', sedeId: 'norte', niveles: [] })).toEqual({
       deletedAt: null,
     });
   });
@@ -105,5 +119,19 @@ describe('ingreso sin elegir servidor', () => {
     expect(empresaPermitida(empresas, '01', 'Campbell')).toBe(true);
     expect(empresaPermitida(empresas, '01', 'Otro')).toBe(false);
     expect(empresaPermitida(empresas, '01')).toBe(true);
+  });
+});
+
+describe('sesión por inactividad', () => {
+  const HORA = 60 * 60 * 1000;
+  it('se cierra a las 24 horas sin uso', () => {
+    expect(sesionPorInactividad('TECNICO', 25 * HORA)).toBe(true);
+    expect(sesionPorInactividad('SOLICITANTE', 25 * HORA)).toBe(true);
+  });
+  it('sigue abierta si hubo uso en las últimas 24 horas', () => {
+    expect(sesionPorInactividad('TECNICO', 23 * HORA)).toBe(false);
+  });
+  it('a los administradores nunca se les cierra por inactividad', () => {
+    expect(sesionPorInactividad('ADMINISTRADOR', 500 * HORA)).toBe(false);
   });
 });

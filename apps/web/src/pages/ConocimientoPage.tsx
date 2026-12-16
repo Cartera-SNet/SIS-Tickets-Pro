@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Articulo = {
   id: string;
@@ -92,7 +93,7 @@ export function ConocimientoPage() {
             ))}
           </tbody>
         </table>
-        {articulos.length === 0 && <p className="vacio-suave">No hay artículos todavía.</p>}
+        {articulos.length === 0 && <PantallaVacia titulo="No hay artículos todavía." />}
       </article>
 
       <Form className="panel-tarjeta" layout="vertical" onFinish={crear} style={{ maxWidth: 560 }}>

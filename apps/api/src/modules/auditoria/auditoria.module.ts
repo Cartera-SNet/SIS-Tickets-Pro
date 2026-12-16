@@ -81,7 +81,13 @@ export class AuditoriaController {
   ticket(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
     const usuario = peticion.usuario!;
     return this.auditoria.deTicket(
-      { id: usuario.id, rol: usuario.rol as RolAcceso, sedeId: usuario.sedeId, niveles: usuario.niveles },
+      {
+        id: usuario.id,
+        rol: usuario.rol as RolAcceso,
+        sedeId: usuario.sedeId,
+        niveles: usuario.niveles,
+        externa: usuario.externa,
+      },
       id,
     );
   }

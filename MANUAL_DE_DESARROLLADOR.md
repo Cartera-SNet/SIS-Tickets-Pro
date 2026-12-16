@@ -1,0 +1,134 @@
+# Manual de desarrollador · SIS Tickets (Mesa de Ayuda TI)
+
+> **Para cualquier persona o IA que vaya a cambiar este proyecto: lee este manual completo antes de tocar código.**
+> Aquí están el mapa del programa, las reglas y lo que se ha ido cambiando. Si eres una IA, tu primera acción es leer este archivo.
+
+## ⚠️ REGLA DE ORO: este manual se actualiza con cada cambio
+
+Quien cambie algo (una persona o una IA, sea cual sea) **debe, en el mismo cambio y antes de entregar**:
+
+1. Actualizar **este manual** (`MANUAL_DE_DESARROLLADOR.md`): la sección que corresponda y una línea nueva en el **Registro de cambios** (§12), con fecha, qué cambió y por qué.
+2. Actualizar el **manual de usuario** si cambia lo que ve o hace alguien en la app: `apps/web/src/pages/manual-datos.ts` y luego `npm run manual` (regenera `MANUAL_DE_USUARIO.md`).
+3. Actualizar el **manual general/de configuración** `docs/MANUAL-CONFIGURACION.md` (cómo funciona, variables, despliegue) y, si hay eventos de log nuevos, `docs/railway.md`.
+4. Correr `npm run verificar:manuales` (revisa que el manual de usuario esté al día y que este manual tenga el registro de hoy si hubo cambios de código).
+
+Un cambio sin sus manuales **no está terminado**.
+
+---
+
+## 1. Qué es
+
+Mesa de ayuda de TI de SIS: solicitantes crean tickets (web o WhatsApp), el asistente de IA (ASIS) los atiende primero, y técnicos/administradores los resuelven con niveles N1/N2/N3, ANS (tiempos de solución), actas de cierre con firma, inventario y mantenimiento preventivo.
+
+Roles: **SOLICITANTE**, **TECNICO**, **ADMINISTRADOR**. Hay personas «del grupo» (entran por Esculapio) y de **empresas externas** (entran con correo/usuario y clave propia, o con Google si su dominio está permitido).
+
+## 2. Arquitectura y carpetas
+
+| Pieza | Tecnología | Dónde |
+|---|---|---|
+| API | NestJS 11 + Prisma 6 (PostgreSQL en Neon) | `apps/api` |
+| Web | React 19 + Vite + Ant Design 5 | `apps/web` |
+| Compartido | Permisos, roles y utilidades | `packages/shared` (se compila a `dist`: `npm run build -w @sis/shared`) |
+| Host | Railway, un solo servicio (API + `dist` de la web) | `Dockerfile`, `scripts/start.mjs` |
+| Tiempo real | Socket.IO | `apps/api/src/modules/notificaciones` |
+| Documentación | Markdown | `docs/`, `MANUAL_DE_USUARIO.md`, este archivo |
+
+Módulos de la API (`apps/api/src/modules/`): `auth` (ingreso, sesiones, usuarios, dominios, permisos, `reglas-acceso.ts`), `externas` (empresas y personas externas), `tickets`, `agente-ia` (ASIS), `notificaciones` (avisos, matriz, tiempo real), `actas`, `preventivo`, `inventario`, `catalogos`, `configuracion`, `panel` (inicio), `reportes`, `auditoria`, `base-conocimiento`, `whatsapp`, `cola`, `reposo`, `niveles`, `administracion`.
+
+Web (`apps/web/src/`): `pages/` (una pantalla por archivo; `pages/inicio/` el inicio por rol), `components/`, `ui/` (utilidades: etiquetas, alertas, `orden.tsx`), `layout/`, `navigation.ts` (qué ruta pide qué permiso), estilos en `styles.css` → `tema-claro.css` → `diseno-final.css` (este último se importa al final y gana).
+
+## 3. Cómo se corre y se prueba
+
+```
+npm install
+npm run migrate && npm run seed        # base local
+npm run dev:api   |   npm run dev:web
+npm run lint
+npm test                                # shared + api (jest) + web (vitest) + scripts
+npm run build                           # empieza verificando las migraciones
+npm run manual                          # regenera MANUAL_DE_USUARIO.md
+npm run verificar:manuales
+```
+
+Antes de entregar: lint, tests, build y manuales al día.
+
+## 4. Reglas permanentes del proyecto
+
+- **Migraciones:** un `migration.sql` dañado (BOM, comillas curvas) tumba el sitio con 502 (Prisma P3009). Sin BOM, repetibles (`IF NOT EXISTS`), nunca editar una ya aplicada, correr `npm run verificar:migraciones`. Leer `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md`. Preferir no tocar el esquema cuando se pueda resolver con tablas existentes (por ejemplo `historial`).
+- **Textos al usuario final:** español simple, cortos, sin jerga, sin explicaciones de más. Modales y avisos al centro con el estilo de la página; **nunca** `confirm`/`alert` del navegador.
+- **Diseño:** todo centrado y alineado; los botones de un mismo grupo miden lo mismo; compacto sin obligar a hacer scroll; se ve bien en modo claro, oscuro y celular. Los desplegables muestran sus opciones completas.
+- **Logs de Railway:** una línea JSON por evento con `level` y `message`; los 5xx llevan método, ruta, estado, requestId, usuario y causa real, sin claves. Eventos documentados en `docs/railway.md` («Cómo leer el log»).
+- **Si publicas con `.exe` o Worker:** ver las reglas de actualización automática y de volver a publicar el Worker (indicarlas siempre).
+- **Cada release en GitHub:** al entregar cambios, dar el tag nuevo y el enlace `releases/new?tag=…&title=…&body=…`.
+- **Seguridad básica:** no subir secretos al repositorio; las claves van en variables de Railway (se pueden «sellar»). No desactivar la verificación TLS.
+
+## 5. Permisos y alcance de cada rol
+
+Los permisos viven en `packages/shared/src/index.ts` (`PERMISOS`, `PERMISOS_POR_ROL`, `PERMISOS_SOLO_DEL_GRUPO`, `permisosSegunOrigen`) y se sincronizan a la tabla `roles_permisos` al arrancar (`sincronizar-permisos.ts`; el administrador siempre tiene todos).
+
+- **Quién ve qué ticket:** `dondeTickets(principal)` en `auth/reglas-acceso.ts`. Se usa en la bandeja, el detalle, las actas y la auditoría. Solicitante: los suyos. **Técnico: solo donde es responsable o solicitante** (los sin asignar los reparte el administrador). Administrador del grupo: todos. **Administrador de empresa externa: solo los de su empresa (`sedeId`).**
+- **Administrador externo pierde** (`PERMISOS_SOLO_DEL_GRUPO`): `kb.aprobar`, `configuracion.editar`, `catalogos.editar`, `usuarios.administrar`, `tickets.borrar`, `reportes.globales`.
+- `reportes.globales` protege `/api/reportes` y la página de Reportes. Inventario, Preventivo y Actas todavía usan `reportes.ver` y no filtran por empresa para un administrador externo (**pendiente**).
+- Rutas de la web y su permiso: `apps/web/src/navigation.ts` (hay prueba en `navigation.test.ts`).
+
+## 6. Ingreso y sesiones
+
+- Grupo: Esculapio (servidor + empresa elegidos al ingresar; cada persona puede tener servidores/empresas asignados). El catálogo completo de servidores y empresas se arma con el usuario de catálogo (`ESCULAPIO_CATALOGO_USUARIO` / `ESCULAPIO_CATALOGO_CLAVE`) en `auth/accesos-esculapio.service.ts`; `catalogo()` devuelve también `avisos.servidoresCaidos` para mostrar el aviso amarillo en Usuarios.
+- Externas: `externas/acceso-externo.service.ts` (correo o usuario + clave, o enlace de un solo uso de 48 h). **Clave temporal: vale 3 días** (`DIAS_CLAVE_TEMPORAL`); **5 intentos fallidos bloquean 15 minutos** y dejan fila `bloqueo_acceso` en `historial`.
+- Google: solo para dominios permitidos de empresas externas (`dominios.service.ts`); «Continuar con Google» no pide el correo antes.
+- Sesión: tabla `sesiones`, cookie; duración fija `SESSION_TTL_HOURS`. **Cierre por inactividad:** sin usar el programa por 24 horas la sesión se cierra, salvo administradores (`sesionPorInactividad` en `reglas-acceso.ts`; se aplica en `AuthService.resolver`). La columna `sesiones.ultima_actividad` se actualiza cada 5 minutos como máximo; el tiempo real (socket) no cuenta como actividad. Log: `sesion_inactiva`.
+
+## 7. Tickets
+
+- Estados y transiciones: `tickets/maquina-estados.ts`. ANS: `tickets/ans.ts`. Escalamiento N1→N2→N3: `escalamiento.ts`. Vigilancia de plazos: `TicketsService.revisarPlazos` (por vencer, cierre automático, **aviso a administradores de tickets sin asignar más de 4 h**, configuración `horas_sin_asignar`).
+- Asignar: solo a técnicos con el nivel del ticket; un ticket `NUEVO/ESCALADO/REABIERTO` pasa a `ASIGNADO`.
+- **Técnico que se desactiva o deja de ser técnico:** `UsuariosController.liberarCasos` deja sus tickets abiertos sin responsable (`ASIGNADO`→`NUEVO`), anota `liberacion` en `historial` y avisa a los administradores (`casos_liberados`).
+- Borrado de tickets: solo administradores del grupo; deja `ticket_borrado` en `historial`.
+- La lista `GET /api/tickets` devuelve `responsableId` y `solicitanteId` (para el filtro «Mis tickets»).
+- Marca para el administrador de casos que esperan técnico: una sola, **«Necesita técnico»** (`ui/asis.ts → marcaTecnicoPedido`), cuando ASIS derivó o la persona pidió técnico.
+
+## 8. ASIS (asistente de IA)
+
+`agente-ia/` y `tickets/asis-ticket*`. Debe ir directo al punto: máximo 60 palabras y 3 pasos en el chat del ticket, sin inventar; los textos base están en `agente-experto.ts` (`PROMPT_EXPERTO`), `conocimiento-ti.ts` y `asis-ticket.ts`. Los proveedores limitan `max_tokens` (`proveedores.ts`). Entrenamiento: `docs/asistente-conocimiento.md`.
+
+## 9. Avisos y notificaciones
+
+`notificaciones/avisos.service.ts` + matriz (`matriz.ts`, editable en Configuración → Matriz). Cada evento nuevo se agrega a `MATRIZ_DEFECTO` y a `EVENTOS_NUEVOS`, y se actualiza la prueba `matriz.spec.ts` (hoy 20 eventos). Los ganchos que dependen de `AuthService` viven en `aviso-usuario-nuevo.ts`. Eventos recientes: `casos_liberados`, `sin_asignar_largo`.
+
+## 10. Historial de cambios (auditoría)
+
+Todo va a la tabla `historial` (sin migración): `usuario` (rol/activo/niveles), `ticket_borrado`, `liberacion`, `clave_temporal`, `bloqueo_acceso`. Se lee con `GET /api/usuarios/historial?tipo=` (permiso `usuarios.administrar`) y se ve en Configuración → «Historial de cambios» (`HistorialPage.tsx`).
+
+## 11. Web: patrones de diseño reutilizables
+
+- `components/PantallaVacia.tsx`: pantalla sin datos (ícono + frase corta + botón de acción). Úsala en vez de textos sueltos.
+- `components/TablaCargando.tsx`: filas de relleno mientras carga una tabla.
+- `ui/orden.tsx` (`useOrdenTabla`): ordenar una tabla al pulsar el título de columna (asc → desc → original).
+- Bandeja (`TicketsPage.tsx`): filtros rápidos (Todos / Mis tickets / Vencidos / Sin asignar, con cifra), orden por columna y filtros recordados por persona en `localStorage` (`sis-filtros-tickets`).
+- Estilos de estos patrones: final de `diseno-final.css` (`.filtro-chip`, `.th-orden`, `.pantalla-vacia`, `.esqueleto`, `.franja-aviso`, `.celda-sub`).
+- ConfigProvider (`App.tsx`): `virtual={false}` y `popupMatchSelectWidth={false}` para que las listas se vean completas.
+- Tablas de datos de personas externas: la de «Personas» junta correo y usuario en una celda (`.celda-sub`) para verse compacta.
+
+## 12. Registro de cambios (lo más nuevo arriba)
+
+| Fecha | Cambio |
+|---|---|
+| 2026-12-16 | Cierre de sesión tras 24 h sin uso (no aplica a administradores): migración `20261216100000_sesiones_ultima_actividad`, regla en `resolver`, evento de log `sesion_inactiva`. |
+| 2026-12-16 | Pantallas vacías con `PantallaVacia` en todas las pantallas de lista (Asignación, Dominios, Empresas externas, Descartes, Actas, Notificaciones, Conocimiento, Plantillas, Matriz, Agente). |
+| 2026-12-16 | Se crea este manual y su regla (`AGENTS.md`, `CLAUDE.md`, `.cursorrules`, `.github/copilot-instructions.md`, `npm run verificar:manuales`). Marca única «Necesita técnico»; la marca va debajo del nombre en el cuadro Responsable. Tabla de Personas externas compacta (correo y usuario en una celda). |
+| 2026-12-16 | Administrador de empresa externa limitado a su empresa y sin Reportes (`reportes.globales`). Técnico dado de baja libera sus casos y avisa. Aviso de tickets sin asignar > 4 h. Clave temporal vence a los 3 días; bloqueo de ingreso queda en historial. Pantalla «Historial de cambios». Aviso de servidor de Esculapio caído en Usuarios. Bandeja con filtros rápidos, orden por columna, filtros recordados, pantallas vacías y carga. |
+| 2026-12-16 | El técnico solo ve los tickets que tiene asignados o que creó. Desplegables con opciones completas. Asunto de la bandeja con más espacio. Respuestas cortas de ASIS. |
+| 2026-12-16 | Catálogo completo de Esculapio con usuario de catálogo, empresa exacta en la cabecera, empresas agrupadas por servidor, «Continuar con Google» sin escribir correo, rediseño de tablas y botones (`diseno-final.css`). |
+
+(Cambios anteriores: ver `docs/MANUAL-CONFIGURACION.md`, secciones 13 a 25.)
+
+## 13. Dónde está cada documento
+
+| Documento | Para qué |
+|---|---|
+| `MANUAL_DE_DESARROLLADOR.md` (este) | Mapa, reglas y registro de cambios. Primero que se lee. |
+| `MANUAL_DE_USUARIO.md` | Manual por rol (solicitante, técnico, administrador). Se genera desde `manual-datos.ts`. |
+| `docs/MANUAL-CONFIGURACION.md` | Manual general: arquitectura, variables, ingreso, despliegue, detalle por tema. |
+| `docs/railway.md` | Despliegue y «Cómo leer el log». |
+| `docs/ERRORES-QUE-TUMBAN-EL-SITIO.md` | Error 502 y otros fallos de arranque. |
+| `docs/INDICE.md` | Índice de todo. |

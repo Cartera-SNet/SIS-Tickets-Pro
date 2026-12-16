@@ -6,6 +6,8 @@ import { hashToken, tokenOpaco } from '../auth/cripto';
 import { claveTemporal, correoValido, hashClave, nombreEmpresaExterna, usuarioLocalValido } from './clave';
 
 export const HORAS_INVITACION = 48;
+/** Días que dura una clave temporal: pasado ese tiempo hay que pedir otra. */
+export const DIAS_CLAVE_TEMPORAL = 3;
 
 export type ModoAcceso = 'ENLACE' | 'CLAVE';
 
@@ -187,6 +189,13 @@ export class ExternasService {
       await this.prisma.usuario.update({
         where: { id: usuarioId },
         data: { claveHash: await hashClave(clave), debeCambiarClave: true },
+      });
+      await this.prisma.historial.create({
+        data: {
+          usuarioId,
+          tipo: 'clave_temporal',
+          datosNuevos: { vence: new Date(Date.now() + DIAS_CLAVE_TEMPORAL * 86_400_000).toISOString() },
+        },
       });
       return { modo: 'CLAVE', claveTemporal: clave };
     }

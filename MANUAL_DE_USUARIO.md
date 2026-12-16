@@ -26,6 +26,7 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código tal como la eligió al entrar (por ejemplo, si eligió «CCSO - Fundacion Campbell», eso es lo que ve). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 - En el celular, las listas largas se ven como tarjetas compactas: toque una tarjeta para ver sus botones.
+- Si pasa 24 horas sin usar el programa, la sesión se cierra y debe ingresar de nuevo. A los administradores no se les cierra.
 
 ### Inicio
 
@@ -105,6 +106,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código tal como la eligió al entrar (por ejemplo, si eligió «CCSO - Fundacion Campbell», eso es lo que ve). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 - En el celular, las listas largas se ven como tarjetas compactas: toque una tarjeta para ver sus botones.
+- Si pasa 24 horas sin usar el programa, la sesión se cierra y debe ingresar de nuevo. A los administradores no se les cierra.
 
 ### Inicio
 
@@ -113,9 +115,10 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 ### Bandeja de tickets
 
-- En «Tickets» ve los casos de su sede: los suyos y los que corresponden a sus niveles de atención. La lista se actualiza sola.
+- En «Tickets» ve solo los casos que le asignaron (y los que usted mismo crea). Los casos sin asignar los reparte el administrador. Si escala un caso a otra persona, deja de verlo. La lista se actualiza sola.
 - Use la barra de arriba para buscar por número de ticket, acta, asunto, categoría o responsable, y los filtros de estado, nivel y canal.
 - En la columna ANS ve cuánto tiempo le queda a cada caso; en rojo, los vencidos.
+- Arriba de la lista están los botones «Todos», «Mis tickets», «Vencidos» y «Sin asignar», cada uno con su cifra. Toque el título de una columna para ordenar la lista; toque otra vez para invertirla y una tercera para volver al orden normal. La pantalla recuerda sus filtros y su orden; «Limpiar» los quita.
 
 ![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
 *Nuevo → atención → escalamiento opcional → solucionado → cerrado*
@@ -198,12 +201,13 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Arriba, junto a su nombre, siempre ve su rol y la empresa con la que ingresó, con su código tal como la eligió al entrar (por ejemplo, si eligió «CCSO - Fundacion Campbell», eso es lo que ve). Si necesita otra empresa, toque «Salir» y vuelva a ingresar.
 - La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.
 - En el celular, las listas largas se ven como tarjetas compactas: toque una tarjeta para ver sus botones.
+- Si pasa 24 horas sin usar el programa, la sesión se cierra y debe ingresar de nuevo. A los administradores no se les cierra.
 
 ### Inicio
 
 - Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.
 - «Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.
-- El cuadro «Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón de acceso directo en cada uno («Ver tickets» abre solo los vencidos; en la lista, «Ver todos» quita ese filtro). Las cifras de arriba también son botones. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Pidió técnico» o «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.
+- El cuadro «Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón de acceso directo en cada uno («Ver tickets» abre solo los vencidos; en la lista, «Ver todos» quita ese filtro). Las cifras de arriba también son botones. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.
 - Más abajo, los tickets por categoría de los últimos 30 días y la barra «Casos por nivel» (solo casos abiertos).
 - Arriba, junto a «Asignar tickets», elija una empresa para ver las cifras solo de esa empresa. Con «Todas las empresas» ve el total. Su nombre, arriba a la derecha, también dice «Todas las empresas».
 
@@ -212,6 +216,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - En «Tickets» toque «Asignar tickets» (o la cifra «Sin asignar» del inicio). En la lista de cada ticket solo salen técnicos de su mismo nivel, con su nombre. Los administradores no reciben tickets. Abajo, «Carga del equipo» dice de cada persona si es del grupo o externa, su rol, sus niveles y cuántos casos abiertos tiene.
 - Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.
 - El solicitante y el técnico reciben el aviso en cuanto asigna.
+- Si un técnico se desactiva o deja de ser técnico, sus casos abiertos quedan sin asignar y los administradores reciben un aviso para repartirlos. Si un caso lleva más de 4 horas sin responsable, también les llega un aviso (una vez al día).
 - Borrar tickets (solo administradores): marque los casos con la casilla de la izquierda, o use «Borrar todo», y toque «Borrar seleccionados». Escriba «Confirmar» para continuar. Lo mismo vale en «Tickets». Los tickets borrados dejan de verse, pero quedan guardados con quién los borró y cuándo.
 
 ### Tickets, escalamiento y ciclo del caso
@@ -258,16 +263,17 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 
 ### Reportes
 
-- Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.
+- Solo lo ven los administradores del grupo (los de empresas externas no). Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.
 - Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.
 - La hoja «Cómo leerlo» del Excel explica cada hoja, los colores y cómo se calcula cada cifra. Es una foto del momento: si algo cambia, descargue uno nuevo.
 
 ### Configuración
 
 - Catálogos: sedes, áreas, categorías, prioridades y demás listas.
-- Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, use «Filtros» para ver solo «Sin rol asignado» (o las personas inactivas), elija su rol y asigne niveles de atención. Debajo de cada nombre dice si la persona es del grupo o externa. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan. Las columnas «Servidor» y «Empresa» dicen a cuáles de Esculapio puede entrar la persona (la lista de empresas muestra el código y el nombre, por ejemplo «C30 - Fundacion Campbell», y ya elegida se ve solo el código; si elige más de un servidor, las empresas salen agrupadas bajo el nombre de cada servidor): mientras digan «Todos» y «Todas» entra a cualquiera. Elija primero el servidor y después sus empresas (puede elegir varios). Así, al ingresar, solo verá esos. No aplica a administradores ni a personas de empresas externas. La lista trae todos los servidores y todas las empresas de Esculapio y se actualiza sola, sin esperar a que alguien ingrese. El lápiz de cada fila abre la ventana de la persona: allí la activa o desactiva (una persona inactiva no puede entrar; para volver a verla use «Filtros» → «Inactivos») y marca si es jefe de área. Usted no puede desactivarse a sí mismo.
-- Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio. Una persona externa con rol administrador no ve «Base de conocimiento» ni «Configuración» y no puede borrar tickets.
+- Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, use «Filtros» para ver solo «Sin rol asignado» (o las personas inactivas), elija su rol y asigne niveles de atención. Debajo de cada nombre dice si la persona es del grupo o externa. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan. Las columnas «Servidor» y «Empresa» dicen a cuáles de Esculapio puede entrar la persona (la lista de empresas muestra el código y el nombre, por ejemplo «C30 - Fundacion Campbell», y ya elegida se ve solo el código; si elige más de un servidor, las empresas salen agrupadas bajo el nombre de cada servidor): mientras digan «Todos» y «Todas» entra a cualquiera. Elija primero el servidor y después sus empresas (puede elegir varios). Así, al ingresar, solo verá esos. No aplica a administradores ni a personas de empresas externas. La lista trae todos los servidores y todas las empresas de Esculapio y se actualiza sola, sin esperar a que alguien ingrese. Si un servidor no responde, arriba de la tabla aparece un aviso amarillo con su nombre; las empresas de ese servidor pueden estar desactualizadas. El lápiz de cada fila abre la ventana de la persona: allí la activa o desactiva (una persona inactiva no puede entrar; para volver a verla use «Filtros» → «Inactivos») y marca si es jefe de área. Usted no puede desactivarse a sí mismo.
+- Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio. Una persona externa con rol administrador no ve «Base de conocimiento», «Configuración» ni «Reportes», no puede borrar tickets y solo ve los tickets de su propia empresa. La clave temporal vale 3 días: pasado ese tiempo hay que darle otra. Después de 5 intentos fallidos el ingreso se bloquea 15 minutos y queda anotado en el historial.
 - Dominios permitidos: lista de los dominios de correo de empresas externas que pueden ingresar con Google (las empresas del grupo no usan Google). Con «Nuevo dominio» escriba el dominio y elija la empresa externa: quienes se registren con ese correo quedan en ella. «Desactivar» detiene el ingreso de ese dominio sin borrarlo y «Quitar» lo borra. Los correos públicos (como Gmail u Outlook) no se pueden agregar. Quienes se registran por primera vez entran como solicitantes y, según el ajuste de aprobación, un administrador debe aprobarlos.
+- Historial de cambios: lo último que se cambió en cuentas (rol, activar o desactivar), claves temporales entregadas, bloqueos de ingreso y tickets borrados, con quién lo hizo y cuándo. Use los botones de arriba para ver solo un tipo.
 - Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben, además de los tickets nuevos, los escalamientos, las validaciones, las actas firmadas y las firmas rechazadas.
 - Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.
 - El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.

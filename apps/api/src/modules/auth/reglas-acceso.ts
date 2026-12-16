@@ -72,26 +72,23 @@ export type Principal = {
   rol: RolAcceso;
   sedeId: string | null;
   niveles: string[];
+  /** Persona de una empresa externa: solo ve lo de su empresa. */
+  externa?: boolean;
 };
 
 export function dondeTickets(principal: Principal): Record<string, unknown> {
   if (principal.rol === 'ADMINISTRADOR') {
+    // El administrador de una empresa externa solo ve los casos de su empresa.
+    if (principal.externa && principal.sedeId) return { deletedAt: null, sedeId: principal.sedeId };
     return { deletedAt: null };
   }
   if (principal.rol === 'TECNICO') {
-    const suyos = [{ responsableId: principal.id }, { nivel: { in: principal.niveles } }];
-    // Los casos de las empresas externas los atiende todo el equipo técnico, sea cual sea su sede.
+    // Solo los casos que se le asignaron y los que él mismo creó como solicitante.
+    // Los casos sin asignar los reparte el administrador.
     return {
       deletedAt: null,
       // Va dentro de AND para que el «OR» de la búsqueda por texto no le quite el alcance.
-      AND: [
-        {
-          OR: [
-            { sedeId: principal.sedeId, OR: suyos },
-            { sede: { esExterna: true }, OR: suyos },
-          ],
-        },
-      ],
+      AND: [{ OR: [{ responsableId: principal.id }, { solicitanteId: principal.id }] }],
     };
   }
   return { deletedAt: null, solicitanteId: principal.id };
@@ -136,4 +133,13 @@ export function datosPreauthEsculapio<E extends { cod: string; nombre: string; s
     servidorEsculapio: entrada.servidor,
     empresas: entrada.empresas,
   };
+}
+
+/** Horas sin usar el programa después de las cuales se cierra la sesión (no aplica a administradores). */
+export const HORAS_INACTIVIDAD = 24;
+/** Cada cuánto se anota que la persona sigue usando el programa. */
+export const ACTIVIDAD_CADA_MS = 5 * 60 * 1000;
+
+export function sesionPorInactividad(rol: string, msSinUso: number): boolean {
+  return rol !== 'ADMINISTRADOR' && msSinUso > HORAS_INACTIVIDAD * 60 * 60 * 1000;
 }

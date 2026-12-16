@@ -2,7 +2,7 @@ import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida } from './ma
 
 describe('matriz de avisos', () => {
   it('trae los eventos de la sección 9, el aviso de firma rechazada y los de técnico y usuario nuevo', () => {
-    expect(MATRIZ_DEFECTO).toHaveLength(18);
+    expect(MATRIZ_DEFECTO).toHaveLength(20);
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toEqual(
       expect.arrayContaining(['tecnico_solicitado', 'usuario_nuevo']),
     );

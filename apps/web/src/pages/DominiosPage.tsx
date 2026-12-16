@@ -4,6 +4,7 @@ import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Dominio = {
   id: string;
@@ -137,10 +138,17 @@ export function DominiosPage() {
 
       <article className="tabla-caja">
         {dominios.length === 0 ? (
-          <div className="vacio-caja">
-            <strong>Sin dominios</strong>
-            <p>Nadie puede entrar con Google. Agrega el primero con «Nuevo dominio».</p>
-          </div>
+          <PantallaVacia
+            titulo="Sin dominios"
+            texto="Nadie puede entrar con Google. Agrega el primero con «Nuevo dominio»."
+            accion={{
+              texto: 'Nuevo dominio',
+              alPulsar: () => {
+                setError('');
+                setFormulario({ ...VACIO });
+              },
+            }}
+          />
         ) : (
           <div className="tabla-scroll">
             <table className="tabla-sis tabla-externas tabla-externas-tarjetas">

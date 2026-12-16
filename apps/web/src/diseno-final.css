@@ -481,14 +481,12 @@
   white-space: nowrap;
 }
 @media (min-width: 761px) {
-  .tabla-externas td:first-child {
+  .tabla-externas:not(.tabla-personas) td:first-child {
     white-space: nowrap;
   }
-}
-@media (min-width: 761px) {
-  .tabla-tarjetas .celda-asunto {
-    max-width: 12.5rem;
-  }
+  .tabla-personas td { padding-block: 0.35rem; white-space: nowrap; }
+  .tabla-personas td:nth-child(1),
+  .tabla-personas td:nth-child(2) { white-space: normal; min-width: 8.5rem; }
 }
 @media (min-width: 761px) {
   .tabla-externas th,
@@ -564,3 +562,193 @@
   }
 }
 .descartes-pagina h1 { margin-bottom: 0; }
+
+/* ===== Desplegables: las opciones se ven completas ===== */
+.ant-select-dropdown {
+  min-width: 12rem;
+  max-width: calc(100vw - 1.5rem);
+}
+.ant-select-dropdown .ant-select-item-option-content {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+.ant-select-dropdown .rc-virtual-list-holder {
+  max-height: min(24rem, 60vh) !important;
+}
+
+/* ===== Asunto de la bandeja: usa todo el espacio libre antes de la categoría ===== */
+@media (min-width: 761px) {
+  .tabla-tarjetas td.c-asunto {
+    width: 100%;
+    max-width: 0;
+    min-width: 11rem;
+  }
+  .tabla-tarjetas .celda-asunto {
+    display: block;
+    max-width: 100%;
+  }
+}
+
+/* ===== Filtros rápidos de la bandeja ===== */
+.filtros-rapidos {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.6rem 0 0.8rem;
+}
+.filtro-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-width: 8.8rem;
+  height: var(--ctl-alto-sm);
+  padding: 0 0.9rem;
+  border: 1px solid var(--ctl-borde);
+  border-radius: 66.6rem;
+  background: var(--ctl-fondo);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.filtro-chip:hover { border-color: var(--ctl-borde-sobre); background: var(--ctl-fondo-sobre); }
+.filtro-chip:focus-visible { outline: none; box-shadow: var(--ctl-anillo); border-color: var(--ctl-borde-sobre); }
+.filtro-chip-activo {
+  border-color: var(--etq-borde);
+  background: var(--etq-fondo);
+  color: var(--etq-texto);
+}
+.filtro-chip-numero {
+  min-width: 1.35rem;
+  padding: 0 0.35rem;
+  border-radius: 66.6rem;
+  background: rgb(127 145 160 / 22%);
+  font-size: 0.78rem;
+  line-height: 1.35rem;
+  text-align: center;
+}
+.filtro-chip-activo .filtro-chip-numero { background: rgb(255 255 255 / 22%); }
+:root[data-tema='claro'] .filtro-chip-activo .filtro-chip-numero { background: rgb(13 90 55 / 14%); }
+
+/* ===== Encabezados que ordenan ===== */
+.th-orden {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+.th-orden:focus-visible { outline: 2px solid var(--ctl-borde-sobre); outline-offset: 2px; border-radius: 0.3rem; }
+.th-flecha { font-size: 0.7rem; opacity: 0.45; }
+th[aria-sort='ascending'] .th-flecha,
+th[aria-sort='descending'] .th-flecha { opacity: 1; }
+
+/* ===== Pantallas vacías ===== */
+.pantalla-vacia {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 2.6rem 1.2rem;
+  text-align: center;
+}
+.pantalla-vacia strong { font-size: 1.05rem; }
+.pantalla-vacia p { margin: 0; max-width: 40ch; color: var(--text-muted); }
+.pantalla-vacia-icono {
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: var(--etq-fondo);
+  border: 1px solid var(--etq-borde);
+  color: var(--etq-texto);
+  font-size: 1.6rem;
+}
+
+/* ===== Indicador de carga en tablas ===== */
+.tabla-cargando { display: grid; gap: 0.7rem; padding: 1rem 1.1rem; }
+.tabla-cargando-fila { display: grid; gap: 1rem; }
+.esqueleto {
+  display: block;
+  height: 1rem;
+  border-radius: 0.4rem;
+  background: linear-gradient(90deg, rgb(127 145 160 / 16%) 25%, rgb(127 145 160 / 30%) 50%, rgb(127 145 160 / 16%) 75%);
+  background-size: 200% 100%;
+  animation: esqueleto-brillo 1.2s ease-in-out infinite;
+}
+@keyframes esqueleto-brillo {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto { animation: none; }
+}
+
+/* ===== Aviso en pantalla (servidor caído, etc.) ===== */
+.franja-aviso {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.8rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgb(234 179 8 / 55%);
+  background: rgb(234 179 8 / 14%);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.franja-aviso .anticon { color: #d99a06; font-size: 1.1rem; }
+:root[data-tema='claro'] .franja-aviso { background: #fff7de; border-color: #e5c15a; color: #5a4300; }
+
+.c-nowrap { white-space: nowrap; }
+
+/* Botones de la barra de filtros: «Filtrar» y «Limpiar» miden lo mismo. */
+:root .filtros-barra > .ant-btn { min-width: 6.4rem; }
+
+/* En el celular los filtros rápidos van en dos columnas, todos del mismo tamaño. */
+@media (max-width: 560px) {
+  .filtros-rapidos { display: grid; grid-template-columns: 1fr 1fr; }
+  .filtro-chip { width: 100%; min-width: 0; }
+}
+
+/* Formularios de dos columnas: la etiqueta va arriba del campo, con aire entre los dos. */
+.config-form-grid > label {
+  display: grid;
+  gap: 0.4rem;
+  align-content: start;
+}
+
+/* Pestañas del ticket: en el celular se deslizan de lado en vez de partirse en dos filas. */
+@media (max-width: 760px) {
+  .pestanas {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pestanas::-webkit-scrollbar { display: none; }
+  .pestanas .ant-btn { flex: 0 0 auto; }
+}
+
+/* Texto secundario debajo del dato principal de una celda. */
+.celda-sub { display: block; color: var(--text-muted); font-size: 0.8rem; }
+
+/* Marca junto al responsable («Necesita técnico»): debajo del nombre, alineada a la izquierda. */
+@media (min-width: 761px) {
+  .tabla-sis td .chip-aparte,
+  .tabla-sis td.c-resp .chip-aparte {
+    display: table;
+    margin: 0.3rem 0 0;
+  }
+}

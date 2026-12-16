@@ -27,7 +27,15 @@ async function armar(opciones: { clave?: string | null; temporal?: boolean } = {
   const busquedas: unknown[] = [];
   const sesiones: string[] = [];
   const avisos: unknown[] = [];
+  const historial: { usuarioId: string; tipo: string; fecha: Date }[] = [];
   const prisma = {
+    historial: {
+      create: async ({ data }: { data: { usuarioId: string; tipo: string } }) => {
+        historial.push({ usuarioId: data.usuarioId, tipo: data.tipo, fecha: new Date() });
+      },
+      findFirst: async ({ where }: { where: { usuarioId: string; tipo: string } }) =>
+        [...historial].reverse().find((fila) => fila.usuarioId === where.usuarioId && fila.tipo === where.tipo) ?? null,
+    },
     usuario: {
       findFirst: async (consulta: { where: Record<string, unknown> }) => {
         busquedas.push(consulta.where);
@@ -94,7 +102,7 @@ async function armar(opciones: { clave?: string | null; temporal?: boolean } = {
       expira,
       usadoEn: null,
     });
-  return { servicio, cuenta, intentos, busquedas, sesiones, avisos, invitar };
+  return { servicio, cuenta, intentos, busquedas, sesiones, avisos, invitar, historial };
 }
 
 const IP = '1.1.1.1';
@@ -139,6 +147,16 @@ describe('ingreso de empresas externas', () => {
     expect(sesiones).toHaveLength(0);
   });
 
+  it('al quinto fallo deja constancia del bloqueo en el historial', async () => {
+    const { servicio, historial } = await armar();
+    for (let i = 0; i < 5; i += 1) {
+      await expect(
+        servicio.entrar({ identificador: 'betina', clave: 'mala', ip: IP, userAgent: '' }),
+      ).rejects.toMatchObject({ status: 401 });
+    }
+    expect(historial.filter((fila) => fila.tipo === 'bloqueo_acceso')).toHaveLength(1);
+  });
+
   it('una cuenta sin clave creada no entra con ninguna', async () => {
     const { servicio } = await armar({ clave: null });
     await expect(
@@ -148,6 +166,22 @@ describe('ingreso de empresas externas', () => {
 
   it('con clave temporal avisa que debe cambiarla', async () => {
     const { servicio } = await armar({ temporal: true });
+    const resultado = await servicio.entrar({ identificador: 'betina', clave: 'Buena2026x', ip: IP, userAgent: '' });
+    expect(resultado.debeCambiarClave).toBe(true);
+  });
+
+  it('una clave temporal vencida ya no sirve', async () => {
+    const { servicio, historial, sesiones } = await armar({ temporal: true });
+    historial.push({ usuarioId: 'u1', tipo: 'clave_temporal', fecha: new Date(Date.now() - 5 * 86_400_000) });
+    await expect(
+      servicio.entrar({ identificador: 'betina', clave: 'Buena2026x', ip: IP, userAgent: '' }),
+    ).rejects.toMatchObject({ status: 401 });
+    expect(sesiones).toHaveLength(0);
+  });
+
+  it('una clave temporal recién entregada sí sirve', async () => {
+    const { servicio, historial } = await armar({ temporal: true });
+    historial.push({ usuarioId: 'u1', tipo: 'clave_temporal', fecha: new Date() });
     const resultado = await servicio.entrar({ identificador: 'betina', clave: 'Buena2026x', ip: IP, userAgent: '' });
     expect(resultado.debeCambiarClave).toBe(true);
   });

@@ -1,5 +1,11 @@
 # Instrucciones para cualquier IA o persona que modifique este proyecto
 
+## PRIMERO: lee `MANUAL_DE_DESARROLLADOR.md`
+
+Antes de tocar código lee [`MANUAL_DE_DESARROLLADOR.md`](./MANUAL_DE_DESARROLLADOR.md): trae el mapa del programa, las reglas, los permisos y el registro de cambios. Vale para cualquier IA (Claude, Copilot, Cursor, ChatGPT, Gemini…) y para cualquier persona.
+
+**Regla obligatoria, con cada cambio (tuyo o de otra persona):** actualiza en el mismo cambio (1) `MANUAL_DE_DESARROLLADOR.md` (sección que corresponda + una línea en «Registro de cambios»), (2) el manual de usuario (`apps/web/src/pages/manual-datos.ts` y luego `npm run manual`) y (3) el manual general `docs/MANUAL-CONFIGURACION.md` (y `docs/railway.md` si hay eventos de log nuevos). Corre `npm run verificar:manuales`. Un cambio sin sus manuales no está terminado.
+
 Proyecto: SIS Tickets (mesa de ayuda TI). Se despliega en Railway con base en Neon (PostgreSQL + Prisma).
 
 ## ALERTA: migraciones de la base de datos → error 502
@@ -17,6 +23,6 @@ Si vas a crear o cambiar migraciones, el esquema (`schema.prisma`), el arranque 
 ## Reglas permanentes del proyecto
 
 - Respuestas y textos para el usuario final: español simple, cortos, sin jerga; modales al centro con el estilo de la página (nunca `confirm`/`alert` del navegador).
-- Cada cambio actualiza el manual de usuario (`apps/web/src/pages/manual-datos.ts` y luego `npm run manual`) y la documentación en `docs/`.
+- Cada cambio actualiza el manual de desarrollador, el manual de usuario (`apps/web/src/pages/manual-datos.ts` y luego `npm run manual`) y la documentación en `docs/` (ver arriba).
 - El log de Railway va en líneas JSON con `level` y `message` (ver `docs/railway.md`).
 - Antes de entregar: `npm run lint`, `npm test`, `npm run build`.

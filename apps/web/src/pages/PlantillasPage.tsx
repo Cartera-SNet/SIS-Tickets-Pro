@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Plantilla = { id: string; nombre: string; contenido: string; idioma: string; estadoAprobacion: string };
 
@@ -20,7 +21,9 @@ export function PlantillasPage() {
   useEffect(() => {
     api<Plantilla[]>('/api/whatsapp/plantillas')
       .then(setFilas)
-      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las plantillas.'));
+      .catch((error: unknown) =>
+        alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las plantillas.'),
+      );
   }, []);
 
   return (
@@ -35,10 +38,10 @@ export function PlantillasPage() {
       </div>
       {filas.length === 0 ? (
         <article className="panel-tarjeta">
-          <div className="vacio-caja">
-            <strong>Sin plantillas</strong>
-            <p>Cuando Meta apruebe plantillas aparecerán aquí con su idioma y estado.</p>
-          </div>
+          <PantallaVacia
+            titulo="Sin plantillas"
+            texto="Cuando Meta apruebe plantillas aparecerán aquí con su idioma y estado."
+          />
         </article>
       ) : (
         <div className="config-plantillas-rejilla">

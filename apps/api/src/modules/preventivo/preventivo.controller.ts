@@ -55,7 +55,13 @@ class DelegadoDto {
 
 function principal(peticion: Request) {
   const usuario = peticion.usuario!;
-  return { id: usuario.id, rol: usuario.rol as RolAcceso, sedeId: usuario.sedeId, niveles: usuario.niveles };
+  return {
+    id: usuario.id,
+    rol: usuario.rol as RolAcceso,
+    sedeId: usuario.sedeId,
+    niveles: usuario.niveles,
+    externa: usuario.externa,
+  };
 }
 
 @Controller('api/preventivo')

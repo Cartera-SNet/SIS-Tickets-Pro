@@ -1,8 +1,17 @@
-import { DownOutlined, EditOutlined, FilterOutlined, SearchOutlined, TeamOutlined } from '@ant-design/icons';
+import {
+  DownOutlined,
+  EditOutlined,
+  FilterOutlined,
+  SearchOutlined,
+  TeamOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import { Button, Input, Modal, Pagination, Popover, Radio, Select, Switch } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { etiquetaEmpresa } from '../ui/empresa';
 import { useAlerta } from '../ui/alerta';
+import { useOrdenTabla } from '../ui/orden';
+import { PantallaVacia } from '../components/PantallaVacia';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -31,6 +40,7 @@ type Usuario = {
 type CatalogoEsculapio = {
   servidores: string[];
   empresas: { servidor: string; cod: string; nombre: string }[];
+  avisos?: { servidoresCaidos: string[]; motivo: string | null };
 };
 
 type OpcionEmpresa = { value: string; label: string; corto: string; title: string };
@@ -64,6 +74,14 @@ export function UsuariosPage() {
       .then(setCatalogo)
       .catch(() => undefined);
   }, []);
+
+  const caidos = catalogo.avisos?.servidoresCaidos ?? [];
+  const avisoCatalogo =
+    caidos.length > 0
+      ? `${caidos.length === 1 ? 'Este servidor no respondió' : 'Estos servidores no respondieron'}: ${caidos.join(', ')}. Sus empresas pueden estar desactualizadas.`
+      : catalogo.avisos?.motivo === 'sin_empresas' || catalogo.avisos?.motivo === 'sin_servidores'
+        ? 'No se pudo actualizar la lista de empresas. Se muestra la última guardada.'
+        : '';
 
   function cargar() {
     const parametros = new URLSearchParams();
@@ -228,7 +246,14 @@ export function UsuariosPage() {
 
   const filtrosActivos = (soloSinRol ? 1 : 0) + (estado !== 'activos' ? 1 : 0);
   const desde = (pagina - 1) * POR_PAGINA;
-  const visibles = usuarios.slice(desde, desde + POR_PAGINA);
+  const { ordenadas, titulo: tituloOrden } = useOrdenTabla(usuarios, {
+    usuario: (fila) => fila.nombre,
+    estado: (fila) => (fila.activo ? 0 : 1),
+    rol: (fila) => fila.rol,
+    servidor: (fila) => (fila.servidoresAsignados ?? []).map((item) => item.servidor).join(', '),
+    empresa: (fila) => fila.sede?.nombre ?? '',
+  });
+  const visibles = ordenadas.slice(desde, desde + POR_PAGINA);
 
   const panelFiltros = (
     <div className="usuarios-filtros">
@@ -257,6 +282,12 @@ export function UsuariosPage() {
           <p>Gestiona el acceso y los permisos del sistema.</p>
         </div>
       </div>
+      {avisoCatalogo ? (
+        <div className="franja-aviso" role="alert">
+          <WarningOutlined aria-hidden />
+          <span>{avisoCatalogo}</span>
+        </div>
+      ) : null}
       <div className="usuarios-barra">
         <Input
           allowClear
@@ -274,26 +305,27 @@ export function UsuariosPage() {
       </div>
       <article className="tabla-caja">
         {usuarios.length === 0 ? (
-          <div className="vacio-caja">
-            <strong>{busqueda || filtrosActivos > 0 ? 'Sin resultados' : 'Sin usuarios'}</strong>
-            <p>
-              {busqueda || filtrosActivos > 0
+          <PantallaVacia
+            titulo={busqueda || filtrosActivos > 0 ? 'Sin resultados' : 'Sin usuarios'}
+            texto={
+              busqueda || filtrosActivos > 0
                 ? 'No hay usuarios con ese filtro.'
-                : 'Cuando existan usuarios aparecerán aquí.'}
-            </p>
-          </div>
+                : 'Cuando existan usuarios aparecerán aquí.'
+            }
+            icono={<TeamOutlined />}
+          />
         ) : (
           <>
             <div className="tabla-scroll">
               <table className="tabla-sis tabla-usuarios tabla-usuarios-tarjetas">
                 <thead>
                   <tr>
-                    <th>Usuario</th>
-                    <th>Estado</th>
-                    <th>Rol</th>
+                    {tituloOrden('usuario', 'Usuario')}
+                    {tituloOrden('estado', 'Estado')}
+                    {tituloOrden('rol', 'Rol')}
                     <th>Niveles de atención</th>
-                    <th>Servidor</th>
-                    <th>Empresa</th>
+                    {tituloOrden('servidor', 'Servidor')}
+                    {tituloOrden('empresa', 'Empresa')}
                     <th className="celda-lapiz">
                       <span className="solo-lector">Acciones</span>
                     </th>

@@ -33,6 +33,8 @@ import { dominioDeCorreo, esDominioPublico, MENSAJES_GOOGLE, motivoSinAcceso, ty
 import {
   celularEstaPermitido,
   datosPreauthEsculapio,
+  ACTIVIDAD_CADA_MS,
+  sesionPorInactividad,
   empresaPermitida,
   evaluarIntento,
   mensajeCredenciales,
@@ -69,6 +71,8 @@ export class AuthService implements OnApplicationBootstrap {
   }) => void;
 
   /** Lo registra el módulo de notificaciones: una persona de empresa externa pidió un enlace nuevo. */
+  /** Se llama cuando una persona deja sus casos abiertos sin responsable (baja o cambio de rol). */
+  alLiberarCasos?: (datos: { persona: string; numeros: string[]; actorId: string }) => void;
   alPedirEnlaceExterno?: (cuenta: { id: string; nombre: string; empresa: string | null }) => void;
 
   /** Al arrancar: deja con mayúscula inicial los nombres que ya estaban guardados (repetible, no daña nada). */
@@ -680,7 +684,7 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async resolver(token: string | null) {
+  async resolver(token: string | null, registrarActividad = true) {
     if (!token) {
       return null;
     }
@@ -700,6 +704,20 @@ export class AuthService implements OnApplicationBootstrap {
       });
       if (!sesion || sesion.expira < new Date() || sesion.usuario.deletedAt || !sesion.usuario.activo) {
         return null;
+      }
+      const ahora = Date.now();
+      const quieta = ahora - sesion.ultimaActividad.getTime();
+      if (sesionPorInactividad(sesion.usuario.rol, quieta)) {
+        await this.prisma.sesion.deleteMany({ where: { id: sesion.id } });
+        registrar('info', 'Sesión cerrada por 24 horas sin uso.', {
+          evento: 'sesion_inactiva',
+          usuario: sesion.usuarioId,
+        });
+        return null;
+      }
+      if (registrarActividad && quieta > ACTIVIDAD_CADA_MS) {
+        // Se anota cada pocos minutos, no en cada petición.
+        await this.prisma.sesion.update({ where: { id: sesion.id }, data: { ultimaActividad: new Date(ahora) } });
       }
       const permisos = await this.prisma.rolPermiso.findMany({
         where: { rol: sesion.usuario.rol },

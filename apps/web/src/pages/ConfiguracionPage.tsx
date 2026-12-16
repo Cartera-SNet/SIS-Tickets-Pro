@@ -5,6 +5,7 @@ import {
   DatabaseOutlined,
   MailOutlined,
   MessageOutlined,
+  HistoryOutlined,
   RobotOutlined,
   TeamOutlined,
 } from '@ant-design/icons';
@@ -14,6 +15,7 @@ import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Fallo = { id: string; nombre: string; reintentos: number; fecha: string };
 
@@ -59,6 +61,12 @@ const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] 
     titulo: 'Agente IA',
     nota: 'Confianza, intentos guiados y privacidad.',
     icono: <RobotOutlined />,
+  },
+  {
+    to: '/configuracion/historial',
+    titulo: 'Historial de cambios',
+    nota: 'Roles, bajas, claves y tickets borrados.',
+    icono: <HistoryOutlined />,
   },
   {
     to: '/configuracion/plantillas',
@@ -136,10 +144,10 @@ export function ConfiguracionPage() {
             <Button onClick={() => void ensayar()}>Encolar un fallo de prueba</Button>
           </div>
           {fallidos.length === 0 ? (
-            <div className="vacio-caja">
-              <strong>No hay trabajos fallidos</strong>
-              <p>Cuando un envío falle aparecerá aquí con sus reintentos.</p>
-            </div>
+            <PantallaVacia
+              titulo="No hay trabajos fallidos"
+              texto="Cuando un envío falle aparecerá aquí con sus reintentos."
+            />
           ) : (
             <div className="tabla-scroll">
               <table className="tabla-sis">

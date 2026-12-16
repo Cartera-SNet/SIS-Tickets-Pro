@@ -8,6 +8,8 @@ import { ETIQUETA_ESTADO, claseAns, claseEstado, claseNivel, etiquetaEstado, res
 import { marcaTecnicoPedido, quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
 import { useBorrarTickets } from '../components/BorrarTicketsModal';
+import { PantallaVacia } from '../components/PantallaVacia';
+import { TablaCargando } from '../components/TablaCargando';
 
 type Ticket = {
   id: string;
@@ -19,10 +21,43 @@ type Ticket = {
   canal: string;
   categoria: string;
   responsableNombre?: string | null;
+  responsableId?: string | null;
+  solicitanteId?: string | null;
   asisEstado?: string | null;
   fechaObjetivoSolucion: string | null;
   actas?: string[];
 };
+
+type Columna = 'numero' | 'titulo' | 'categoria' | 'nivel' | 'responsable' | 'ans' | 'estado';
+type Orden = { columna: Columna; sentido: 'asc' | 'desc' } | null;
+type Guardado = { estado?: string; nivel?: string; canal?: string; orden?: Orden };
+
+const CLAVE_FILTROS = 'sis-filtros-tickets';
+
+/** Lo último que la persona eligió en esta pantalla (filtros y orden). */
+function leerGuardado(usuarioId?: string): Guardado {
+  try {
+    const crudo = window.localStorage.getItem(`${CLAVE_FILTROS}:${usuarioId ?? ''}`);
+    return crudo ? (JSON.parse(crudo) as Guardado) : {};
+  } catch {
+    return {};
+  }
+}
+
+function guardar(usuarioId: string | undefined, valor: Guardado) {
+  try {
+    window.localStorage.setItem(`${CLAVE_FILTROS}:${usuarioId ?? ''}`, JSON.stringify(valor));
+  } catch {
+    // Sin almacenamiento: simplemente no se recuerda.
+  }
+}
+
+const RAPIDOS = [
+  { valor: '', texto: 'Todos' },
+  { valor: 'mios', texto: 'Mis tickets' },
+  { valor: 'vencidos', texto: 'Vencidos' },
+  { valor: 'sin-asignar', texto: 'Sin asignar' },
+] as const;
 
 const CERRADOS = new Set(['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'DESCARTADO', 'CANCELADO']);
 
@@ -34,9 +69,12 @@ export function TicketsPage() {
   const [params, setParams] = useSearchParams();
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const alertar = useAlerta();
-  const [estado, setEstado] = useState<string>();
-  const [nivel, setNivel] = useState<string>();
-  const [canal, setCanal] = useState<string>();
+  const guardado = useMemo(() => leerGuardado(sesion?.id), [sesion?.id]);
+  const [estado, setEstado] = useState<string | undefined>(guardado.estado);
+  const [nivel, setNivel] = useState<string | undefined>(guardado.nivel);
+  const [canal, setCanal] = useState<string | undefined>(guardado.canal);
+  const [orden, setOrden] = useState<Orden>(guardado.orden ?? null);
+  const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '');
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
   const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
@@ -55,6 +93,8 @@ export function TicketsPage() {
     if (texto) consulta.set('q', texto);
     if (texto) consulta.set('limit', '50');
     const qs = consulta.toString();
+    guardar(sesion?.id, { estado: filtros.estado, nivel: filtros.nivel, canal: filtros.canal, orden });
+    setCargando(true);
     api<{ items: Ticket[] }>(`/api/tickets${qs ? `?${qs}` : ''}`)
       .then((cuerpo) => {
         setTickets(cuerpo.items);
@@ -62,18 +102,47 @@ export function TicketsPage() {
       })
       .catch((error: unknown) =>
         alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.'),
-      );
+      )
+      .finally(() => setCargando(false));
   }
 
   useEffect(() => {
     const q = params.get('q');
     if (q !== null) {
       setBusqueda(q);
-      cargar({ q });
+      cargar({ estado, nivel, canal, q });
       return;
     }
-    cargar();
+    cargar({ estado, nivel, canal });
   }, [params]);
+
+  function ordenarPor(columna: Columna) {
+    const siguiente: Orden =
+      orden?.columna !== columna
+        ? { columna, sentido: 'asc' }
+        : orden.sentido === 'asc'
+          ? { columna, sentido: 'desc' }
+          : null;
+    setOrden(siguiente);
+    guardar(sesion?.id, { estado, nivel, canal, orden: siguiente });
+  }
+
+  function limpiarFiltros() {
+    setEstado(undefined);
+    setNivel(undefined);
+    setCanal(undefined);
+    setBusqueda('');
+    guardar(sesion?.id, { orden });
+    setParams({});
+    cargar({});
+  }
+
+  function elegirRapido(valor: string) {
+    const nuevo = new URLSearchParams(params);
+    if (valor) nuevo.set('ver', valor);
+    else nuevo.delete('ver');
+    setParams(nuevo);
+  }
 
   useEffect(() => {
     if (!veBandejaMesa) {
@@ -110,34 +179,85 @@ export function TicketsPage() {
   }, [veBandejaMesa, mostrar, on]);
 
   // Acceso directo desde el inicio: «?ver=vencidos» o «?ver=sin-asignar».
-  const ver = params.get('ver') === 'vencidos' || params.get('ver') === 'sin-asignar' ? params.get('ver') : null;
+  const verParam = params.get('ver');
+  const ver = verParam === 'vencidos' || verParam === 'sin-asignar' || verParam === 'mios' ? verParam : null;
+  const esMio = (ticket: Ticket) =>
+    Boolean(sesion?.id) && (ticket.responsableId === sesion?.id || ticket.solicitanteId === sesion?.id);
+  const esVencido = (ticket: Ticket) =>
+    !CERRADOS.has(ticket.estado) &&
+    ticket.fechaObjetivoSolucion !== null &&
+    new Date(ticket.fechaObjetivoSolucion).getTime() <= Date.now();
+  const esSinAsignar = (ticket: Ticket) => !CERRADOS.has(ticket.estado) && !ticket.responsableNombre;
+  const cuenta = {
+    mios: tickets.filter(esMio).length,
+    vencidos: tickets.filter(esVencido).length,
+    'sin-asignar': tickets.filter(esSinAsignar).length,
+  };
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
-    const ahora = Date.now();
     const base =
       ver === 'vencidos'
-        ? tickets.filter(
-            (ticket) =>
-              !CERRADOS.has(ticket.estado) &&
-              ticket.fechaObjetivoSolucion !== null &&
-              new Date(ticket.fechaObjetivoSolucion).getTime() <= ahora,
-          )
+        ? tickets.filter(esVencido)
         : ver === 'sin-asignar'
-          ? tickets.filter((ticket) => !CERRADOS.has(ticket.estado) && !ticket.responsableNombre)
-          : tickets;
-    if (!q) return base;
-    return base.filter(
-      (ticket) =>
-        ticket.numero.toLowerCase().includes(q) ||
-        ticket.titulo.toLowerCase().includes(q) ||
-        (ticket.categoria ?? '').toLowerCase().includes(q) ||
-        quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })
-          .toLowerCase()
-          .includes(q) ||
-        (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
-        (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
+          ? tickets.filter(esSinAsignar)
+          : ver === 'mios'
+            ? tickets.filter(esMio)
+            : tickets;
+    const filtrados = !q
+      ? base
+      : base.filter(
+          (ticket) =>
+            ticket.numero.toLowerCase().includes(q) ||
+            ticket.titulo.toLowerCase().includes(q) ||
+            (ticket.categoria ?? '').toLowerCase().includes(q) ||
+            quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })
+              .toLowerCase()
+              .includes(q) ||
+            (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
+            (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
+        );
+    if (!orden) return filtrados;
+    const valor = (ticket: Ticket): string | number => {
+      switch (orden.columna) {
+        case 'numero':
+          return ticket.numero;
+        case 'titulo':
+          return ticket.titulo.toLowerCase();
+        case 'categoria':
+          return (ticket.categoria ?? '').toLowerCase();
+        case 'nivel':
+          return ticket.nivel;
+        case 'responsable':
+          return (ticket.responsableNombre ?? '').toLowerCase();
+        case 'ans':
+          return ticket.fechaObjetivoSolucion ? new Date(ticket.fechaObjetivoSolucion).getTime() : Infinity;
+        default:
+          return etiquetaEstado(ticket.estado, ticket.estadoNombre).toLowerCase();
+      }
+    };
+    const factor = orden.sentido === 'asc' ? 1 : -1;
+    return [...filtrados].sort((a, b) => {
+      const x = valor(a);
+      const y = valor(b);
+      return (x < y ? -1 : x > y ? 1 : 0) * factor;
+    });
+  }, [tickets, busqueda, ver, orden, sesion?.id]);
+
+  const hayFiltros = Boolean(estado || nivel || canal || busqueda.trim());
+
+  function encabezado(columna: Columna, texto: string) {
+    const activo = orden?.columna === columna;
+    return (
+      <th key={columna} aria-sort={activo ? (orden?.sentido === 'asc' ? 'ascending' : 'descending') : 'none'}>
+        <button type="button" className="th-orden" onClick={() => ordenarPor(columna)}>
+          {texto}
+          <span className="th-flecha" aria-hidden="true">
+            {activo ? (orden?.sentido === 'asc' ? '▲' : '▼') : '↕'}
+          </span>
+        </button>
+      </th>
     );
-  }, [tickets, busqueda, ver]);
+  }
 
   const abiertos = tickets.filter((ticket) => !CERRADOS.has(ticket.estado)).length;
   const puedeCrear = sesion?.permisos.includes('tickets.crear');
@@ -204,31 +324,48 @@ export function TicketsPage() {
         <Button type="primary" onClick={() => cargar({ estado, nivel, canal, q: busqueda })}>
           Filtrar
         </Button>
+        {hayFiltros && <Button onClick={limpiarFiltros}>Limpiar</Button>}
       </div>
 
-      {ver && (
-        <div className="filtro-rapido">
-          <span>
-            Mostrando solo: <strong>{ver === 'vencidos' ? 'tickets vencidos' : 'tickets sin asignar'}</strong> (
-            {visibles.length})
-          </span>
-          <Button size="small" onClick={() => setParams({})}>
-            Ver todos
-          </Button>
-        </div>
-      )}
+      <div className="filtros-rapidos" role="group" aria-label="Ver rápido">
+        {RAPIDOS.map((opcion) => {
+          const activo = (ver ?? '') === opcion.valor;
+          const numero = opcion.valor ? cuenta[opcion.valor] : tickets.length;
+          return (
+            <button
+              key={opcion.valor || 'todos'}
+              type="button"
+              className={`filtro-chip${activo ? ' filtro-chip-activo' : ''}`}
+              aria-pressed={activo}
+              onClick={() => elegirRapido(opcion.valor)}
+            >
+              {opcion.texto}
+              <span className="filtro-chip-numero">{numero}</span>
+            </button>
+          );
+        })}
+      </div>
 
       <article className="tabla-caja">
-        {visibles.length === 0 && (
-          <div className="vacio-caja">
-            <strong>No hay casos con estos filtros</strong>
-            <p>Prueba limpiar la búsqueda o crea un ticket nuevo.</p>
-            {puedeCrear && (
-              <Button type="primary" onClick={() => navigate('/tickets/nuevo')}>
-                + Nuevo ticket
-              </Button>
-            )}
-          </div>
+        {cargando && tickets.length === 0 && <TablaCargando columnas={6} />}
+        {!cargando && visibles.length === 0 && (
+          <PantallaVacia
+            titulo={hayFiltros || ver ? 'No hay casos con estos filtros' : 'Todavía no hay tickets'}
+            texto={hayFiltros || ver ? 'Prueba limpiar la búsqueda y los filtros.' : undefined}
+            accion={
+              hayFiltros || ver
+                ? {
+                    texto: 'Limpiar filtros',
+                    alPulsar: () => {
+                      limpiarFiltros();
+                      elegirRapido('');
+                    },
+                  }
+                : puedeCrear
+                  ? { texto: '+ Nuevo ticket', alPulsar: () => navigate('/tickets/nuevo') }
+                  : undefined
+            }
+          />
         )}
         {puedeBorrar && visibles.length > 0 && (
           <div className="borrar-barra">
@@ -257,14 +394,14 @@ export function TicketsPage() {
                       />
                     </th>
                   )}
-                  <th>Ticket</th>
-                  <th>Asunto</th>
-                  <th>Categoría</th>
-                  <th>Nivel</th>
+                  {encabezado('numero', 'Ticket')}
+                  {encabezado('titulo', 'Asunto')}
+                  {encabezado('categoria', 'Categoría')}
+                  {encabezado('nivel', 'Nivel')}
                   <th>Canal</th>
-                  <th>Responsable</th>
-                  <th>ANS</th>
-                  <th>Estado</th>
+                  {encabezado('responsable', 'Responsable')}
+                  {encabezado('ans', 'ANS')}
+                  {encabezado('estado', 'Estado')}
                 </tr>
               </thead>
               <tbody>

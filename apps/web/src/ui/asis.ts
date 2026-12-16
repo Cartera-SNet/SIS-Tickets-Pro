@@ -14,7 +14,7 @@ export function enMayusculas(texto: string): string {
 
 /** Marca para el administrador cuando la persona ya espera a un técnico; si no, nada. */
 export function marcaTecnicoPedido(asisEstado?: string | null): string | null {
-  if (asisEstado === 'TECNICO_SOLICITADO') return 'Pidió técnico';
+  if (asisEstado === 'TECNICO_SOLICITADO') return 'Necesita técnico';
   if (asisEstado === 'DERIVADO') return 'Necesita técnico';
   return null;
 }

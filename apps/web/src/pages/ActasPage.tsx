@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { Link } from 'react-router-dom';
 import { mostrarAlerta } from '../ui/alerta';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Acta = {
   id: string;
@@ -169,7 +170,7 @@ export function ActasPage() {
             ))}
           </tbody>
         </table>
-        {visibles.length === 0 && <p className="vacio-suave">No hay actas con este filtro.</p>}
+        {visibles.length === 0 && <PantallaVacia titulo="No hay actas con este filtro." />}
       </article>
 
       <Form className="panel-tarjeta" layout="vertical" onFinish={generar} style={{ maxWidth: 640 }}>

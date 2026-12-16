@@ -4,6 +4,7 @@ import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
+import { PantallaVacia } from '../components/PantallaVacia';
 
 type Fila = {
   evento: string;
@@ -54,8 +55,8 @@ export function MatrizPage() {
         <div>
           <h1>Matriz de avisos</h1>
           <p>
-            Define por evento si se notifica por web, WhatsApp o correo. Quien no tiene celular verificado recibe por web
-            y correo lo que iba a WhatsApp.
+            Define por evento si se notifica por web, WhatsApp o correo. Quien no tiene celular verificado recibe por
+            web y correo lo que iba a WhatsApp.
           </p>
         </div>
         <Button type="primary" loading={guardando} onClick={() => void guardar()}>
@@ -109,12 +110,7 @@ export function MatrizPage() {
               </tbody>
             </table>
           </div>
-          {filas.length === 0 && (
-            <div className="vacio-caja">
-              <strong>Sin eventos</strong>
-              <p>La matriz aún no tiene filas cargadas.</p>
-            </div>
-          )}
+          {filas.length === 0 && <PantallaVacia titulo="Sin eventos" texto="La matriz aún no tiene filas cargadas." />}
         </div>
       </article>
     </section>

@@ -23,6 +23,28 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
         }),
       );
     };
+    this.auth.alLiberarCasos = (datos) => {
+      const dia = new Date().toISOString().slice(0, 10);
+      const lista = datos.numeros.slice(0, 5).join(', ') + (datos.numeros.length > 5 ? '…' : '');
+      void this.avisos
+        .idsAdministradores()
+        .then((admins) =>
+          this.avisos.avisar({
+            evento: 'casos_liberados',
+            usuarios: admins,
+            titulo: `${datos.numeros.length} caso(s) sin técnico`,
+            cuerpo: `${datos.persona} ya no atiende. Quedaron sin asignar: ${lista}. Asígnalos a otro técnico.`,
+            clave: (destino) => `casos_liberados:${datos.actorId}:${dia}:${datos.numeros.length}:${destino}`,
+            enlace: '/tickets/asignacion',
+          }),
+        )
+        .catch((error) =>
+          registrar('warn', 'No se pudo avisar a los administradores de los casos que quedaron sin técnico.', {
+            evento: 'aviso_casos_liberados_fallo',
+            causa: describirError(error).mensaje,
+          }),
+        );
+    };
     this.auth.alPedirEnlaceExterno = (cuenta) => {
       const dia = new Date().toISOString().slice(0, 10);
       void this.avisos

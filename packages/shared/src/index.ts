@@ -65,6 +65,7 @@ export const PERMISOS = [
   'actas.firmar',
   'preventivo.ejecutar',
   'reportes.ver',
+  'reportes.globales',
   'catalogos.editar',
   'usuarios.administrar',
   'configuracion.editar',
@@ -88,6 +89,7 @@ export const PERMISOS_SOLO_DEL_GRUPO: readonly Permiso[] = [
   'catalogos.editar',
   'usuarios.administrar',
   'tickets.borrar',
+  'reportes.globales',
 ];
 
 /** Los permisos que de verdad le tocan a la persona según venga del grupo o de una empresa externa. */
