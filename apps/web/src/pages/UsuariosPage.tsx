@@ -4,7 +4,6 @@ import {
   FilterOutlined,
   SearchOutlined,
   TeamOutlined,
-  WarningOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, Pagination, Popover, Radio, Select, Switch } from 'antd';
 import { useEffect, useRef, useState } from 'react';
@@ -40,7 +39,6 @@ type Usuario = {
 type CatalogoEsculapio = {
   servidores: string[];
   empresas: { servidor: string; cod: string; nombre: string }[];
-  avisos?: { servidoresCaidos: string[]; motivo: string | null };
 };
 
 type OpcionEmpresa = { value: string; label: string; corto: string; title: string };
@@ -74,14 +72,6 @@ export function UsuariosPage() {
       .then(setCatalogo)
       .catch(() => undefined);
   }, []);
-
-  const caidos = catalogo.avisos?.servidoresCaidos ?? [];
-  const avisoCatalogo =
-    caidos.length > 0
-      ? `${caidos.length === 1 ? 'Este servidor no respondió' : 'Estos servidores no respondieron'}: ${caidos.join(', ')}. Sus empresas pueden estar desactualizadas.`
-      : catalogo.avisos?.motivo === 'sin_empresas' || catalogo.avisos?.motivo === 'sin_servidores'
-        ? 'No se pudo actualizar la lista de empresas. Se muestra la última guardada.'
-        : '';
 
   function cargar() {
     const parametros = new URLSearchParams();
@@ -282,12 +272,6 @@ export function UsuariosPage() {
           <p>Gestiona el acceso y los permisos del sistema.</p>
         </div>
       </div>
-      {avisoCatalogo ? (
-        <div className="franja-aviso" role="alert">
-          <WarningOutlined aria-hidden />
-          <span>{avisoCatalogo}</span>
-        </div>
-      ) : null}
       <div className="usuarios-barra">
         <Input
           allowClear

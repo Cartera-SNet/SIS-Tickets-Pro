@@ -33,9 +33,16 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
   const [opciones, setOpciones] = useState<EmpresaOpcion[]>([]);
   const [clave, setClave] = useState('');
   const usuarioId = sesion?.id;
+  const esAdministrador = sesion?.rol === 'ADMINISTRADOR';
 
   useEffect(() => {
     if (!usuarioId) return;
+    // El administrador siempre ve todas las empresas: no hay nada que elegir.
+    if (esAdministrador) {
+      setOpciones([]);
+      setClave('');
+      return;
+    }
     let vivo = true;
     api<EmpresaOpcion[]>('/api/catalogos/empresas-activas')
       .then((lista) => {
@@ -53,7 +60,7 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
     return () => {
       vivo = false;
     };
-  }, [usuarioId]);
+  }, [usuarioId, esAdministrador]);
 
   const cambiar = useCallback(
     (nuevo: string) => {

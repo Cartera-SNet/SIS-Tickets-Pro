@@ -78,7 +78,7 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
 - Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
-- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda. Los administradores no necesitan elegir: siempre ven todas las empresas.
 
 ### ASIS en su ticket
 
@@ -159,6 +159,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 - Es la lista de equipos de cada empresa: placa, serial, tipo, área y los demás datos. Toque una fila para ver todos los campos.
 - El inventario es la base del mantenimiento preventivo: si un equipo no está aquí, no se puede programar.
+- Puede consultar la lista de equipos, registrar uno nuevo y cargar equipos desde un Excel en la pestaña «Importar Excel» (elija el archivo, revise cómo se emparejan las columnas y toque «Confirmar importación»). El esquema del formulario y el cambio de sus columnas los maneja el administrador.
 
 ### Mantenimiento preventivo
 
@@ -175,7 +176,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
 - Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
-- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda. Los administradores no necesitan elegir: siempre ven todas las empresas.
 
 ### ASIS, su asistente de TI
 
@@ -298,7 +299,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.
 - La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos.
 - Solo le avisamos de lo que de verdad necesita: un caso que le asignan, una respuesta en un ticket suyo, un caso por vencer o una solución para confirmar. Los mensajes seguidos de un mismo ticket llegan como un solo aviso («Mensajes nuevos en MA-0030»). No hay aviso por haber creado un ticket, por quién lo atiende ni por cambios de nivel: eso lo ve dentro del ticket.
-- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda.
+- Si tiene varias empresas, junto a su nombre (arriba) puede elegir la «Empresa activa». Cada empresa sale con su código, por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»: aunque se llamen parecido, son empresas distintas. Inicio, Tickets, Asignación, Inventario, Mantenimiento preventivo, Actas y Reportes muestran solo lo de esa empresa; «Todas» las muestra todas. En el celular la lista sale arriba de la pantalla. La opción se recuerda. Los administradores no necesitan elegir: siempre ven todas las empresas.
 
 ### ASIS, su asistente de TI
 

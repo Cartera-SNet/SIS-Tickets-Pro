@@ -1,3 +1,5 @@
+import { CameraOutlined } from '@ant-design/icons';
+import { BotonArchivo } from '../ui/BotonArchivo';
 import { Button } from 'antd';
 import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
@@ -69,10 +71,12 @@ export function OrdenPreventivaPage() {
               {item.unidad ? ` · ${item.unidad}` : ''}
             </label>
             {item.tipo === 'foto' ? (
-              <input
-                type="file"
+              <BotonArchivo
+                texto={fotos[item.id] ? 'Cambiar foto' : 'Tomar o elegir foto'}
                 accept="image/*"
-                onChange={() => setFotos((actual) => ({ ...actual, [item.id]: true }))}
+                icono={<CameraOutlined />}
+                tamano="small"
+                onArchivo={() => setFotos((actual) => ({ ...actual, [item.id]: true }))}
               />
             ) : (
               <input

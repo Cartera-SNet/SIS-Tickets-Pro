@@ -122,6 +122,10 @@ export function App() {
           marginSM: e(10),
           marginMD: e(14),
           lineHeight: 1.5,
+          // Sin recuadro de foco al seleccionar u oprimir un control.
+          lineWidthFocus: 0,
+          controlOutlineWidth: 0,
+          controlOutline: 'transparent',
         },
         components: {
           Button: {

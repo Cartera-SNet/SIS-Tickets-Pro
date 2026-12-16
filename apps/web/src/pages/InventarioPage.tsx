@@ -1,3 +1,4 @@
+import { BotonArchivo } from '../ui/BotonArchivo';
 import { Button, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
@@ -289,7 +290,7 @@ export function InventarioPage() {
             esquemaId,
             mapeo,
             filas: preview.filas,
-            guardarMapeo: true,
+            guardarMapeo: puedeEditar,
           },
         },
       );
@@ -367,9 +368,11 @@ export function InventarioPage() {
         <Button type={vista === 'equipos' ? 'primary' : 'default'} onClick={() => setVista('equipos')}>
           Equipos
         </Button>
-        <Button type={vista === 'esquema' ? 'primary' : 'default'} onClick={() => setVista('esquema')}>
-          Esquema / formulario
-        </Button>
+        {puedeEditar && (
+          <Button type={vista === 'esquema' ? 'primary' : 'default'} onClick={() => setVista('esquema')}>
+            Esquema / formulario
+          </Button>
+        )}
         <Button type={vista === 'importar' ? 'primary' : 'default'} onClick={() => setVista('importar')}>
           Importar Excel
         </Button>
@@ -691,21 +694,15 @@ export function InventarioPage() {
           <h2>Importar Excel</h2>
           <p>
             Prioriza la hoja <strong>Datos</strong> (inventario TI). Detecta la fila real de encabezados y propone el
-            mapeo. Si el esquema no coincide, aplica las columnas del Excel al esquema de la empresa.
+            mapeo.
+            {puedeEditar ? ' Si el esquema no coincide, aplica las columnas del Excel al esquema de la empresa.' : ''}
           </p>
-          {!puedeEditar ? (
-            <p>Necesitas permiso de catálogos para importar.</p>
-          ) : (
-            <>
-              <input
-                type="file"
+          <>
+              <BotonArchivo
+                texto="Elegir archivo Excel"
                 accept=".xlsx,.xls,.csv"
-                aria-label="Archivo Excel de inventario"
-                onChange={(evento) => {
-                  const archivo = evento.target.files?.[0];
-                  if (archivo) void previsualizarExcel(archivo);
-                  evento.target.value = '';
-                }}
+                ariaLabel="Archivo Excel de inventario"
+                onArchivo={(archivo) => void previsualizarExcel(archivo)}
               />
               {preview && (
                 <>
@@ -720,19 +717,21 @@ export function InventarioPage() {
                         if (archivoExcel) void previsualizarExcel(archivoExcel, { hoja: valor });
                       }}
                     />
-                    <Button
-                      loading={guardando}
-                      onClick={() => {
-                        if (archivoExcel) {
-                          void previsualizarExcel(archivoExcel, {
-                            hoja: hojaExcel || preview.hojaUsada,
-                            reemplazarEsquema: true,
-                          });
-                        }
-                      }}
-                    >
-                      Aplicar columnas del Excel al esquema
-                    </Button>
+                    {puedeEditar && (
+                      <Button
+                        loading={guardando}
+                        onClick={() => {
+                          if (archivoExcel) {
+                            void previsualizarExcel(archivoExcel, {
+                              hoja: hojaExcel || preview.hojaUsada,
+                              reemplazarEsquema: true,
+                            });
+                          }
+                        }}
+                      >
+                        Aplicar columnas del Excel al esquema
+                      </Button>
+                    )}
                   </div>
                   <p style={{ marginTop: 12 }}>
                     Hoja <strong>{preview.hojaUsada}</strong> · encabezados en fila {preview.filaEncabezado} ·{' '}
@@ -775,8 +774,7 @@ export function InventarioPage() {
                   </Button>
                 </>
               )}
-            </>
-          )}
+          </>
         </article>
       )}
     </section>

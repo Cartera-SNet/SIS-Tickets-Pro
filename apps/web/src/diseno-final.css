@@ -850,3 +850,216 @@ th[aria-sort='descending'] .th-flecha { opacity: 1; }
     font-weight: 600;
   }
 }
+
+/* ============================================================================
+ * Sin recuadro de foco: al elegir, oprimir o escribir en un control no se dibuja
+ * ningún cuadro ni anillo verde alrededor (en ningún control del programa).
+ * ============================================================================ */
+:root { --ctl-anillo: none; }
+:root *:focus,
+:root *:focus-visible,
+:root .ant-btn:focus-visible,
+:root .ant-menu-item:focus-visible,
+:root button:focus-visible,
+:root a:focus-visible {
+  outline: none !important;
+}
+:root:root:root .ant-btn:focus,
+:root:root:root .ant-btn:focus-visible,
+:root:root:root .ant-btn:active,
+:root:root:root .ant-select-focused .ant-select-selector,
+:root:root:root .ant-select-open .ant-select-selector,
+:root:root:root .ant-input:focus,
+:root:root:root .ant-input-affix-wrapper-focused,
+:root:root:root .ant-input-number-focused,
+:root:root:root .ant-picker-focused,
+:root:root:root .ant-checkbox-input:focus + .ant-checkbox-inner,
+:root:root:root .ant-switch:focus,
+:root:root:root .ant-radio-input:focus + .ant-radio-inner,
+:root:root:root .filtro-chip:focus-visible,
+:root:root:root .kpi-boton:focus-visible,
+:root:root:root .zona-boton:focus-visible,
+:root:root:root .elegir-empresa-opcion:focus-visible,
+:root:root:root .aviso-fila-boton:focus-visible,
+:root:root:root .calendario-dia-activo:focus-visible,
+:root:root:root .th-orden:focus-visible {
+  box-shadow: none !important;
+  outline: none !important;
+}
+/* Los campos mantienen su borde normal al escribir (sin pasar a verde). */
+:root:root:root :is(.contenido-app, .ant-modal, .ant-drawer, .ant-popover) :is(
+    .ant-select-focused .ant-select-selector,
+    .ant-select-open .ant-select-selector,
+    .ant-input:focus,
+    .ant-input-affix-wrapper-focused,
+    .ant-picker-focused
+  ) {
+  border-color: var(--ctl-borde) !important;
+}
+
+/* ============================================================================
+ * Cabecera: una sola franja compacta con aire arriba y abajo, para que ni el nombre
+ * ni la campanita (con su numerito) toquen el borde de la ventana del navegador.
+ * ============================================================================ */
+body:has(.shell-app) {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+}
+.shell-app.ant-layout,
+.shell-principal.ant-layout {
+  height: 100dvh;
+  max-height: 100dvh;
+}
+:root:root .cabecera-app {
+  height: 4.2rem !important;
+  padding-block: 0.6rem !important;
+  align-items: center;
+  overflow: visible;
+}
+:root .cabecera-acciones {
+  align-items: center;
+  gap: 0.5rem;
+}
+:root .cabecera-acciones > .ant-badge,
+:root .cabecera-acciones > .ant-btn,
+:root .cabecera-acciones > .cabecera-logo-empresa,
+:root .cabecera-acciones > .quien-chip {
+  flex: 0 0 auto;
+}
+:root:root .cabecera-icono,
+:root:root .cabecera-acciones > .ant-btn:last-child,
+:root .cabecera-logo-empresa {
+  width: auto;
+  height: 2.5rem;
+}
+:root:root .cabecera-icono {
+  width: 2.5rem;
+  min-width: 2.5rem;
+  padding: 0;
+}
+:root .cabecera-acciones .ant-badge .ant-badge-count {
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.28rem;
+  font-size: 0.68rem;
+  line-height: 1.05rem;
+  transform: translate(35%, -35%);
+  box-shadow: 0 0 0 2px var(--bg-card, #fff);
+}
+:root .quien-chip {
+  height: 2.5rem;
+  box-sizing: border-box;
+  gap: 0.55rem;
+  padding: 0 0.9rem 0 0.25rem;
+  max-width: 24rem;
+}
+:root .quien-chip .ant-avatar {
+  width: 2rem;
+  height: 2rem;
+  min-width: 2rem;
+  line-height: 2rem;
+  font-size: 0.78rem;
+  flex: 0 0 auto;
+}
+:root .quien {
+  min-width: 0;
+  gap: 0.05rem;
+  line-height: 1.1;
+}
+:root .quien strong {
+  font-size: 0.84rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root .quien span.quien-linea {
+  font-size: 0.72rem;
+  line-height: 1.1;
+}
+:root .quien-linea .selector-empresa.ant-select,
+:root .quien-linea .selector-empresa.ant-select.ant-select-sm {
+  height: 1rem;
+  line-height: 1rem;
+  min-width: 7.5rem;
+  max-width: 14rem;
+}
+:root .quien-linea .selector-empresa .ant-select-selector {
+  height: 1rem !important;
+  line-height: 1rem !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+:root .quien-linea .selector-empresa .ant-select-selection-item {
+  font-size: 0.72rem;
+  line-height: 1rem !important;
+}
+:root .quien-linea .selector-empresa .ant-select-arrow {
+  font-size: 0.6rem;
+}
+@media (max-width: 760px) {
+  :root:root .cabecera-app {
+    height: 3.9rem !important;
+  }
+  :root .quien-chip {
+    padding: 0;
+    width: 2.5rem;
+    justify-content: center;
+  }
+}
+
+/* ============================================================================
+ * Botón para elegir archivos: mismo estilo que los demás botones del programa.
+ * ============================================================================ */
+.selector-archivo {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+.selector-archivo-entrada {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.selector-archivo-nombre {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 18rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 0.84rem;
+}
+/* Respaldo: cualquier selector de archivos nativo que quede en el programa se ve igual que un botón. */
+input[type='file'] {
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.86rem;
+}
+input[type='file']::file-selector-button {
+  margin-right: 0.7rem;
+  padding: 0.42rem 1rem;
+  border: 1px solid var(--ctl-borde);
+  border-radius: var(--ctl-radio);
+  background: var(--ctl-fondo);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
+}
+input[type='file']::file-selector-button:hover {
+  border-color: var(--ctl-borde-sobre);
+  background: var(--ctl-fondo-sobre);
+}
