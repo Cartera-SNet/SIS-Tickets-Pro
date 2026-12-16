@@ -367,3 +367,19 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Qué filtra:** Inicio, Tickets y Asignación muestran solo los tickets de esa empresa. Los tickets creados antes de este cambio no tienen empresa guardada: salen en todas las empresas de su sede.
 - **Nuevo ticket:** si la persona tiene más de una empresa, elige para cuál; si no elige, queda la empresa con la que entró.
 - **Despliegue:** hay una migración nueva (`20261216120000_tickets_empresa`, 3 columnas e índice en `tickets`); corre sola al desplegar. No hay variables nuevas en Railway.
+
+## 32. «Nuevo ticket»: elegir la empresa del servidor
+
+- Al entrar con Esculapio, el sistema guarda las empresas que la persona tiene en ese servidor. En «Nuevo ticket» sale la lista «Empresa» si tiene más de una; viene marcada la que usó para entrar.
+- Si el administrador le asignó empresas a la persona, solo salen esas.
+- Quien ya tenía la sesión abierta no ve la lista hasta que cierre sesión y vuelva a entrar.
+- **Despliegue:** migración nueva `20261216140000_sesiones_empresas_esculapio` (una columna en `sesiones`); corre sola. No hay variables nuevas en Railway.
+
+## 33. Avisos: ventana clara para solicitante, técnico y administrador
+
+- **Solicitante:** cuando le asignan su ticket (o le cambian el técnico) le llega un aviso y sale la ventana «Tu solicitud ya fue asignada», con el número del ticket, el asunto y quién lo atiende. Antes solo se avisaba al técnico.
+- **Técnico:** «Te asignaron un ticket», con el número, el asunto y la empresa.
+- **Administrador:** «Un caso espera técnico», con el número, el asunto, quién lo pidió y qué hacer.
+- Cada tipo de aviso tiene su icono, su color y un botón con lo que hace («Ver mi solicitud», «Abrir ticket», «Asignar técnico»). La lista de tipos está en `apps/web/src/ui/aviso-tipo.ts`.
+- **Matriz de notificaciones:** hay un evento nuevo, `solicitud_asignada` (solo web por defecto). Una matriz ya guardada lo recibe sola.
+- **Despliegue:** no hay migración ni variables nuevas en Railway.

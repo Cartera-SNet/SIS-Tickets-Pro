@@ -2,9 +2,9 @@ import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida } from './ma
 
 describe('matriz de avisos', () => {
   it('trae los eventos de la sección 9, el aviso de firma rechazada y los de técnico y usuario nuevo', () => {
-    expect(MATRIZ_DEFECTO).toHaveLength(18);
+    expect(MATRIZ_DEFECTO).toHaveLength(19);
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toEqual(
-      expect.arrayContaining(['tecnico_solicitado', 'usuario_nuevo']),
+      expect.arrayContaining(['tecnico_solicitado', 'solicitud_asignada', 'usuario_nuevo']),
     );
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toContain('firma_rechazada');
     expect(MATRIZ_DEFECTO.map((fila) => fila.evento)).toContain('whatsapp_fallo');
@@ -38,7 +38,9 @@ describe('matriz de avisos', () => {
   });
 
   it('acepta una matriz guardada antes de los avisos de técnico solicitado y usuario nuevo', () => {
-    const antigua = MATRIZ_DEFECTO.filter((fila) => !['tecnico_solicitado', 'usuario_nuevo'].includes(fila.evento));
+    const antigua = MATRIZ_DEFECTO.filter(
+      (fila) => !['tecnico_solicitado', 'solicitud_asignada', 'usuario_nuevo'].includes(fila.evento),
+    );
     expect(matrizValida(antigua)).toBe(true);
     const completa = completarMatriz(antigua);
     expect(completa.find((fila) => fila.evento === 'tecnico_solicitado')?.web).toBe('si');

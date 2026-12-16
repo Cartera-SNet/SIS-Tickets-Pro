@@ -134,6 +134,7 @@ export class AvisosService {
         const enlace = entrada.enlace ?? (entrada.ticketId ? `/tickets/${entrada.ticketId}?tab=hilo` : undefined);
         this.tiempo.emitir(persona.id, 'notificacion', {
           id: aviso.id,
+          evento: clave ?? entrada.evento,
           titulo: entrada.titulo,
           cuerpo: entrada.cuerpo,
           ticketId: entrada.ticketId,

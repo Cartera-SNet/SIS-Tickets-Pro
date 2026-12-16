@@ -13,6 +13,7 @@ declare module 'express-serve-static-core' {
       empresaNombre?: string | null;
       empresaCodigo?: string | null;
       empresaServidor?: string | null;
+      empresasDisponibles?: { servidor: string; cod: string; nombre: string }[];
       externa?: boolean;
       debeCambiarClave?: boolean;
       permisos: string[];

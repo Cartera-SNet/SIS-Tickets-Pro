@@ -224,7 +224,11 @@ export class TicketsController {
   @Get('empresas-para-crear')
   @CualquierPermiso('tickets.crear')
   empresasParaCrear(@Req() peticion: Request) {
-    return this.tickets.empresasPermitidasParaCrear(peticion.usuario!.id, empresaDeLaSesion(peticion));
+    return this.tickets.empresasPermitidasParaCrear(
+      peticion.usuario!.id,
+      empresaDeLaSesion(peticion),
+      peticion.usuario!.empresasDisponibles ?? [],
+    );
   }
 
   @Get('asignacion/carga')
@@ -425,6 +429,7 @@ export class TicketsController {
         asisAtiende: peticion.usuario!.rol === 'SOLICITANTE',
       },
       empresaDeLaSesion(peticion),
+      peticion.usuario!.empresasDisponibles ?? [],
     );
   }
 

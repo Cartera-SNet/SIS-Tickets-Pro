@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button, Modal } from 'antd';
-import { BellFilled } from '@ant-design/icons';
+import { describirAviso } from './aviso-tipo';
+import { ICONOS_AVISO } from './iconos-aviso';
 import { tocarTimbreNotificacion } from './timbre';
 
 export type AvisoEnModal = {
   id?: string;
+  /** Identificador del tipo de aviso (por ejemplo «asignado:…»): define el icono y el título claro. */
+  evento?: string;
   titulo: string;
   cuerpo?: string;
   /** Ruta que abre el botón «Abrir». */
@@ -51,6 +54,7 @@ export function AvisoModalProvider({ children }: { children: ReactNode }) {
 
   const valor = useMemo(() => ({ notificar }), [notificar]);
   const actual = cola[0];
+  const descrito = actual ? describirAviso(actual) : null;
 
   function cerrarActual() {
     setCola((fila) => fila.slice(1));
@@ -62,26 +66,20 @@ export function AvisoModalProvider({ children }: { children: ReactNode }) {
       <Modal
         open={Boolean(actual)}
         centered
+        closable={false}
         maskClosable={false}
         width={440}
         className="modal-aviso"
         zIndex={1200}
         onCancel={cerrarActual}
-        title={
-          <span className="modal-aviso-titulo">
-            <BellFilled aria-hidden="true" /> Nueva notificación
-            {cola.length > 1 ? <em>{cola.length - 1} más en espera</em> : null}
-          </span>
-        }
+        title={null}
         footer={
           <div className="modal-aviso-pie">
             {cola.length > 1 ? (
               <Button type="link" onClick={() => setCola([])}>
                 Cerrar todas
               </Button>
-            ) : (
-              <span />
-            )}
+            ) : null}
             <span>
               <Button onClick={cerrarActual}>Cerrar</Button>
               {actual?.href ? (
@@ -94,17 +92,36 @@ export function AvisoModalProvider({ children }: { children: ReactNode }) {
                     navigate(destino);
                   }}
                 >
-                  {actual.accion ?? 'Abrir'}
+                  {descrito && descrito.tipo !== 'general' ? descrito.accion : (actual.accion ?? 'Abrir')}
                 </Button>
               ) : null}
             </span>
           </div>
         }
       >
-        {actual ? (
-          <div className="modal-aviso-cuerpo" role="alert" aria-live="assertive">
-            <strong>{actual.titulo}</strong>
-            {actual.cuerpo ? <p>{actual.cuerpo}</p> : null}
+        {actual && descrito ? (
+          <div className={`modal-aviso-cuerpo aviso-tono-${descrito.tono}`} role="alert" aria-live="assertive">
+            <div className="aviso-hero">
+              <span className="aviso-icono" aria-hidden="true">
+                {ICONOS_AVISO[descrito.tipo]}
+              </span>
+              <span className="aviso-etiqueta">{descrito.etiqueta}</span>
+              <h3>{descrito.encabezado}</h3>
+              {cola.length > 1 ? <em>{cola.length - 1} más en espera</em> : null}
+            </div>
+            {descrito.numero || descrito.asunto || descrito.filas.length ? (
+              <div className="aviso-detalle">
+                {descrito.numero ? <span className="aviso-numero">{descrito.numero}</span> : null}
+                {descrito.asunto ? <strong>{descrito.asunto}</strong> : null}
+                {descrito.filas.map((fila) => (
+                  <p key={fila.etiqueta}>
+                    <span>{fila.etiqueta}</span>
+                    {fila.valor}
+                  </p>
+                ))}
+              </div>
+            ) : null}
+            {descrito.pista ? <p className="aviso-pista">{descrito.pista}</p> : null}
           </div>
         ) : null}
       </Modal>

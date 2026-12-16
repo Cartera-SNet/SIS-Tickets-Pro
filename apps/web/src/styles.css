@@ -1205,6 +1205,8 @@ button:focus-visible,
 .wa-burbuja {
   position: relative;
   max-width: min(72%, 28rem);
+  /* Cabe la hora completa aunque el mensaje sea corto («Nada», «Sí»). */
+  min-width: 6rem;
   padding: 0.5333rem 0.6667rem 1.2rem;
   border-radius: 0.8rem;
   box-shadow: 0 1px 1px rgb(0 0 0 / 25%);
@@ -1237,6 +1239,7 @@ button:focus-visible,
   right: 0.6667rem;
   bottom: 0.2667rem;
   font-size: 0.68rem;
+  white-space: nowrap;
   color: rgb(230 238 245 / 55%);
 }
 

@@ -119,6 +119,7 @@ export function empresasParaCrear(
   sedes: SedeConNombre[],
   asignadas: EmpresaAtencion[],
   deLaSesion: { servidor: string | null; cod: string; nombre: string } | null,
+  disponibles: { servidor: string | null; cod: string; nombre: string }[] = [],
 ): EmpresaParaCrear[] {
   if (persona.externa) return [];
   const comoSede = (sede: SedeConNombre): EmpresaParaCrear => ({
@@ -148,6 +149,8 @@ export function empresasParaCrear(
     });
   };
   if (deLaSesion) agregar(deLaSesion, true);
+  // Las que la persona tiene en el servidor con el que entró, y después las que el administrador le asignó.
+  for (const empresa of disponibles) agregar(empresa, false);
   for (const empresa of asignadas) agregar(empresa, false);
   if (lista.length === 0 && persona.rol === 'TECNICO') return sedes.filter((sede) => !sede.esExterna).map(comoSede);
   return lista;

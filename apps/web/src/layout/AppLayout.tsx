@@ -83,6 +83,10 @@ function FilaEmpresaMovil({ rol }: { rol: string }) {
 }
 
 const CLAVE_AVISOS_INGRESO = 'sis:avisos-ingreso:';
+/** Los avisos de mensajes los maneja el chat; los demás se anuncian aunque la pantalla no estuviera conectada. */
+const ES_AVISO_DE_MENSAJE = /^(Mensajes?|Evidencias?) /i;
+/** Un aviso que lleva más de este tiempo sin leer ya no se anuncia solo: queda en la campana. */
+const VIGENCIA_ANUNCIO_MS = 12 * 60 * 60 * 1000;
 
 export function AppLayout() {
   const navigate = useNavigate();
@@ -103,6 +107,7 @@ export function AppLayout() {
   const [sinTitulo, setSinTitulo] = useState<TicketSinTitulo[]>([]);
   const [tituloRevisado, setTituloRevisado] = useState(false);
   const [recarga, setRecarga] = useState(0);
+  const anunciadasRef = useRef(new Set<string>());
   const chatAbiertoRef = useRef(false);
   const chatEnFocoRef = useRef<string | null>(null);
   const rutaRef = useRef(location.pathname);
@@ -169,12 +174,16 @@ export function AppLayout() {
     // Cada notificación del servidor (la misma que llega a la campana) sale en un modal con timbre.
     const offNotificacion = on('notificacion', ((payload: {
       id?: string;
+      evento?: string;
       titulo?: string;
       cuerpo?: string;
       enlace?: string;
       ticketId?: string;
     }) => {
       setNoLeidas((n) => n + 1);
+      if (payload.id) {
+        anunciadasRef.current.add(payload.id);
+      }
       if (sesionRef.current?.faltaNombre) {
         return;
       }
@@ -195,6 +204,7 @@ export function AppLayout() {
       }
       notificar({
         id: payload.id ? `n-${payload.id}` : undefined,
+        evento: payload.evento,
         titulo: payload.titulo ?? 'Notificación',
         cuerpo: payload.cuerpo,
         href,
@@ -227,6 +237,101 @@ export function AppLayout() {
     };
   }, [sesion?.id, notificar, on]);
 
+  // La campana y el modal siempre se ponen al día con el servidor: así no se pierde un aviso si la pantalla
+  // estaba desconectada un momento (al volver a la pestaña, al reconectar y cada minuto).
+  const sincronizarAvisos = useCallback(
+    async (modo: 'contar' | 'ingreso' | 'anunciar') => {
+      const actual = sesionRef.current;
+      if (!actual?.id) {
+        return;
+      }
+      let cuerpo: { total: number; items: AvisoPendiente[] };
+      try {
+        cuerpo = await api<{ total: number; items: AvisoPendiente[] }>('/api/notificaciones/sin-leer');
+      } catch {
+        return;
+      }
+      setNoLeidas(cuerpo.total);
+      if (actual.faltaNombre || modo === 'contar') {
+        return;
+      }
+      let yaEntro = false;
+      try {
+        yaEntro = Boolean(window.sessionStorage.getItem(`${CLAVE_AVISOS_INGRESO}${actual.id}`));
+      } catch {
+        // Sin almacenamiento: se trata como ingreso nuevo.
+      }
+      if (modo === 'ingreso') {
+        if (!yaEntro && cuerpo.items.length) {
+          setPendientesIngreso(cuerpo.items);
+        }
+        return;
+      }
+      if (!yaEntro) {
+        return;
+      }
+      const ahora = Date.now();
+      const nuevos = cuerpo.items.filter((aviso) => {
+        if (anunciadasRef.current.has(aviso.id)) {
+          return false;
+        }
+        anunciadasRef.current.add(aviso.id);
+        const reciente = !aviso.fecha || ahora - new Date(aviso.fecha).getTime() < VIGENCIA_ANUNCIO_MS;
+        const esMensaje = ES_AVISO_DE_MENSAJE.test(aviso.titulo) || /^msg:/.test(aviso.evento ?? '');
+        return reciente && !esMensaje;
+      });
+      if (nuevos.length === 1) {
+        const aviso = nuevos[0]!;
+        const href = enlaceDeNotificacion(aviso) ?? '/notificaciones';
+        notificar({
+          id: `n-${aviso.id}`,
+          evento: aviso.evento,
+          titulo: aviso.titulo,
+          cuerpo: aviso.cuerpo,
+          href,
+          accion: etiquetaDeEnlace(href),
+          alAbrir: () => marcarLeidaRef.current(aviso.id),
+        });
+      } else if (nuevos.length > 1) {
+        setListaIngreso(nuevos);
+      }
+    },
+    [notificar],
+  );
+
+  useEffect(() => {
+    if (!sesion?.id) {
+      return undefined;
+    }
+    void sincronizarAvisos('ingreso');
+    const alVolver = () => {
+      if (document.visibilityState === 'visible') void sincronizarAvisos('anunciar');
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    const reloj = window.setInterval(alVolver, 60_000);
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver);
+      window.clearInterval(reloj);
+    };
+  }, [sesion?.id, sincronizarAvisos]);
+
+  // Al reconectar el tiempo real se revisa lo que pasó mientras estuvo caído.
+  const estuvoConectado = useRef(false);
+  useEffect(() => {
+    if (!conectado) {
+      return;
+    }
+    if (estuvoConectado.current) {
+      void sincronizarAvisos('anunciar');
+    }
+    estuvoConectado.current = true;
+  }, [conectado, sincronizarAvisos]);
+
+  // Al cambiar de pantalla se actualiza el contador (por si se leyó algo en la página de notificaciones).
+  useEffect(() => {
+    void sincronizarAvisos('contar');
+  }, [location.pathname, sincronizarAvisos]);
+
   const revisarTitulos = useCallback(() => {
     return api<{ items: TicketSinTitulo[] }>('/api/tickets/sin-titulo')
       .then((cuerpo) => setSinTitulo(cuerpo.items ?? []))
@@ -255,6 +360,8 @@ export function AppLayout() {
     void api(`/api/notificaciones/${id}/leida`, { method: 'POST' }).catch(() => undefined);
     setNoLeidas((n) => Math.max(0, n - 1));
   }
+  const marcarLeidaRef = useRef(marcarLeida);
+  marcarLeidaRef.current = marcarLeida;
 
   // Sale primero el nombre, luego los títulos y al final los avisos que quedaron sin leer.
   useEffect(() => {
@@ -266,11 +373,15 @@ export function AppLayout() {
     } catch {
       // Sin almacenamiento: se muestra igual.
     }
+    for (const aviso of pendientesIngreso) {
+      anunciadasRef.current.add(aviso.id);
+    }
     if (pendientesIngreso.length === 1) {
       const aviso = pendientesIngreso[0]!;
       const href = enlaceDeNotificacion(aviso) ?? '/notificaciones';
       notificar({
         id: `n-${aviso.id}`,
+        evento: aviso.evento,
         titulo: aviso.titulo,
         cuerpo: aviso.cuerpo,
         href,
@@ -428,10 +539,7 @@ export function AppLayout() {
                   className="cabecera-icono"
                   aria-label="Notificaciones"
                   icon={<BellOutlined style={{ fontSize: 18 }} />}
-                  onClick={() => {
-                    setNoLeidas(0);
-                    navigate('/notificaciones');
-                  }}
+                  onClick={() => navigate('/notificaciones')}
                 />
               </Badge>
               {logoEmpresa && (

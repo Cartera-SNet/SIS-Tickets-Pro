@@ -952,6 +952,8 @@ model Sesion {
   tokenHash      String     @unique @map("token_hash")
   metodoAuth     MetodoAuth @map("metodo_auth")
   empresaCodigo  String?    @map("empresa_codigo")
+  /// Empresas de Esculapio que la persona tiene en el servidor con el que entró (para elegir al crear un ticket).
+  empresasEsculapio Json?   @map("empresas_esculapio")
   sedeId         String?    @map("sede_id") @db.Uuid
   sede           Sede?      @relation(fields: [sedeId], references: [id], onDelete: Restrict)
   expira         DateTime   @db.Timestamptz(6)

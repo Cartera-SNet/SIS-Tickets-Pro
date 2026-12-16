@@ -401,6 +401,222 @@
   gap: 0.5333rem;
 }
 
+/* Ventana con varios avisos: una fila por aviso, con su icono de color */
+.modal-avisos-ingreso .avisos-ingreso-cabecera {
+  --aviso: #1f7fb8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3333rem;
+  text-align: center;
+}
+.modal-avisos-ingreso .avisos-ingreso-cabecera .aviso-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--aviso) 16%, transparent);
+  color: var(--aviso);
+  font-size: 1.6rem;
+  box-shadow: 0 0 0 0.3333rem color-mix(in srgb, var(--aviso) 8%, transparent);
+}
+.modal-avisos-ingreso .avisos-ingreso-cabecera h3 {
+  margin: 0.4rem 0 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+}
+.modal-avisos-ingreso .avisos-ingreso-cabecera p {
+  margin: 0;
+  opacity: 0.7;
+  font-size: 0.92rem;
+}
+.modal-avisos-ingreso .avisos-ingreso-lista {
+  gap: 0;
+  margin-top: 1.1rem;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 0.8rem;
+}
+.modal-avisos-ingreso .avisos-ingreso-lista li + li .avisos-ingreso-fila {
+  border-top: 1px solid rgba(127, 127, 127, 0.2);
+}
+.modal-avisos-ingreso .avisos-ingreso-fila {
+  grid-template-columns: 2.4rem 1fr auto;
+  gap: 0.8rem;
+  padding: 0.8rem 0.9333rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.modal-avisos-ingreso .avisos-ingreso-fila:hover {
+  background: rgba(127, 127, 127, 0.1);
+}
+.modal-avisos-ingreso .aviso-icono-chico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--aviso) 16%, transparent);
+  color: var(--aviso);
+}
+.modal-avisos-ingreso .avisos-ingreso-texto strong {
+  font-size: 0.98rem;
+}
+.modal-avisos-ingreso .avisos-ingreso-texto small {
+  color: inherit;
+  opacity: 0.85;
+  font-size: 0.86rem;
+}
+.modal-avisos-ingreso .avisos-ingreso-texto .aviso-numero {
+  margin-right: 0.4rem;
+  padding: 1px 0.5333rem;
+  border-radius: 66.6rem;
+  background: color-mix(in srgb, var(--aviso) 16%, transparent);
+  color: var(--aviso);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.modal-avisos-ingreso .avisos-ingreso-fila.aviso-tono-verde {
+  --aviso: #1d9a46;
+}
+.modal-avisos-ingreso .avisos-ingreso-fila.aviso-tono-azul {
+  --aviso: #1f7fb8;
+}
+.modal-avisos-ingreso .avisos-ingreso-fila.aviso-tono-naranja {
+  --aviso: #d9822b;
+}
+.modal-avisos-ingreso .avisos-ingreso-fila.aviso-tono-rojo {
+  --aviso: #d6453d;
+}
+
+/* Modal de avisos: icono, qué pasó, ticket y datos (para solicitante, técnico y administrador) */
+.modal-aviso .modal-aviso-pie {
+  flex-wrap: wrap;
+  justify-content: center;
+  flex-direction: column-reverse;
+  gap: 0.2667rem;
+}
+.modal-aviso .modal-aviso-pie > span:last-child {
+  justify-content: center;
+}
+.modal-aviso .modal-aviso-pie .ant-btn:not(.ant-btn-link) {
+  min-width: 9.6rem;
+}
+.modal-aviso .aviso-tono-verde {
+  --aviso: #1d9a46;
+}
+.modal-aviso .aviso-tono-azul {
+  --aviso: #1f7fb8;
+}
+.modal-aviso .aviso-tono-naranja {
+  --aviso: #d9822b;
+}
+.modal-aviso .aviso-tono-rojo {
+  --aviso: #d6453d;
+}
+.modal-aviso .modal-aviso-cuerpo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+  text-align: center;
+}
+.modal-aviso .aviso-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+.modal-aviso .aviso-icono {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--aviso) 16%, transparent);
+  color: var(--aviso);
+  font-size: 1.6rem;
+  box-shadow: 0 0 0 0.3333rem color-mix(in srgb, var(--aviso) 8%, transparent);
+}
+.modal-aviso .aviso-etiqueta {
+  margin-top: 0.4rem;
+  color: var(--aviso);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.modal-aviso .aviso-hero h3 {
+  margin: 0;
+  font-size: 1.3rem;
+  line-height: 1.25;
+  font-weight: 700;
+}
+.modal-aviso .aviso-hero em {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 2px 0.5333rem;
+  border-radius: 66.6rem;
+  background: rgba(127, 127, 127, 0.16);
+  font-size: 0.72rem;
+  font-style: normal;
+  font-weight: 600;
+}
+.modal-aviso .aviso-detalle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.9333rem 1rem;
+  border: 1px solid rgba(127, 127, 127, 0.28);
+  border-radius: 0.8rem;
+  background: rgba(127, 127, 127, 0.08);
+}
+.modal-aviso .aviso-numero {
+  padding: 2px 0.7333rem;
+  border-radius: 66.6rem;
+  background: color-mix(in srgb, var(--aviso) 16%, transparent);
+  color: var(--aviso);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.modal-aviso .aviso-detalle strong {
+  display: block;
+  margin: 0;
+  font-size: 1.02rem;
+  overflow-wrap: anywhere;
+}
+.modal-aviso .aviso-detalle p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5333rem;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.modal-aviso .aviso-detalle p span {
+  opacity: 0.65;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.modal-aviso .aviso-pista {
+  margin: 0;
+  opacity: 0.8;
+  font-size: 0.9rem;
+}
+
 :root[data-tema='claro'] .fab-agente:not(.abierto) .icono-asistente-ojo {
   fill: #11807a;
 }

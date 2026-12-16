@@ -79,7 +79,7 @@ export const TEMAS: TemaConocimiento[] = [
       'red inalambrica',
     ],
     sencillo:
-      'Mira si el Wi-Fi está encendido y que el modo avión esté apagado. Prueba si otro equipo o tu celular se conecta a la misma red: así sabemos si falla solo tu equipo o toda la red. Apaga y enciende tu equipo. Si falla en varios equipos, no reinicies nada más y abre un caso.',
+      'Mira que el cable de red esté bien conectado al computador, o que el Wi-Fi del equipo esté encendido. Prueba si otro computador cerca tiene internet: así sabemos si falla solo tu equipo o toda la red. Apaga y enciende tu equipo. Si falla en varios equipos, no reinicies nada más y abre un caso.',
     tecnico:
       '1) Estado del adaptador y modo avión. 2) Olvidar la red y volver a conectar. 3) ipconfig /all: si hay 169.254.x.x no hubo respuesta del DHCP; si hay IP, haz ping a la puerta de enlace; si responde pero no hay internet, prueba ping a 8.8.8.8 y luego a un nombre (si falla el nombre es DNS). 4) Prueba la otra banda (2,4 o 5 GHz). 5) Actualiza o reinstala el controlador de la tarjeta de red. 6) Último recurso: ipconfig /release, /renew, /flushdns, netsh winsock reset y netsh int ip reset, o Restablecer red (borra las redes guardadas y las VPN). El reinicio del router o módem solo se hace si lo autoriza el técnico, porque desconecta a todos.',
     escalar:

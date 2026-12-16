@@ -317,7 +317,23 @@ export class AuthService implements OnApplicationBootstrap {
       if (usuario.sedeId !== sede.id) {
         await this.prisma.usuario.update({ where: { id: usuario.id }, data: { sedeId: sede.id } });
       }
-      return this.abrirSesion(usuario.id, 'ESCULAPIO', entrada.empresa, sede.id, entrada.ip, entrada.userAgent);
+      // Las empresas que la persona tiene en ese servidor, para que al crear un ticket pueda elegir para cuál.
+      const delServidor = empresas
+        .filter((empresa) => empresa.servidor === (elegida?.servidor ?? previa.servidorEsculapio))
+        .map((empresa) => ({
+          servidor: empresa.servidor,
+          cod: empresa.cod,
+          nombre: empresa.nombre?.trim() || empresa.sede?.trim() || empresa.cod,
+        }));
+      return this.abrirSesion(
+        usuario.id,
+        'ESCULAPIO',
+        entrada.empresa,
+        sede.id,
+        entrada.ip,
+        entrada.userAgent,
+        delServidor,
+      );
     });
   }
 
@@ -742,6 +758,7 @@ export class AuthService implements OnApplicationBootstrap {
         // Empresa de Esculapio con la que entró (p. ej. servidor «Campbell», código «CCSO»).
         empresaCodigo: empresaElegida?.cod ?? null,
         empresaServidor: usuario.servidorEsculapio ?? null,
+        empresasDisponibles: leerEmpresasDisponibles(sesion.empresasEsculapio),
         areaId: usuario.areaId,
         niveles: usuario.niveles.map((nivel) => nivel.nivel),
         estadoAprobacion: usuario.estadoAprobacion,
@@ -936,6 +953,7 @@ export class AuthService implements OnApplicationBootstrap {
     sedeId: string | null,
     ip: string,
     userAgent: string,
+    empresasDisponibles?: { servidor: string; cod: string; nombre: string }[],
   ) {
     const token = tokenOpaco();
     const csrf = tokenOpaco();
@@ -946,6 +964,7 @@ export class AuthService implements OnApplicationBootstrap {
         tokenHash: hashToken(token),
         metodoAuth: metodo,
         empresaCodigo,
+        empresasEsculapio: empresasDisponibles?.length ? empresasDisponibles : undefined,
         sedeId,
         expira,
         ip,
@@ -1138,4 +1157,21 @@ function metaGoogle(empresas: unknown): MetaGoogle {
     sedeId: typeof fila.sedeId === 'string' ? fila.sedeId : undefined,
     sedeNombre: typeof fila.sedeNombre === 'string' ? fila.sedeNombre : undefined,
   };
+}
+
+/** Las empresas de Esculapio guardadas en la sesión; ignora lo que no tenga la forma esperada. */
+export function leerEmpresasDisponibles(valor: unknown): { servidor: string; cod: string; nombre: string }[] {
+  if (!Array.isArray(valor)) return [];
+  const lista: { servidor: string; cod: string; nombre: string }[] = [];
+  for (const fila of valor) {
+    if (!fila || typeof fila !== 'object') continue;
+    const { servidor, cod, nombre } = fila as Record<string, unknown>;
+    if (typeof cod !== 'string' || !cod.trim()) continue;
+    lista.push({
+      servidor: typeof servidor === 'string' ? servidor : '',
+      cod,
+      nombre: typeof nombre === 'string' && nombre.trim() ? nombre : cod,
+    });
+  }
+  return lista;
 }

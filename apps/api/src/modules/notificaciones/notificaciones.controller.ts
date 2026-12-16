@@ -26,6 +26,23 @@ export class NotificacionesController {
     });
   }
 
+  /** Avisos sin leer de la persona: la pantalla los usa para el contador de la campana y para no perder ninguno. */
+  @Get('sin-leer')
+  async sinLeer(@Req() peticion: Request) {
+    const usuarioId = peticion.usuario!.id;
+    const donde = { usuarioId, lecturas: { none: { usuarioId } } };
+    const [total, items] = await Promise.all([
+      this.prisma.notificacion.count({ where: donde }),
+      this.prisma.notificacion.findMany({
+        where: donde,
+        orderBy: { fecha: 'desc' },
+        take: 20,
+        select: { id: true, titulo: true, cuerpo: true, fecha: true, evento: true },
+      }),
+    ]);
+    return { total, items };
+  }
+
   /** Marca como leídas todas las notificaciones sin leer de la persona. */
   @Post('leidas-todas')
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')

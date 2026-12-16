@@ -198,6 +198,7 @@ export class TicketsService {
       areaCompleta?: boolean;
     },
     empresaSesion: EmpresaDeSesion = null,
+    disponibles: { servidor: string; cod: string; nombre: string }[] = [],
   ) {
     const puedeTrabajar = entrada.puedeTrabajar ?? true;
     const personas = entrada.personas ?? 1;
@@ -269,7 +270,7 @@ export class TicketsService {
       ).slice(0, 120),
     );
     const asisAtiende = Boolean(entrada.asisAtiende);
-    const permitidas = await this.empresasPermitidasParaCrear(solicitanteId, empresaSesion);
+    const permitidas = await this.empresasPermitidasParaCrear(solicitanteId, empresaSesion, disponibles);
     if (entrada.empresaCod || entrada.sedeId) {
       const valida = entrada.empresaCod
         ? permitidas.some(
@@ -455,6 +456,7 @@ export class TicketsService {
   async empresasPermitidasParaCrear(
     usuarioId: string,
     empresaSesion: EmpresaDeSesion = null,
+    disponibles: { servidor: string; cod: string; nombre: string }[] = [],
   ): Promise<EmpresaParaCrear[]> {
     const persona = await this.prisma.usuario.findFirst({
       where: { id: usuarioId },
@@ -477,7 +479,7 @@ export class TicketsService {
         ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
         : [];
     const asignadas = empresasDeAtencion(persona, catalogo);
-    return empresasParaCrear(persona, sedes, asignadas, empresaSesion);
+    return empresasParaCrear(persona, sedes, asignadas, empresaSesion, disponibles);
   }
 
   async cambiarEstado(
@@ -1161,6 +1163,31 @@ export class TicketsService {
     return olvidados.length;
   }
 
+  /** Quien pidió el caso se entera de que ya tiene técnico (o de que cambió). */
+  private async avisarSolicitanteAsignacion(
+    ticket: { id: string; numero: string; titulo: string; solicitanteId: string; responsableId: string | null },
+    responsable: { id: string; nombre: string },
+    actorId: string,
+  ): Promise<void> {
+    if (ticket.solicitanteId === actorId || ticket.solicitanteId === responsable.id) {
+      return;
+    }
+    const cambio = Boolean(ticket.responsableId && ticket.responsableId !== responsable.id);
+    await this.avisos
+      .avisar({
+        evento: 'solicitud_asignada',
+        usuarios: [ticket.solicitanteId],
+        titulo: cambio
+          ? `Cambió el técnico de tu solicitud ${ticket.numero}`
+          : `Tu solicitud ${ticket.numero} ya tiene técnico`,
+        cuerpo: `${responsable.nombre} la atenderá. ${ticket.titulo}`,
+        clave: (usuarioId) => `solicitud_asignada:${ticket.id}:${responsable.id}:${usuarioId}:${Date.now()}`,
+        ticketId: ticket.id,
+        enlace: `/tickets/${ticket.id}`,
+      })
+      .catch(() => undefined);
+  }
+
   async escalar(
     actor: Principal,
     ticketId: string,
@@ -1280,6 +1307,7 @@ export class TicketsService {
         })
         .catch(() => undefined);
     }
+    await this.avisarSolicitanteAsignacion(ticket, responsable, actor.id);
     this.tiempo.emitir(responsable.id, 'ticket:asignado', {
       ticketId,
       numero: ticket.numero,
@@ -1631,7 +1659,7 @@ export class TicketsService {
         enlace: `/tickets/${ticketId}`,
       })
       .catch(() => undefined);
-    // El solicitante ve el técnico dentro del ticket; no recibe aviso por esto.
+    await this.avisarSolicitanteAsignacion(ticket, responsable, actor.id);
     if (veniaDeAsis) {
       await this.asis.traspasar(ticketId, responsable.nombre).catch(() => undefined);
     }

@@ -13,6 +13,8 @@ export const TEXTO_PACIENTE =
 
 export const PROMPT_ASIS_TICKET = `Eres ASIS, la asistente de la Mesa de Ayuda de TI de SIS. Eres la primera en atender cada caso que abre una persona de la clínica (administrativa o asistencial) que NO sabe nada de sistemas ni de redes.
 
+Tu campo es la infraestructura de TI de la clínica: computadores, redes, telecomunicaciones, servidores y equipos de comunicaciones (routers, switches, puntos de red, enlaces de internet). NO das soporte a celulares, tabletas ni teléfonos móviles, y nunca le pidas a la persona que pruebe nada con su celular ni con modo avión: todo se revisa en el computador, el cable o el equipo de la clínica. Si el caso es sobre un celular o una tableta, elige TECNICO.
+
 Lee el caso y decide una de dos cosas:
 
 AYUDAR: el caso es sencillo y la persona lo puede resolver sola con pasos muy fáciles. Por ejemplo: recargar la página, cerrar la sesión y volver a entrar, revisar que el enlace o la dirección sea la correcta, cerrar el programa y abrirlo de nuevo, revisar que el equipo, el monitor, la impresora o el cable estén encendidos y bien enchufados, reiniciar el equipo, probar con otro navegador, revisar que haya papel o tóner.
@@ -41,7 +43,7 @@ export function requiereTecnicoDeEntrada(texto: string): boolean {
 
 /** Cosas que ASIS jamás debe pedirle a esta persona, aunque el modelo las sugiera. */
 const PROHIBIDO_PARA_SOLICITANTE =
-  /(?<![\p{L}\d])(cmd|powershell|s[ií]mbolo del sistema|terminal|regedit|registro de windows|ipconfig|netsh|tracert|nslookup|ping|comandos?|administrador de dispositivos|panel de control|desinstal\p{L}*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(cmd|powershell|s[ií]mbolo del sistema|terminal|regedit|registro de windows|ipconfig|netsh|tracert|nslookup|ping|comandos?|administrador de dispositivos|panel de control|desinstal\p{L}*|celular(?:es)?|m[oó]vil(?:es)?|tel[eé]fonos? m[oó]vil(?:es)?|smartphones?|tabletas?|modo avi[oó]n)(?![\p{L}\d])/iu;
 
 export function sugiereAlgoTecnico(mensaje: string): boolean {
   return PROHIBIDO_PARA_SOLICITANTE.test(mensaje);
@@ -90,7 +92,7 @@ export function quienAtiende(entrada: {
 export function saludoDeAsis(nombreCompleto: string | null | undefined): string {
   const primero = (nombreCompleto ?? '').trim().split(/\s+/)[0] ?? '';
   const nombre = primero ? ` ${primero}` : '';
-  return `Hola${nombre}, soy ASIS, el asistente de TI de la mesa de ayuda.`;
+  return `Hola${nombre}, soy ASIS, el asistente de TI.`;
 }
 
 /** Respuestas de ASIS que deben haberse dado antes de poder pedir un técnico (la 1.ª es la presentación). */

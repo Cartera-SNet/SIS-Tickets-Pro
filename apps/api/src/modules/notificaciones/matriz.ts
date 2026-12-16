@@ -24,6 +24,7 @@ export const MATRIZ_DEFECTO: FilaMatriz[] = [
   { evento: 'whatsapp_fallo', web: 'si', whatsapp: 'no', correo: 'si' },
   { evento: 'firma_rechazada', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'tecnico_solicitado', web: 'si', whatsapp: 'no', correo: 'no' },
+  { evento: 'solicitud_asignada', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'usuario_nuevo', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'casos_liberados', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'sin_asignar_largo', web: 'si', whatsapp: 'no', correo: 'no' },
@@ -36,6 +37,7 @@ export const EVENTOS_RETIRADOS = new Set(['ticket_creado', 'cambio_nivel']);
 const EVENTOS_NUEVOS = new Set([
   'firma_rechazada',
   'tecnico_solicitado',
+  'solicitud_asignada',
   'usuario_nuevo',
   'casos_liberados',
   'sin_asignar_largo',

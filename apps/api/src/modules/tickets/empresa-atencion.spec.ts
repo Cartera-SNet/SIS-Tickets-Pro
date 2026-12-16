@@ -133,4 +133,18 @@ describe('empresas de Esculapio con el mismo nombre (C30 y CCSO)', () => {
     expect(dondeEmpresaCod('')).toBeUndefined();
     expect(dondeEmpresaCod("x'; drop")).toBeUndefined();
   });
+
+  it('el solicitante elige entre las empresas que tiene en su servidor, sin repetir la de la sesión', () => {
+    const otras = [
+      { servidor: 'Campbell', cod: 'C30', nombre: 'Fundacion Campbell' },
+      { servidor: 'Campbell', cod: 'CCSO', nombre: 'Fundacion Campbell' },
+      { servidor: 'Campbell', cod: 'C31', nombre: 'Clinica Norte' },
+    ];
+    const lista = empresasParaCrear({ rol: 'SOLICITANTE', sedeId: 's1' }, sedes, [], otras[0]!, otras);
+    expect(lista.map((fila) => [fila.cod, fila.sedeId, fila.porDefecto])).toEqual([
+      ['C30', 's1', true],
+      ['CCSO', 's1', false],
+      ['C31', 's2', false],
+    ]);
+  });
 });

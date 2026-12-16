@@ -1,4 +1,5 @@
 import {
+  PROMPT_ASIS_TICKET,
   indicacionDeTurno,
   saludoDeAsis,
   descripcionDePersona,
@@ -84,8 +85,8 @@ describe('título y quién atiende', () => {
 
 describe('saludo y turnos de ASIS', () => {
   it('se presenta con el primer nombre', () => {
-    expect(saludoDeAsis('Victor Franco')).toBe('Hola Victor, soy ASIS, el asistente de TI de la mesa de ayuda.');
-    expect(saludoDeAsis(null)).toBe('Hola, soy ASIS, el asistente de TI de la mesa de ayuda.');
+    expect(saludoDeAsis('Victor Franco')).toBe('Hola Victor, soy ASIS, el asistente de TI.');
+    expect(saludoDeAsis(null)).toBe('Hola, soy ASIS, el asistente de TI.');
   });
   it('el primer turno no menciona botones y los siguientes sí pueden', () => {
     expect(indicacionDeTurno(0)).not.toContain('Pedir un técnico');
@@ -99,5 +100,29 @@ describe('pedir técnico', () => {
     expect(puedePedirTecnico(1)).toBe(false);
     expect(puedePedirTecnico(2)).toBe(true);
     expect(puedePedirTecnico(5)).toBe(true);
+  });
+});
+
+describe('ASIS no da soporte a celulares', () => {
+  it('un mensaje que pide probar con el celular o el modo avión se deriva a un técnico', () => {
+    expect(leerDecisionAsis('DECISION: AYUDAR\nPrueba si tu celular se conecta a la misma red. ¿Te funcionó?')).toEqual(
+      {
+        tipo: 'TECNICO',
+      },
+    );
+    expect(leerDecisionAsis('DECISION: AYUDAR\nRevisa que el modo avión esté apagado. ¿Te funcionó?')).toEqual({
+      tipo: 'TECNICO',
+    });
+  });
+
+  it('los pasos sobre el computador y el cable siguen pasando', () => {
+    expect(
+      leerDecisionAsis('DECISION: AYUDAR\nRevisa que el cable de red esté bien conectado. ¿Te funcionó?').tipo,
+    ).toBe('AYUDAR');
+  });
+
+  it('el prompt deja claro el campo de trabajo', () => {
+    expect(PROMPT_ASIS_TICKET).toContain('NO das soporte a celulares');
+    expect(PROMPT_ASIS_TICKET).toContain('switches');
   });
 });

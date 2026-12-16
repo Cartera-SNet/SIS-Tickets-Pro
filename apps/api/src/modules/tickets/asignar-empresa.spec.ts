@@ -110,15 +110,37 @@ describe('asignar eligiendo la empresa del técnico', () => {
     expect(avisos[0]!.titulo).toBe('MA-0030 te fue asignado');
   });
 
-  it('el solicitante no recibe aviso al asignar y quien se asigna a sí mismo tampoco', async () => {
+  it('el técnico y el solicitante reciben aviso; quien se asigna a sí mismo no se avisa a sí mismo', async () => {
     const { servicio, avisos } = armar(DOS_EMPRESAS);
     await servicio.asignar(ACTOR, 't1', 'u1', { servidor: 'CAMPBELL', cod: 'C30' });
-    expect(avisos.map((aviso) => aviso.usuarios)).toEqual([['u1']]);
+    expect(avisos.map((aviso) => aviso.usuarios)).toEqual([['u1'], ['s1']]);
+    expect(avisos[1]).toMatchObject({
+      titulo: 'Tu solicitud MA-0030 ya tiene técnico',
+      cuerpo: 'Victor Franco la atenderá. No imprime',
+    });
     const { servicio: propio, avisos: avisosPropio } = armar(DOS_EMPRESAS);
     await propio.asignar({ id: 'u1', rol: 'TECNICO', sedeId: null, niveles: [] } as never, 't1', 'u1', {
       servidor: 'CAMPBELL',
       cod: 'C30',
     });
-    expect(avisosPropio[0]?.usuarios ?? []).toEqual([]);
+    expect(avisosPropio.map((aviso) => aviso.usuarios)).toEqual([[], ['s1']]);
+  });
+
+  it('si el técnico cambia, el solicitante se entera de que cambió', async () => {
+    const { servicio, avisos } = armar({ ...DOS_EMPRESAS, id: 'u2' });
+    const original = servicio as unknown as { prisma: { ticket: { findFirst: () => Promise<unknown> } } };
+    original.prisma.ticket.findFirst = async () => ({
+      id: 't1',
+      numero: 'MA-0030',
+      titulo: 'No imprime',
+      nivel: 'N1',
+      estado: 'ASIGNADO',
+      solicitanteId: 's1',
+      responsableId: 'u1',
+      asisEstado: null,
+      sede: { codigoEsculapio: 'C31' },
+    });
+    await servicio.asignar(ACTOR, 't1', 'u2', { servidor: 'CAMPBELL', cod: 'C30' });
+    expect(avisos.at(-1)).toMatchObject({ usuarios: ['s1'], titulo: 'Cambió el técnico de tu solicitud MA-0030' });
   });
 });
