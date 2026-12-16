@@ -19,3 +19,18 @@ export function sedeDeAlcance(
   if (persona.externa) return persona.sedeId || SEDE_INEXISTENTE;
   return uuidValido(elegida);
 }
+
+const CODIGO = /^[A-Za-z0-9_.-]{1,60}$/;
+
+export function codigoValido(valor?: string | null): string | undefined {
+  return valor && CODIGO.test(valor) ? valor : undefined;
+}
+
+/**
+ * Tickets de una empresa de Esculapio (p. ej. C30 o CCSO). Los tickets viejos, que no guardaron empresa,
+ * salen en todas las empresas de su sede.
+ */
+export function dondeEmpresaCod(cod?: string | null): { OR: { empresaCod: string | null }[] } | undefined {
+  const codigo = codigoValido(cod);
+  return codigo ? { OR: [{ empresaCod: codigo }, { empresaCod: null }] } : undefined;
+}

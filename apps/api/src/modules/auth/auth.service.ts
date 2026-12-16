@@ -739,6 +739,9 @@ export class AuthService implements OnApplicationBootstrap {
         // Se muestra la empresa con la que la persona entró (p. ej. CCSO), no el código guardado de la sede.
         sedeCodigo: empresaElegida?.cod ?? usuario.sede?.codigoEsculapio ?? null,
         empresaNombre: empresaElegida?.nombre ?? null,
+        // Empresa de Esculapio con la que entró (p. ej. servidor «Campbell», código «CCSO»).
+        empresaCodigo: empresaElegida?.cod ?? null,
+        empresaServidor: usuario.servidorEsculapio ?? null,
         areaId: usuario.areaId,
         niveles: usuario.niveles.map((nivel) => nivel.nivel),
         estadoAprobacion: usuario.estadoAprobacion,

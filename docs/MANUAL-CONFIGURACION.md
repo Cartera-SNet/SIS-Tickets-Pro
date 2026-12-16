@@ -359,3 +359,11 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Solicitante:** en Actas solo ve las de sus tickets o de equipos a su cargo.
 - La generación automática de órdenes preventivas sigue siendo global (corre sola para todas las empresas).
 - Sin migraciones ni variables nuevas en Railway.
+
+## 31. Empresa activa por empresa de Esculapio (C30, CCSO…)
+
+- **Por qué:** en Esculapio hay empresas con el mismo nombre pero código distinto (por ejemplo «C30 - Fundacion Campbell» y «CCSO - Fundacion Campbell»). En el sistema caen en la misma sede, así que ahora cada ticket guarda también su empresa (servidor + código).
+- **Lista «Empresa activa»:** a un técnico le sale cada empresa que tiene asignada, por separado (si tiene dos, sale la lista; si tiene una sola, no hace falta). El administrador del grupo sigue viendo la lista de sedes.
+- **Qué filtra:** Inicio, Tickets y Asignación muestran solo los tickets de esa empresa. Los tickets creados antes de este cambio no tienen empresa guardada: salen en todas las empresas de su sede.
+- **Nuevo ticket:** si la persona tiene más de una empresa, elige para cuál; si no elige, queda la empresa con la que entró.
+- **Despliegue:** hay una migración nueva (`20261216120000_tickets_empresa`, 3 columnas e índice en `tickets`); corre sola al desplegar. No hay variables nuevas en Railway.

@@ -1,7 +1,7 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
-import { empresasDeAtencion } from '../tickets/empresa-atencion';
+import { empresasDeAtencion, sedeDeEmpresa } from '../tickets/empresa-atencion';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizarNombre } from '../actas/logo-empresa';
 
@@ -58,12 +58,19 @@ export class CatalogosService {
    */
   async empresasActivas(principal: { id: string; rol: string; externa?: boolean }) {
     const elegir = { id: true, nombre: true, codigo: true, codigoEsculapio: true } as const;
+    const comoSede = (sede: { id: string; nombre: string; codigo: string | null; codigoEsculapio: string | null }) => ({
+      ...sede,
+      sedeId: sede.id,
+      cod: null,
+      servidor: null,
+    });
     if (principal.rol === 'ADMINISTRADOR' && !principal.externa) {
-      return this.prisma.sede.findMany({
+      const sedes = await this.prisma.sede.findMany({
         where: { deletedAt: null, activo: true },
         orderBy: { nombre: 'asc' },
         select: elegir,
       });
+      return sedes.map(comoSede);
     }
     if (principal.rol !== 'TECNICO' || principal.externa) return [];
     const persona = await this.prisma.usuario.findFirst({
@@ -73,18 +80,27 @@ export class CatalogosService {
         empresasAsignadas: { select: { servidor: true, empresaCod: true } },
       },
     });
-    const catalogo = persona?.servidoresAsignados.length
-      ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
-      : [];
+    const catalogo =
+      persona?.servidoresAsignados.length || persona?.empresasAsignadas.length
+        ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
+        : [];
     const asignadas = empresasDeAtencion(persona ?? {}, catalogo);
     if (asignadas.length > 0) {
-      return this.prisma.sede.findMany({
-        where: { deletedAt: null, activo: true, codigoEsculapio: { in: asignadas.map((fila) => fila.cod) } },
+      // Cada empresa de Esculapio (C30, CCSO…) es una opción propia, aunque varias caigan en la misma sede.
+      const sedes = await this.prisma.sede.findMany({
+        where: { deletedAt: null, activo: true },
         orderBy: { nombre: 'asc' },
         select: elegir,
       });
+      const opciones: ReturnType<typeof comoEmpresa>[] = [];
+      for (const empresa of asignadas) {
+        const sedeId = sedeDeEmpresa(empresa, sedes);
+        if (!sedeId || opciones.some((fila) => fila.id === `${empresa.servidor}|${empresa.cod}`)) continue;
+        opciones.push(comoEmpresa(empresa, sedeId));
+      }
+      return opciones.sort((a, b) => a.nombre.localeCompare(b.nombre) || a.cod.localeCompare(b.cod));
     }
-    return this.prisma.sede.findMany({
+    const sedes = await this.prisma.sede.findMany({
       where: {
         deletedAt: null,
         activo: true,
@@ -93,6 +109,7 @@ export class CatalogosService {
       orderBy: { nombre: 'asc' },
       select: elegir,
     });
+    return sedes.map(comoSede);
   }
 
   async crearSede(nombre: string, codigo?: string) {
@@ -354,4 +371,17 @@ function actualizarIndiceLogos(carpeta: string, archivo: string, nombreSede: str
   lista.empresas = empresas;
   if (!lista.porDefecto) lista.porDefecto = 'sis.png';
   writeFileSync(ruta, `${JSON.stringify(lista, null, 2)}\n`, 'utf8');
+}
+
+/** Opción de «Empresa activa» para una empresa de Esculapio: se identifica por servidor + código. */
+function comoEmpresa(empresa: { servidor: string; cod: string; nombre: string }, sedeId: string) {
+  return {
+    id: `${empresa.servidor}|${empresa.cod}`,
+    sedeId,
+    nombre: empresa.nombre,
+    codigo: null,
+    codigoEsculapio: empresa.cod,
+    cod: empresa.cod,
+    servidor: empresa.servidor,
+  };
 }

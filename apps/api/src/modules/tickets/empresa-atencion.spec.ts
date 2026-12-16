@@ -1,4 +1,13 @@
-import { elegirEmpresa, empresasDeAtencion, etiquetaEmpresa, sedesParaCrear } from './empresa-atencion';
+import { dondeEmpresaCod } from '../auth/alcance-empresa';
+import {
+  elegirEmpresa,
+  empresaDelTicket,
+  empresasDeAtencion,
+  empresasParaCrear,
+  etiquetaEmpresa,
+  sedeDeEmpresa,
+  sedesParaCrear,
+} from './empresa-atencion';
 
 const CATALOGO = [
   { servidor: 'CAMPBELL', cod: 'C30', nombre: 'Fundacion Campbell' },
@@ -77,5 +86,51 @@ describe('empresas para las que se puede abrir un ticket', () => {
   it('un solicitante ve la suya y, si las tiene asignadas, las demás', () => {
     expect(sedesParaCrear({ rol: 'SOLICITANTE', sedeId: 's1' }, sedes, [])).toEqual(['s1']);
     expect(sedesParaCrear({ rol: 'SOLICITANTE', sedeId: 's1' }, sedes, ['C30', 'C31'])).toEqual(['s1', 's2']);
+  });
+});
+
+describe('empresas de Esculapio con el mismo nombre (C30 y CCSO)', () => {
+  const sedes = [
+    { id: 's1', nombre: 'Fundacion Campbell', codigoEsculapio: 'C30' },
+    { id: 's2', nombre: 'Clinica Norte', codigoEsculapio: 'C31' },
+  ];
+  const c30 = { servidor: 'Campbell', cod: 'C30', nombre: 'Fundacion Campbell' };
+  const ccso = { servidor: 'Campbell', cod: 'CCSO', nombre: 'Fundacion Campbell' };
+
+  it('las dos caen en la misma sede, pero son empresas distintas', () => {
+    expect(sedeDeEmpresa(c30, sedes)).toBe('s1');
+    expect(sedeDeEmpresa(ccso, sedes)).toBe('s1');
+  });
+
+  it('el técnico puede abrir tickets para C30 y para CCSO por separado', () => {
+    const lista = empresasParaCrear({ rol: 'TECNICO', sedeId: 's1' }, sedes, [c30, ccso], {
+      servidor: 'Campbell',
+      cod: 'CCSO',
+      nombre: 'Fundacion Campbell',
+    });
+    expect(lista.map((fila) => [fila.cod, fila.sedeId, fila.porDefecto])).toEqual([
+      ['CCSO', 's1', true],
+      ['C30', 's1', false],
+    ]);
+  });
+
+  it('la persona externa no elige; el administrador del grupo elige entre sedes', () => {
+    expect(empresasParaCrear({ rol: 'SOLICITANTE', externa: true, sedeId: 's3' }, sedes, [], null)).toEqual([]);
+    const admin = empresasParaCrear({ rol: 'ADMINISTRADOR', sedeId: 's1' }, sedes, [], null);
+    expect(admin.map((fila) => fila.sedeId)).toEqual(['s1', 's2']);
+    expect(admin.every((fila) => fila.cod === null)).toBe(true);
+  });
+
+  it('al crear queda la empresa elegida si es válida, o la de la sesión', () => {
+    const permitidas = empresasParaCrear({ rol: 'TECNICO', sedeId: 's1' }, sedes, [c30, ccso], null);
+    expect(empresaDelTicket(permitidas, { servidor: 'Campbell', cod: 'CCSO' }, null)?.cod).toBe('CCSO');
+    expect(empresaDelTicket(permitidas, { servidor: 'Campbell', cod: 'OTRA' }, null)).toBeNull();
+    expect(empresaDelTicket(permitidas, undefined, ccso)?.cod).toBe('CCSO');
+  });
+
+  it('el filtro por empresa deja ver también los tickets viejos sin empresa', () => {
+    expect(dondeEmpresaCod('CCSO')).toEqual({ OR: [{ empresaCod: 'CCSO' }, { empresaCod: null }] });
+    expect(dondeEmpresaCod('')).toBeUndefined();
+    expect(dondeEmpresaCod("x'; drop")).toBeUndefined();
   });
 });

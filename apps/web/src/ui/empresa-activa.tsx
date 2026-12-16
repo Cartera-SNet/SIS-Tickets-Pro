@@ -3,23 +3,35 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, type Sesion } from '../api/http';
 import { etiquetaEmpresa } from './empresa';
 
-export type EmpresaOpcion = { id: string; nombre: string; codigo?: string | null; codigoEsculapio?: string | null };
+export type EmpresaOpcion = {
+  /** Identifica la opción: la sede (administrador del grupo) o «servidor|código» (técnico). */
+  id: string;
+  sedeId?: string;
+  nombre: string;
+  codigo?: string | null;
+  codigoEsculapio?: string | null;
+  /** Código de la empresa de Esculapio (p. ej. C30 o CCSO); vacío si la opción es una sede. */
+  cod?: string | null;
+  servidor?: string | null;
+};
 
 type Valor = {
   /** Empresas entre las que la persona puede cambiar su vista (vacío = una sola, fija). */
   opciones: EmpresaOpcion[];
-  /** Empresa activa; vacío = todas. */
+  /** Sede de la empresa activa; vacío = todas. */
   sedeId: string;
-  cambiar: (sedeId: string) => void;
+  /** Código de la empresa de Esculapio activa (C30, CCSO…); vacío si no se eligió una en particular. */
+  empresaCod: string;
+  cambiar: (clave: string) => void;
 };
 
 const CLAVE = 'sis-empresa-activa:';
-const Contexto = createContext<Valor>({ opciones: [], sedeId: '', cambiar: () => undefined });
+const Contexto = createContext<Valor>({ opciones: [], sedeId: '', empresaCod: '', cambiar: () => undefined });
 
 /** Empresa activa de la persona: filtra lo que ve en Inicio, Tickets y Asignación. Se recuerda por persona. */
 export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | null; children: ReactNode }) {
   const [opciones, setOpciones] = useState<EmpresaOpcion[]>([]);
-  const [sedeId, setSedeId] = useState('');
+  const [clave, setClave] = useState('');
   const usuarioId = sesion?.id;
 
   useEffect(() => {
@@ -35,7 +47,7 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
         } catch {
           // Sin almacenamiento: queda en «todas».
         }
-        setSedeId(lista.length > 1 && lista.some((fila) => fila.id === guardada) ? guardada : '');
+        setClave(lista.length > 1 && lista.some((fila) => fila.id === guardada) ? guardada : '');
       })
       .catch(() => setOpciones([]));
     return () => {
@@ -45,7 +57,7 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
 
   const cambiar = useCallback(
     (nuevo: string) => {
-      setSedeId(nuevo);
+      setClave(nuevo);
       if (!usuarioId) return;
       try {
         if (nuevo) window.localStorage.setItem(CLAVE + usuarioId, nuevo);
@@ -57,7 +69,10 @@ export function EmpresaActivaProvider({ sesion, children }: { sesion: Sesion | n
     [usuarioId],
   );
 
-  const valor = useMemo(() => ({ opciones, sedeId, cambiar }), [opciones, sedeId, cambiar]);
+  const valor = useMemo(() => {
+    const elegida = opciones.find((fila) => fila.id === clave);
+    return { opciones, sedeId: elegida ? (elegida.sedeId ?? elegida.id) : '', empresaCod: elegida?.cod ?? '', cambiar };
+  }, [opciones, clave, cambiar]);
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
 
@@ -72,14 +87,16 @@ export function textoTodas(rol: string | undefined): string {
 
 /** Lista para cambiar de empresa. No sale si la persona solo tiene una. */
 export function SelectorEmpresaActiva({ rol, className }: { rol?: string; className?: string }) {
-  const { opciones, sedeId, cambiar } = useEmpresaActiva();
+  const { opciones, sedeId, empresaCod, cambiar } = useEmpresaActiva();
   if (opciones.length < 2) return null;
+  const valorElegido =
+    opciones.find((fila) => (fila.sedeId ?? fila.id) === sedeId && (fila.cod ?? '') === empresaCod)?.id ?? '';
   return (
     <Select
       className={className ?? 'selector-empresa'}
       size="small"
       variant="borderless"
-      value={sedeId}
+      value={valorElegido}
       onChange={cambiar}
       aria-label="Empresa activa"
       popupMatchSelectWidth={false}
@@ -87,7 +104,10 @@ export function SelectorEmpresaActiva({ rol, className }: { rol?: string; classN
         { value: '', label: textoTodas(rol) },
         ...opciones.map((fila) => ({
           value: fila.id,
-          label: etiquetaEmpresa({ sedeNombre: fila.nombre, sedeCodigo: fila.codigoEsculapio ?? fila.codigo }),
+          label: etiquetaEmpresa({
+            sedeNombre: fila.nombre,
+            sedeCodigo: fila.cod ?? fila.codigoEsculapio ?? fila.codigo,
+          }),
         })),
       ]}
     />

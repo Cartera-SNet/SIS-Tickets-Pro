@@ -80,7 +80,7 @@ export function TicketsPage() {
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
   const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
   const [marcados, setMarcados] = useState<string[]>([]);
-  const { sedeId: sedeActiva } = useEmpresaActiva();
+  const { sedeId: sedeActiva, empresaCod } = useEmpresaActiva();
   const { pedirBorrar, ventana } = useBorrarTickets(() => {
     setMarcados([]);
     cargar({ estado, nivel, canal, q: busqueda });
@@ -92,6 +92,7 @@ export function TicketsPage() {
     if (filtros.nivel) consulta.set('nivel', filtros.nivel);
     if (filtros.canal) consulta.set('canal', filtros.canal);
     if (sedeActiva) consulta.set('sedeId', sedeActiva);
+    if (empresaCod) consulta.set('empresaCod', empresaCod);
     const texto = (filtros.q ?? busqueda).trim();
     if (texto) consulta.set('q', texto);
     if (texto) consulta.set('limit', '50');
@@ -117,7 +118,7 @@ export function TicketsPage() {
       return;
     }
     cargar({ estado, nivel, canal });
-  }, [params, sedeActiva]);
+  }, [params, sedeActiva, empresaCod]);
 
   function ordenarPor(columna: Columna) {
     const siguiente: Orden =

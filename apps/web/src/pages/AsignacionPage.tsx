@@ -22,6 +22,7 @@ type Carga = {
     sede?: string;
     sedeCodigo?: string | null;
     sedeId?: string | null;
+    empresaCod?: string | null;
     asisEstado?: string | null;
   }[];
   tecnicos: {
@@ -59,7 +60,7 @@ export function AsignacionPage() {
   const avisar = useAvisarEnVista();
   const [carga, setCarga] = useState<Carga | null>(null);
   const alertar = useAlerta();
-  const { sedeId: sedeActiva } = useEmpresaActiva();
+  const { sedeId: sedeActiva, empresaCod } = useEmpresaActiva();
   const { elegir, ventana: ventanaEmpresa } = useElegirEmpresa();
   const [asignando, setAsignando] = useState<string | null>(null);
   const sesion = useOutletContext<Sesion | null>();
@@ -116,9 +117,15 @@ export function AsignacionPage() {
   const cargaVista = useMemo(
     () =>
       carga && sedeActiva
-        ? { ...carga, pendientes: carga.pendientes.filter((fila) => fila.sedeId === sedeActiva) }
+        ? {
+            ...carga,
+            pendientes: carga.pendientes.filter(
+              (fila) =>
+                fila.sedeId === sedeActiva && (!empresaCod || !fila.empresaCod || fila.empresaCod === empresaCod),
+            ),
+          }
         : carga,
-    [carga, sedeActiva],
+    [carga, sedeActiva, empresaCod],
   );
   const { ordenadas: pendientesOrdenados, titulo: tituloOrden } = useOrdenTabla(cargaVista?.pendientes ?? [], {
     numero: (fila) => fila.numero,

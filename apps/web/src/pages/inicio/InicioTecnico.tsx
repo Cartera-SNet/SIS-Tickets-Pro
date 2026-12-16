@@ -34,9 +34,13 @@ function diaCorto(fecha: string): string {
 
 export function InicioTecnico() {
   const navigate = useNavigate();
-  const { sedeId } = useEmpresaActiva();
+  const { sedeId, empresaCod } = useEmpresaActiva();
+  const partes = [
+    sedeId ? `sede=${encodeURIComponent(sedeId)}` : '',
+    empresaCod ? `empresa=${encodeURIComponent(empresaCod)}` : '',
+  ].filter(Boolean);
   const panel = usePanel<PanelTecnico>(
-    `/api/panel/mio${sedeId ? `?sede=${encodeURIComponent(sedeId)}` : ''}`,
+    `/api/panel/mio${partes.length ? `?${partes.join('&')}` : ''}`,
     'No se pudo cargar tu resumen.',
   );
   if (!panel) return null;

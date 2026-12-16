@@ -12,7 +12,18 @@ import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
 import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
-import { elegirEmpresa, empresasDeAtencion, etiquetaEmpresa, sedesParaCrear } from './empresa-atencion';
+import { dondeEmpresaCod } from '../auth/alcance-empresa';
+import {
+  type EmpresaParaCrear,
+  elegirEmpresa,
+  empresaDelTicket,
+  empresasDeAtencion,
+  empresasParaCrear,
+  etiquetaEmpresa,
+} from './empresa-atencion';
+
+/** Empresa de Esculapio con la que la persona abrió su sesión. */
+export type EmpresaDeSesion = { servidor: string | null; cod: string; nombre: string } | null;
 import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
@@ -77,6 +88,7 @@ export class TicketsService {
       nivel?: string;
       estado?: string;
       sedeId?: string;
+      empresaCod?: string;
       canal?: string;
       q?: string;
     } = {},
@@ -90,6 +102,9 @@ export class TicketsService {
       ...(filtros.nivel ? { nivel: filtros.nivel as Prisma.TicketWhereInput['nivel'] } : {}),
       ...(filtros.estado ? { estado: filtros.estado as Prisma.TicketWhereInput['estado'] } : {}),
       ...(filtros.sedeId ? { sedeId: filtros.sedeId } : {}),
+      ...(dondeEmpresaCod(filtros.empresaCod)
+        ? { AND: [...(Array.isArray(alcance.AND) ? alcance.AND : []), dondeEmpresaCod(filtros.empresaCod)!] }
+        : {}),
       ...(filtros.canal ? { canalOrigen: filtros.canal as Prisma.TicketWhereInput['canalOrigen'] } : {}),
       ...(texto
         ? {
@@ -172,6 +187,8 @@ export class TicketsService {
       ubicacionId?: string;
       /** Empresa para la que se abre el ticket (si la persona puede elegir). */
       sedeId?: string;
+      empresaServidor?: string;
+      empresaCod?: string;
       areaId?: string;
       equipoId?: string;
       equipoNombre?: string;
@@ -180,6 +197,7 @@ export class TicketsService {
       personas?: number;
       areaCompleta?: boolean;
     },
+    empresaSesion: EmpresaDeSesion = null,
   ) {
     const puedeTrabajar = entrada.puedeTrabajar ?? true;
     const personas = entrada.personas ?? 1;
@@ -251,15 +269,30 @@ export class TicketsService {
       ).slice(0, 120),
     );
     const asisAtiende = Boolean(entrada.asisAtiende);
-    if (entrada.sedeId) {
-      const permitidas = await this.sedesPermitidasParaCrear(solicitanteId);
-      if (!permitidas.some((sede) => sede.id === entrada.sedeId)) {
+    const permitidas = await this.empresasPermitidasParaCrear(solicitanteId, empresaSesion);
+    if (entrada.empresaCod || entrada.sedeId) {
+      const valida = entrada.empresaCod
+        ? permitidas.some(
+            (fila) => fila.cod === entrada.empresaCod && (fila.servidor ?? '') === (entrada.empresaServidor ?? ''),
+          )
+        : permitidas.some((fila) => fila.sedeId === entrada.sedeId);
+      if (!valida) {
         throw new HttpException(
           { code: 'validation_error', message: 'No puedes abrir un ticket para esa empresa.' },
           HttpStatus.BAD_REQUEST,
         );
       }
     }
+    const empresaTicket = empresaDelTicket(
+      permitidas,
+      { servidor: entrada.empresaServidor, cod: entrada.empresaCod },
+      empresaSesion,
+    );
+    const sedeDeLaEmpresa = empresaTicket
+      ? permitidas.find(
+          (fila) => fila.cod === empresaTicket.cod && (fila.servidor ?? '') === (empresaTicket.servidor ?? ''),
+        )?.sedeId
+      : undefined;
     const solicitante = await this.prisma.usuario.findFirst({
       where: { id: solicitanteId },
       select: { id: true, nombre: true },
@@ -279,7 +312,7 @@ export class TicketsService {
           select: { sedeId: true },
         });
         // La empresa elegida al crear manda; si no hay, la de la persona.
-        const sedeDestino = entrada.sedeId || solicitante?.sedeId;
+        const sedeDestino = entrada.sedeId || sedeDeLaEmpresa || solicitante?.sedeId;
         if (sedeDestino) {
           ubicacion = await tx.ubicacion.findFirst({
             where: { sedeId: sedeDestino, deletedAt: null, activo: true },
@@ -330,6 +363,9 @@ export class TicketsService {
           asisEstado: asisAtiende ? 'ATENDIENDO' : null,
           descripcion,
           sedeId: ubicacion.sedeId,
+          empresaServidor: empresaTicket?.servidor ?? null,
+          empresaCod: empresaTicket?.cod ?? null,
+          empresaNombre: empresaTicket?.nombre ?? null,
           ubicacionId: ubicacion.id,
           equipoId: entrada.equipoId || null,
           equipoNombre,
@@ -415,15 +451,19 @@ export class TicketsService {
     return creado;
   }
 
-  /** Empresas para las que esta persona puede abrir un ticket (ver `sedesParaCrear`). */
-  async sedesPermitidasParaCrear(usuarioId: string) {
+  /** Empresas para las que esta persona puede abrir un ticket (ver `empresasParaCrear`). */
+  async empresasPermitidasParaCrear(
+    usuarioId: string,
+    empresaSesion: EmpresaDeSesion = null,
+  ): Promise<EmpresaParaCrear[]> {
     const persona = await this.prisma.usuario.findFirst({
       where: { id: usuarioId },
       select: {
         rol: true,
         externa: true,
         sedeId: true,
-        empresasAsignadas: { select: { empresaCod: true } },
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
       },
     });
     if (!persona) return [];
@@ -432,15 +472,12 @@ export class TicketsService {
       orderBy: { nombre: 'asc' },
       select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
     });
-    const ids = sedesParaCrear(
-      persona,
-      sedes,
-      persona.empresasAsignadas.map((fila) => fila.empresaCod),
-    );
-    return ids
-      .map((id) => sedes.find((sede) => sede.id === id))
-      .filter((sede): sede is (typeof sedes)[number] => Boolean(sede))
-      .map(({ id, nombre, codigoEsculapio }) => ({ id, nombre, codigoEsculapio, porDefecto: id === persona.sedeId }));
+    const catalogo =
+      persona.servidoresAsignados.length || persona.empresasAsignadas.length
+        ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
+        : [];
+    const asignadas = empresasDeAtencion(persona, catalogo);
+    return empresasParaCrear(persona, sedes, asignadas, empresaSesion);
   }
 
   async cambiarEstado(
@@ -1177,7 +1214,7 @@ export class TicketsService {
     const eleccion = elegirEmpresa(
       empresasDeAtencion(responsable, catalogo),
       entrada.empresa,
-      ticket.sede?.codigoEsculapio,
+      ticket.empresaCod ?? ticket.sede?.codigoEsculapio,
     );
     if (!eleccion.ok) {
       throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);
@@ -1306,6 +1343,8 @@ export class TicketsService {
         estado: true,
         asisEstado: true,
         sedeId: true,
+        empresaCod: true,
+        empresaNombre: true,
         sede: { select: { nombre: true, codigoEsculapio: true } },
       },
       take: 50,
@@ -1347,7 +1386,9 @@ export class TicketsService {
         asisEstado: ticket.asisEstado,
         sede: ticket.sede?.nombre ?? '',
         sedeId: ticket.sedeId ?? null,
-        sedeCodigo: ticket.sede?.codigoEsculapio ?? null,
+        sedeCodigo: ticket.empresaCod ?? ticket.sede?.codigoEsculapio ?? null,
+        empresaCod: ticket.empresaCod ?? null,
+        empresaNombre: ticket.empresaNombre ?? null,
       })),
       tecnicos: tecnicos.map((tecnico) => ({
         id: tecnico.id,
@@ -1532,7 +1573,7 @@ export class TicketsService {
     const eleccion = elegirEmpresa(
       empresasDeAtencion(responsable, catalogo),
       empresaElegida,
-      ticket.sede?.codigoEsculapio,
+      ticket.empresaCod ?? ticket.sede?.codigoEsculapio,
     );
     if (!eleccion.ok) {
       throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);

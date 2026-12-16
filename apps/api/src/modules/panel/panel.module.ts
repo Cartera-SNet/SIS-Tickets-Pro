@@ -1,3 +1,4 @@
+import { dondeEmpresaCod } from '../auth/alcance-empresa';
 import { Controller, Get, Injectable, Module, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -87,10 +88,10 @@ export class PanelService {
     };
   }
   /** Panel de inicio de cada persona según su rol: solo lo suyo (administrador: lo de toda la mesa). */
-  async mio(principal: Principal, sedeId?: string) {
+  async mio(principal: Principal, sedeId?: string, empresaCod?: string) {
     const ahora = new Date();
     if (principal.rol === 'SOLICITANTE') return this.paraSolicitante(principal, ahora);
-    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora, sedeId);
+    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora, sedeId, empresaCod);
     return this.paraAdministrador(ahora, sedeId);
   }
 
@@ -133,7 +134,7 @@ export class PanelService {
     };
   }
 
-  private async paraTecnico(principal: Principal, ahora: Date, sedeId?: string) {
+  private async paraTecnico(principal: Principal, ahora: Date, sedeId?: string, empresaCod?: string) {
     const hasta = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000);
     const [mios, actasPorFirmar, preventivos] = await Promise.all([
       this.prisma.ticket.findMany({
@@ -141,6 +142,7 @@ export class PanelService {
           deletedAt: null,
           responsableId: principal.id,
           ...(sedeId ? { sedeId } : {}),
+          ...(dondeEmpresaCod(empresaCod) ?? {}),
           estado: { notIn: [...CERRADOS_PANEL] },
         },
         select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
@@ -271,7 +273,7 @@ export class PanelController {
 
   /** Panel de inicio propio: lo puede pedir cualquier persona con sesión, cada una ve lo de su rol. */
   @Get('mio')
-  mio(@Req() peticion: Request, @Query('sede') sede?: string) {
+  mio(@Req() peticion: Request, @Query('sede') sede?: string, @Query('empresa') empresa?: string) {
     const usuario = peticion.usuario!;
     return this.panel.mio(
       {
@@ -285,6 +287,7 @@ export class PanelController {
         : usuario.rol === 'SOLICITANTE'
           ? undefined
           : sedeValida(sede),
+      usuario.rol === 'TECNICO' ? empresa : undefined,
     );
   }
 }

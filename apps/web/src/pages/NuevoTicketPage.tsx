@@ -11,7 +11,15 @@ import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 import { etiquetaEmpresa } from '../ui/empresa';
 
-type EmpresaCrear = { id: string; nombre: string; codigoEsculapio?: string | null; porDefecto: boolean };
+type EmpresaCrear = {
+  clave: string;
+  sedeId: string;
+  nombre: string;
+  servidor: string | null;
+  cod: string | null;
+  codigoEsculapio?: string | null;
+  porDefecto: boolean;
+};
 
 type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
 
@@ -26,14 +34,15 @@ export function NuevoTicketPage() {
   const [enviando, setEnviando] = useState(false);
   // Empresas para las que puede abrir el ticket. Si solo tiene una, no se le pregunta.
   const [empresas, setEmpresas] = useState<EmpresaCrear[]>([]);
-  const sedeElegida = Form.useWatch('sedeId', form) as string | undefined;
-  const sedeParaAreas = sedeElegida || sesion?.sedeId || '';
+  const claveElegida = Form.useWatch('empresaClave', form) as string | undefined;
+  const sedeParaAreas = empresas.find((fila) => fila.clave === claveElegida)?.sedeId || sesion?.sedeId || '';
 
   useEffect(() => {
     api<EmpresaCrear[]>('/api/tickets/empresas-para-crear')
       .then((lista) => {
         setEmpresas(lista);
-        if (lista.length > 1) form.setFieldValue('sedeId', (lista.find((fila) => fila.porDefecto) ?? lista[0])?.id);
+        if (lista.length > 1)
+          form.setFieldValue('empresaClave', (lista.find((fila) => fila.porDefecto) ?? lista[0])?.clave);
       })
       .catch(() => setEmpresas([]));
   }, [form]);
@@ -46,9 +55,10 @@ export function NuevoTicketPage() {
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
   }, [sedeParaAreas, alertar, form]);
 
-  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string; sedeId?: string }) {
+  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string; empresaClave?: string }) {
     setEnviando(true);
     try {
+      const empresa = empresas.length > 1 ? empresas.find((fila) => fila.clave === valores.empresaClave) : undefined;
       // Captura silenciosa para el equipo de soporte (N2/N3); el solicitante no diligencia estos datos.
       const local = await capturarEquipoLocal();
       const creado = await api<{ id: string; numero: string; prioridad: string }>('/api/tickets', {
@@ -56,7 +66,9 @@ export function NuevoTicketPage() {
         body: {
           descripcion: valores.descripcion,
           areaId: valores.areaId || undefined,
-          sedeId: empresas.length > 1 ? valores.sedeId || undefined : undefined,
+          sedeId: empresa && !empresa.cod ? empresa.sedeId : undefined,
+          empresaServidor: empresa?.cod ? (empresa.servidor ?? undefined) : undefined,
+          empresaCod: empresa?.cod ?? undefined,
           equipoNombre: local?.nombre || undefined,
           equipoSerial: local?.serial || undefined,
           titulo: valores.titulo.trim(),
@@ -114,11 +126,11 @@ export function NuevoTicketPage() {
         onFinishFailed={() => avisarEnVista('Completa los campos obligatorios del formulario.')}
       >
         {empresas.length > 1 && (
-          <Form.Item name="sedeId" label="Empresa" rules={[{ required: true, message: 'Elige la empresa' }]}>
+          <Form.Item name="empresaClave" label="Empresa" rules={[{ required: true, message: 'Elige la empresa' }]}>
             <Select
               placeholder="Elige la empresa"
               options={empresas.map((fila) => ({
-                value: fila.id,
+                value: fila.clave,
                 label: etiquetaEmpresa({ sedeNombre: fila.nombre, sedeCodigo: fila.codigoEsculapio }),
               }))}
             />

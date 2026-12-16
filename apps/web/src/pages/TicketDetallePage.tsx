@@ -55,6 +55,8 @@ type Detalle = {
   empresaAtencionServidor?: string | null;
   empresaAtencionCod?: string | null;
   empresaAtencionNombre?: string | null;
+  empresaCod?: string | null;
+  empresaNombre?: string | null;
   ubicacion: { nombre: string; piso?: string | null } | null;
   categoria?: { nombre: string } | null;
   subcategoria?: { nombre: string } | null;
@@ -1108,6 +1110,14 @@ export function TicketDetallePage() {
                 <span>Responsable</span>
                 <span>{quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })}</span>
               </div>
+              {ticket.empresaCod && (
+                <div className="dato-fila">
+                  <span>Empresa</span>
+                  <span>
+                    {etiquetaEmpresa({ cod: ticket.empresaCod, nombre: ticket.empresaNombre ?? ticket.empresaCod })}
+                  </span>
+                </div>
+              )}
               {ticket.empresaAtencionCod && (
                 <div className="dato-fila">
                   <span>Empresa a atender</span>

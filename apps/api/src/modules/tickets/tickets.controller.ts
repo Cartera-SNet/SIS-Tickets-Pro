@@ -77,6 +77,16 @@ class CrearTicketDto {
   sedeId?: string;
 
   @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  empresaServidor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  empresaCod?: string;
+
+  @IsOptional()
   @IsUUID()
   areaId?: string;
 
@@ -184,6 +194,7 @@ export class TicketsController {
       nivel: peticion.query.nivel as string | undefined,
       estado: peticion.query.estado as string | undefined,
       sedeId: peticion.query.sedeId as string | undefined,
+      empresaCod: peticion.query.empresaCod as string | undefined,
       canal: peticion.query.canal as string | undefined,
       q: typeof peticion.query.q === 'string' ? peticion.query.q : undefined,
     });
@@ -213,7 +224,7 @@ export class TicketsController {
   @Get('empresas-para-crear')
   @CualquierPermiso('tickets.crear')
   empresasParaCrear(@Req() peticion: Request) {
-    return this.tickets.sedesPermitidasParaCrear(peticion.usuario!.id);
+    return this.tickets.empresasPermitidasParaCrear(peticion.usuario!.id, empresaDeLaSesion(peticion));
   }
 
   @Get('asignacion/carga')
@@ -405,12 +416,16 @@ export class TicketsController {
   @Post()
   @CualquierPermiso('tickets.crear')
   crear(@Req() peticion: Request, @Body() cuerpo: CrearTicketDto) {
-    return this.tickets.crear(peticion.usuario!.id, {
-      ...cuerpo,
-      tituloPropio: Boolean(cuerpo.titulo?.trim()),
-      // ASIS atiende primero los casos que abren los solicitantes.
-      asisAtiende: peticion.usuario!.rol === 'SOLICITANTE',
-    });
+    return this.tickets.crear(
+      peticion.usuario!.id,
+      {
+        ...cuerpo,
+        tituloPropio: Boolean(cuerpo.titulo?.trim()),
+        // ASIS atiende primero los casos que abren los solicitantes.
+        asisAtiende: peticion.usuario!.rol === 'SOLICITANTE',
+      },
+      empresaDeLaSesion(peticion),
+    );
   }
 
   @Post(':id/estado')
@@ -418,6 +433,18 @@ export class TicketsController {
   estado(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EstadoDto) {
     return this.tickets.cambiarEstado(principalDe(peticion), id, cuerpo.estado, cuerpo);
   }
+}
+
+/** Empresa de Esculapio con la que la persona abrió su sesión (si entró por Esculapio). */
+function empresaDeLaSesion(peticion: Request) {
+  const usuario = peticion.usuario!;
+  return usuario.empresaCodigo
+    ? {
+        servidor: usuario.empresaServidor ?? null,
+        cod: usuario.empresaCodigo,
+        nombre: usuario.empresaNombre || usuario.empresaCodigo,
+      }
+    : null;
 }
 
 function principalDe(peticion: Request) {
