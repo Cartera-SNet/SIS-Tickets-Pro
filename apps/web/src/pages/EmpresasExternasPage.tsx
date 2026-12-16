@@ -72,6 +72,8 @@ export function EmpresasExternasPage() {
   } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  // Tras un intento de guardar, los campos que faltan se marcan en rojo.
+  const [intento, setIntento] = useState(false);
 
   const cargar = useCallback(() => {
     api<Empresa[]>('/api/externas/empresas')
@@ -105,9 +107,10 @@ export function EmpresasExternasPage() {
 
   async function guardarCuenta() {
     if (!cuentaForm) return;
+    setIntento(true);
     if (!cuentaForm.empresaId) return setError('Elige la empresa.');
     if (!cuentaForm.nombres.trim() || !cuentaForm.apellidos.trim()) return setError('Escribe nombres y apellidos.');
-    if (!cuentaForm.correo.trim()) return setError('Escribe el correo.');
+    if (!cuentaForm.correo.trim() && !cuentaForm.usuario.trim()) return setError('Escribe el correo o el usuario (al menos uno de los dos).');
     if (cuentaForm.rol === 'TECNICO' && cuentaForm.niveles.length === 0) return setError('Elige al menos un nivel.');
     setError('');
     setOcupado(true);
@@ -116,6 +119,7 @@ export function EmpresasExternasPage() {
         method: 'POST',
         body: {
           ...cuentaForm,
+          correo: cuentaForm.correo.trim() || undefined,
           usuario: cuentaForm.usuario.trim() || undefined,
           niveles: cuentaForm.rol === 'TECNICO' ? cuentaForm.niveles : undefined,
         },
@@ -324,6 +328,7 @@ export function EmpresasExternasPage() {
             disabled={activas.length === 0}
             onClick={() => {
               setError('');
+              setIntento(false);
               setCuentaForm({ ...NUEVA, empresaId: activas.length === 1 ? activas[0]!.id : '' });
             }}
           >
@@ -462,38 +467,47 @@ export function EmpresasExternasPage() {
               />
             </label>
             <label>
-              <span>Nombres</span>
+              <span>Nombres <b className="obligatorio">*</b></span>
               <Input
+                status={intento && !cuentaForm.nombres.trim() ? 'error' : undefined}
+                placeholder="Digita los nombres"
                 maxLength={80}
                 value={cuentaForm.nombres}
                 onChange={(evento) => setCuentaForm({ ...cuentaForm, nombres: evento.target.value })}
               />
             </label>
             <label>
-              <span>Apellidos</span>
+              <span>Apellidos <b className="obligatorio">*</b></span>
               <Input
+                status={intento && !cuentaForm.apellidos.trim() ? 'error' : undefined}
+                placeholder="Digita los apellidos"
                 maxLength={80}
                 value={cuentaForm.apellidos}
                 onChange={(evento) => setCuentaForm({ ...cuentaForm, apellidos: evento.target.value })}
               />
             </label>
             <label>
-              <span>Correo</span>
+              <span>Correo <b className="obligatorio">*</b></span>
               <Input
                 type="email"
+                status={intento && !cuentaForm.correo.trim() && !cuentaForm.usuario.trim() ? 'error' : undefined}
+                placeholder="Digita el correo"
                 maxLength={120}
                 value={cuentaForm.correo}
                 onChange={(evento) => setCuentaForm({ ...cuentaForm, correo: evento.target.value })}
               />
             </label>
             <label>
-              <span>Usuario (opcional)</span>
+              <span>Usuario <b className="obligatorio">*</b></span>
               <Input
+                status={intento && !cuentaForm.correo.trim() && !cuentaForm.usuario.trim() ? 'error' : undefined}
+                placeholder="Digita el usuario"
                 maxLength={40}
                 value={cuentaForm.usuario}
                 onChange={(evento) => setCuentaForm({ ...cuentaForm, usuario: evento.target.value })}
               />
             </label>
+            <p className="form-ayuda"><b className="obligatorio">*</b> Obligatorios. Del correo y el usuario, escribe al menos uno (o ambos).</p>
             <CamposRolPersona
               roles={ROLES_GRUPO}
               rol={cuentaForm.rol}

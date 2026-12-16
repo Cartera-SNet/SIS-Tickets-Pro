@@ -1119,14 +1119,47 @@ input[type='file']::file-selector-button:hover {
   }
 }
 
-/* Columna «Empresa» de la bandeja de tickets */
-.tabla-sis td.c-empresa { max-width: 14rem; }
-.tabla-sis .celda-empresa { color: var(--text-muted); font-size: 0.84rem; }
-.tabla-sis .chip-empresa {
-  display: inline-block;
-  max-width: 100%;
+/* Columna «Empresa» de la bandeja de tickets: mismo texto y alineación para todas las empresas */
+.tabla-sis td.c-empresa { max-width: 18rem; }
+.tabla-sis .celda-empresa {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  vertical-align: middle;
+}
+
+/* Nota corta bajo un campo del formulario */
+.form-ayuda {
+  margin: -0.2rem 0 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+/* Marca de campo obligatorio */
+.obligatorio {
+  color: var(--danger, #e5484d);
+  font-weight: 700;
+}
+.form-ayuda .obligatorio { margin-right: 0.15rem; }
+/* Campo obligatorio vacío tras intentar guardar: borde rojo, sin cambiar de color al enfocar. */
+:root:root:root:root:root:root .ant-input.ant-input-status-error,
+:root:root:root:root:root:root .ant-input-affix-wrapper.ant-input-status-error,
+:root:root:root:root:root:root .ant-input.ant-input-status-error:focus {
+  border-color: #e5484d !important;
+  background: rgb(229 72 77 / 6%) !important;
+}
+.modal-form .modal-nombre-error {
+  margin: 0.2rem 0 0;
+  color: #e5484d;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+/* La capa de controles pinta el borde con estas variables: en un campo inválido valen rojo. */
+.ant-input.ant-input-status-error,
+.ant-input-affix-wrapper.ant-input-status-error,
+.ant-input-affix-wrapper-status-error {
+  --ctl-borde: #e5484d;
+  --ctl-borde-sobre: #e5484d;
+  --ctl-fondo: rgb(229 72 77 / 6%);
 }

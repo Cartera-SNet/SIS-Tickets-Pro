@@ -447,7 +447,7 @@ export function TicketsPage() {
                     {veEmpresa && (
                       <td className="c-empresa" data-etiqueta="Empresa">
                         {ticket.empresa ? (
-                          <span className={ticket.empresaExterna ? 'chip chip-info chip-empresa' : 'celda-empresa'}>
+                          <span className="celda-empresa" title={ticket.empresa}>
                             {ticket.empresa}
                           </span>
                         ) : (

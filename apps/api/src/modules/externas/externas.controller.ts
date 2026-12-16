@@ -62,8 +62,10 @@ class CuentaDto {
   @MaxLength(80)
   apellidos!: string;
 
+  /** Correo o usuario: hace falta al menos uno de los dos (lo valida el servicio). */
+  @IsOptional()
   @IsEmail()
-  correo!: string;
+  correo?: string;
 
   @IsOptional()
   @IsString()
@@ -94,8 +96,10 @@ class PersonaEmpresaDto {
   @MaxLength(80)
   apellidos!: string;
 
+  /** Correo o usuario: hace falta al menos uno de los dos (lo valida el servicio). */
+  @IsOptional()
   @IsEmail()
-  correo!: string;
+  correo?: string;
 
   @IsOptional()
   @IsString()

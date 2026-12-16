@@ -311,7 +311,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Mi empresa',
       pasos: [
         'Solo la ven los administradores de una empresa externa. Muestra las personas de su empresa y nadie más.',
-        'Con «Nueva persona» escriba nombres, apellidos y correo, elija si es solicitante o técnico (el técnico además lleva sus niveles) y cómo le da el acceso: «Enlace» (ella crea su clave) o «Clave temporal» (usted se la da). Copie lo que aparezca: no se vuelve a mostrar.',
+        'Con «Nueva persona» escriba nombres, apellidos y el correo o el usuario (al menos uno de los dos; puede poner ambos), elija si es solicitante o técnico (el técnico además lleva sus niveles) y cómo le da el acceso: «Enlace» (ella crea su clave) o «Clave temporal» (usted se la da). Copie lo que aparezca: no se vuelve a mostrar.',
         'En la lista cambie el rol entre solicitante y técnico, ajuste los niveles de un técnico, dé un enlace o una clave temporal nueva, o desactive a la persona. Un técnico que se desactiva o deja de serlo deja sus casos sin técnico y le llega el aviso para asignarlos.',
         'No puede crear ni cambiar administradores, ni cambiarse a sí mismo: eso lo hace el administrador del grupo.',
         'Quien entra con un correo de un dominio autorizado queda como solicitante. Le llega un aviso para que le asigne el rol; hasta entonces solo puede pedir tickets.',

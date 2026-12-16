@@ -59,6 +59,8 @@ export function MiEmpresaPage() {
   } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState('');
+  // Tras un intento de guardar, los campos que faltan se marcan en rojo.
+  const [intento, setIntento] = useState(false);
 
   const cargar = useCallback(() => {
     api<Resumen>('/api/mi-empresa')
@@ -88,8 +90,9 @@ export function MiEmpresaPage() {
 
   async function guardar() {
     if (!form) return;
+    setIntento(true);
     if (!form.nombres.trim() || !form.apellidos.trim()) return setError('Escribe nombres y apellidos.');
-    if (!form.correo.trim()) return setError('Escribe el correo.');
+    if (!form.correo.trim() && !form.usuario.trim()) return setError('Escribe el correo o el usuario (al menos uno de los dos).');
     if (form.rol === 'TECNICO' && form.niveles.length === 0) return setError('Elige al menos un nivel.');
     setError('');
     setOcupado(true);
@@ -98,6 +101,7 @@ export function MiEmpresaPage() {
         method: 'POST',
         body: {
           ...form,
+          correo: form.correo.trim() || undefined,
           usuario: form.usuario.trim() || undefined,
           niveles: form.rol === 'TECNICO' ? form.niveles : undefined,
         },
@@ -166,6 +170,7 @@ export function MiEmpresaPage() {
 
   function abrirNueva() {
     setError('');
+    setIntento(false);
     setForm({ ...NUEVA });
   }
 
@@ -298,39 +303,48 @@ export function MiEmpresaPage() {
         {form && (
           <div className="modal-form">
             <label>
-              <span>Nombres</span>
+              <span>Nombres <b className="obligatorio">*</b></span>
               <Input
                 autoFocus
+                status={intento && !form.nombres.trim() ? 'error' : undefined}
+                placeholder="Digita los nombres"
                 maxLength={80}
                 value={form.nombres}
                 onChange={(evento) => setForm({ ...form, nombres: evento.target.value })}
               />
             </label>
             <label>
-              <span>Apellidos</span>
+              <span>Apellidos <b className="obligatorio">*</b></span>
               <Input
+                status={intento && !form.apellidos.trim() ? 'error' : undefined}
+                placeholder="Digita los apellidos"
                 maxLength={80}
                 value={form.apellidos}
                 onChange={(evento) => setForm({ ...form, apellidos: evento.target.value })}
               />
             </label>
             <label>
-              <span>Correo</span>
+              <span>Correo <b className="obligatorio">*</b></span>
               <Input
                 type="email"
+                status={intento && !form.correo.trim() && !form.usuario.trim() ? 'error' : undefined}
+                placeholder="Digita el correo"
                 maxLength={120}
                 value={form.correo}
                 onChange={(evento) => setForm({ ...form, correo: evento.target.value })}
               />
             </label>
             <label>
-              <span>Usuario (opcional)</span>
+              <span>Usuario <b className="obligatorio">*</b></span>
               <Input
+                status={intento && !form.correo.trim() && !form.usuario.trim() ? 'error' : undefined}
+                placeholder="Digita el usuario"
                 maxLength={40}
                 value={form.usuario}
                 onChange={(evento) => setForm({ ...form, usuario: evento.target.value })}
               />
             </label>
+            <p className="form-ayuda"><b className="obligatorio">*</b> Obligatorios. Del correo y el usuario, escribe al menos uno (o ambos).</p>
             <CamposRolPersona
               roles={ROLES_EMPRESA}
               rol={form.rol}

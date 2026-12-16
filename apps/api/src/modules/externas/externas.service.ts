@@ -115,7 +115,8 @@ export class ExternasService {
     empresaId: string;
     nombres: string;
     apellidos: string;
-    correo: string;
+    /** Correo o usuario: hace falta al menos uno de los dos. */
+    correo?: string;
     usuario?: string;
     modo: ModoAcceso;
     /** Sin indicar, la persona entra como solicitante. */
@@ -132,9 +133,10 @@ export class ExternasService {
     if (!esNombrePersonaValido(entrada.nombres) || !esNombrePersonaValido(entrada.apellidos)) {
       throw malPedido('Escribe los nombres y los apellidos.');
     }
-    const correo = entrada.correo.trim().toLowerCase();
-    if (!correoValido(correo)) throw malPedido('Escribe un correo válido.');
+    const correo = entrada.correo?.trim().toLowerCase() || null;
     const usuario = entrada.usuario?.trim() || null;
+    if (!correo && !usuario) throw malPedido('Escribe el correo o el usuario (al menos uno de los dos).');
+    if (correo && !correoValido(correo)) throw malPedido('Escribe un correo válido.');
     if (usuario && !usuarioLocalValido(usuario)) {
       throw malPedido('El usuario solo puede tener letras, números, punto, guion y guion bajo.');
     }
@@ -242,15 +244,19 @@ export class ExternasService {
     if (repetida) throw new ConflictException({ code: 'conflict', message: 'Ya existe una empresa con ese nombre.' });
   }
 
-  private async exigirDatosLibres(correo: string, usuario: string | null): Promise<void> {
+  private async exigirDatosLibres(correo: string | null, usuario: string | null): Promise<void> {
     const repetido = await this.prisma.usuario.findFirst({
       where: {
         deletedAt: null,
         OR: [
           // El correo no puede ser el de otra cuenta externa ni el de una persona del grupo.
-          { externa: true, correoNotificaciones: { equals: correo, mode: 'insensitive' } },
-          { externa: false, correoNotificaciones: { equals: correo, mode: 'insensitive' } },
-          { externa: false, correoGoogle: { equals: correo, mode: 'insensitive' } },
+          ...(correo
+            ? [
+                { externa: true, correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
+                { externa: false, correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
+                { externa: false, correoGoogle: { equals: correo, mode: 'insensitive' as const } },
+              ]
+            : []),
           ...(usuario
             ? [
                 { usuarioLocal: { equals: usuario, mode: 'insensitive' as const } },

@@ -50,7 +50,7 @@ export class MiEmpresaService {
     entrada: {
       nombres: string;
       apellidos: string;
-      correo: string;
+      correo?: string;
       usuario?: string;
       rol: string;
       niveles?: string[];
