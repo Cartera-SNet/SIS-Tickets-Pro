@@ -28,6 +28,8 @@ const INGRESAR: Seccion = {
     'La primera vez aparece la ventana «Asignar nombre»: escriba sus nombres y sus apellidos y toque «Guardar y continuar». Ese nombre es el que verán en los tickets y en las actas.',
     'En el celular, las listas largas se ven como tarjetas compactas: toque una tarjeta para ver sus botones.',
     'Si pasa 24 horas sin usar el programa, la sesión se cierra y debe ingresar de nuevo. A los administradores no se les cierra.',
+    'Al tocar «Salir» se cierra su sesión por completo. Si otra persona entra en el mismo navegador, solo recibe sus propios avisos.',
+    'En las empresas externas, el correo de la cuenta lo registra el administrador al crearla.',
   ],
 };
 

@@ -26,7 +26,7 @@ export function obtenerSocketTiempoReal(): Socket {
     reconnectionAttempts: Infinity,
     reconnectionDelay: 600,
     reconnectionDelayMax: 6000,
-    autoConnect: true,
+    autoConnect: false,
   });
   return socketUnico;
 }
@@ -70,10 +70,14 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
     socket.on('disconnect', onDisconnect);
     if (socket.connected) {
       onConnect();
+    } else {
+      socket.connect();
     }
     return () => {
       socket.off('connect', onConnect);
       socket.off('disconnect', onDisconnect);
+      // Al salir de la sesión se cierra: quien entre después no hereda esta conexión.
+      socket.disconnect();
     };
   }, []);
 

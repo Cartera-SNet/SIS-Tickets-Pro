@@ -1,3 +1,5 @@
+import { SEDE_INEXISTENTE } from './alcance-empresa';
+
 export const MAX_INTENTOS = 5;
 export const VENTANA_MS = 10 * 60 * 1000;
 export const BLOQUEO_MS = 15 * 60 * 1000;
@@ -79,7 +81,7 @@ export type Principal = {
 export function dondeTickets(principal: Principal): Record<string, unknown> {
   if (principal.rol === 'ADMINISTRADOR') {
     // El administrador de una empresa externa solo ve los casos de su empresa.
-    if (principal.externa && principal.sedeId) return { deletedAt: null, sedeId: principal.sedeId };
+    if (principal.externa) return { deletedAt: null, sedeId: principal.sedeId || SEDE_INEXISTENTE };
     return { deletedAt: null };
   }
   if (principal.rol === 'TECNICO') {

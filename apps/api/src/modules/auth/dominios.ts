@@ -43,6 +43,7 @@ export type PersonaConCorreo = {
   activo: boolean;
   deletedAt: Date | null;
   externa: boolean;
+  sedeId?: string | null;
   /** La empresa de la persona sigue activa. */
   sedeActiva: boolean;
 } | null;
@@ -59,5 +60,6 @@ export function motivoSinAcceso(persona: PersonaConCorreo, regla: ReglaDominio):
   if (!persona) return null;
   if (!persona.activo || persona.deletedAt || !persona.sedeActiva) return 'desactivada';
   if (persona.externa !== regla.externa) return 'otraEmpresa';
+  if (regla.sedeId && persona.sedeId !== undefined && persona.sedeId !== regla.sedeId) return 'otraEmpresa';
   return null;
 }

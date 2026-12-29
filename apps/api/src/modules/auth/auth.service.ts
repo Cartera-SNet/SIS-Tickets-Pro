@@ -70,6 +70,9 @@ export class AuthService implements OnApplicationBootstrap {
     sedeId: string | null;
   }) => void;
 
+  /** Lo registra el tiempo real para cortar las conexiones de una sesión cerrada. */
+  alSalir?: (tokenHash: string) => void;
+
   /** Lo registra el módulo de notificaciones: una persona de empresa externa pidió un enlace nuevo. */
   /** Se llama cuando una persona deja sus casos abiertos sin responsable (baja o cambio de rol). */
   alLiberarCasos?: (datos: { persona: string; numeros: string[]; actorId: string; sedeId: string | null }) => void;
@@ -526,33 +529,31 @@ export class AuthService implements OnApplicationBootstrap {
         where: { id: previa.id },
         data: { correoGoogle, nombre: persona.nombre ?? correoGoogle },
       });
-      const existente = await this.prisma.usuario.findFirst({
-        where: { deletedAt: null, activo: true, OR: this.porCorreo(correoGoogle) },
-      });
+      const existente = await this.cuentaDeGoogle(correoGoogle, { deletedAt: null, activo: true });
       if (existente) {
+        if (!existente.externa || existente.sedeId !== regla.sedeId) {
+          throw new ForbiddenException({ code: 'forbidden', message: MENSAJES_GOOGLE.otraEmpresa });
+        }
         if (!existente.correoGoogle) {
           await this.prisma.usuario.update({ where: { id: existente.id }, data: { correoGoogle } });
         }
         // Una persona de empresa externa no tiene área: entra directo a su misma cuenta.
-        // Una del grupo entra directo si ya tiene área; si no, la elige en /acceso.
-        if (existente.externa || existente.areaId) {
-          await this.prisma.preautenticacion.update({ where: { id: previa.id }, data: { usado: true } });
-          const sesion = await this.abrirSesion(
-            existente.id,
-            'GOOGLE',
-            null,
-            existente.sedeId,
-            contexto.ip,
-            contexto.userAgent,
-          );
-          return {
-            token: state,
-            correo: correoGoogle,
-            nombre: persona.nombre ?? existente.nombre,
-            sedeId: existente.sedeId,
-            sesion,
-          };
-        }
+        await this.prisma.preautenticacion.update({ where: { id: previa.id }, data: { usado: true } });
+        const sesion = await this.abrirSesion(
+          existente.id,
+          'GOOGLE',
+          null,
+          existente.sedeId,
+          contexto.ip,
+          contexto.userAgent,
+        );
+        return {
+          token: state,
+          correo: correoGoogle,
+          nombre: persona.nombre ?? existente.nombre,
+          sedeId: existente.sedeId,
+          sesion,
+        };
       } else if (regla.externa && regla.sedeId) {
         // Primera vez con el correo de una empresa externa: se crea su cuenta, sin elegir nada.
         const creado = await this.prisma.usuario.create({
@@ -619,17 +620,14 @@ export class AuthService implements OnApplicationBootstrap {
 
   /** Una persona ya registrada con este correo debe estar activa y ser de la misma clase de empresa. */
   private async exigirCorreoCompatible(correo: string, regla: ReglaDominio): Promise<void> {
-    const fila = await this.prisma.usuario.findFirst({
-      where: { OR: this.porCorreo(correo) },
-      orderBy: [{ activo: 'desc' }, { createdAt: 'asc' }],
-      select: { activo: true, deletedAt: true, externa: true, sede: { select: { activo: true, deletedAt: true } } },
-    });
+    const fila = await this.cuentaDeGoogle(correo);
     const motivo = motivoSinAcceso(
       fila
         ? {
             activo: fila.activo,
             deletedAt: fila.deletedAt,
             externa: fila.externa,
+            sedeId: fila.sedeId,
             sedeActiva: !fila.sede || (fila.sede.activo && !fila.sede.deletedAt),
           }
         : null,
@@ -640,11 +638,22 @@ export class AuthService implements OnApplicationBootstrap {
     }
   }
 
-  private porCorreo(correo: string) {
-    return [
-      { correoGoogle: { equals: correo, mode: 'insensitive' as const } },
-      { correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
-    ];
+  /**
+   * Cuenta que corresponde a un correo de Google. Primero la que ya entró con ese correo; si no, una cuenta
+   * que aún no tiene Google y cuyo correo registró el administrador (la persona no puede cambiarlo).
+   */
+  private async cuentaDeGoogle(correo: string, filtro: { deletedAt?: null; activo?: boolean } = {}) {
+    const igual = { equals: correo, mode: 'insensitive' as const };
+    const comun = {
+      orderBy: [{ activo: 'desc' as const }, { createdAt: 'asc' as const }],
+      include: { sede: { select: { activo: true, deletedAt: true } } },
+    };
+    const conGoogle = await this.prisma.usuario.findFirst({ where: { ...filtro, correoGoogle: igual }, ...comun });
+    if (conGoogle) return conGoogle;
+    return this.prisma.usuario.findFirst({
+      where: { ...filtro, correoGoogle: null, correoNotificaciones: igual },
+      ...comun,
+    });
   }
 
   private avisarUsuarioNuevo(usuario: {
@@ -808,22 +817,43 @@ export class AuthService implements OnApplicationBootstrap {
     if (!token) {
       return;
     }
-    await this.enBase(() => this.prisma.sesion.deleteMany({ where: { tokenHash: hashToken(token) } }));
+    const tokenHash = hashToken(token);
+    await this.enBase(() => this.prisma.sesion.deleteMany({ where: { tokenHash } }));
+    this.alSalir?.(tokenHash);
   }
 
   async guardarPerfil(
     usuarioId: string,
-    entrada: { correoNotificaciones: string; ubicacionHabitualId: string; celular?: string; autorizaDatos?: boolean },
+    entrada: { correoNotificaciones?: string; ubicacionHabitualId: string; celular?: string; autorizaDatos?: boolean },
   ) {
     return this.enBase(async () => {
       const usuario = await this.prisma.usuario.findUniqueOrThrow({
         where: { id: usuarioId },
         include: { area: true, tipoPersonal: true },
       });
+      // El correo identifica la cuenta al ingresar: solo lo define el administrador.
+      const pedido = entrada.correoNotificaciones?.trim().toLowerCase();
+      if (pedido && pedido !== (usuario.correoNotificaciones ?? '').toLowerCase()) {
+        throw new ForbiddenException({
+          code: 'forbidden',
+          message: 'El correo de tu cuenta no se puede cambiar aquí.',
+        });
+      }
+      const ubicacion = usuario.sedeId
+        ? await this.prisma.ubicacion.findFirst({
+            where: { id: entrada.ubicacionHabitualId, sedeId: usuario.sedeId, deletedAt: null },
+            select: { id: true },
+          })
+        : null;
+      if (!ubicacion) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Esa ubicación no es de tu empresa.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
       await this.prisma.usuario.update({
         where: { id: usuarioId },
         data: {
-          correoNotificaciones: entrada.correoNotificaciones,
           ubicacionHabitualId: entrada.ubicacionHabitualId,
           consentimientoDatosVersion: VERSION_DATOS,
           consentimientoDatosFecha: new Date(),
@@ -994,29 +1024,26 @@ export class AuthService implements OnApplicationBootstrap {
     nombre: string;
     sedeId: string | null;
   }) {
-    const correo = entrada.usuario
-      .trim()
-      .toLowerCase()
-      .replace(/^mailto:/, '');
-    const porCorreo = correo.includes('@')
-      ? await this.prisma.usuario.findFirst({
-          where: {
-            deletedAt: null,
-            OR: [
-              { correoGoogle: { equals: correo, mode: 'insensitive' } },
-              { correoNotificaciones: { equals: correo, mode: 'insensitive' } },
-            ],
-          },
-        })
-      : null;
-    if (porCorreo) {
-      return porCorreo;
-    }
     const alias = entrada.usuario.trim();
     // Un usuario existe una sola vez (sin importar mayúsculas ni servidor): si ya está, se carga ese mismo registro.
     const existente = await this.buscarPorUsuarioEsculapio(alias);
     if (existente) {
       return this.cargarExistente(existente, entrada);
+    }
+    // Cuenta antigua del grupo que solo tenía su correo de Google confirmado: se le guarda el usuario de Esculapio.
+    const correo = alias.toLowerCase().replace(/^mailto:/, '');
+    const antigua = correo.includes('@')
+      ? await this.prisma.usuario.findFirst({
+          where: {
+            externa: false,
+            usuarioEsculapio: null,
+            correoGoogle: { equals: correo, mode: 'insensitive' },
+          },
+        })
+      : null;
+    if (antigua) {
+      const cargada = await this.cargarExistente(antigua, entrada);
+      return this.prisma.usuario.update({ where: { id: cargada.id }, data: { usuarioEsculapio: alias } });
     }
     try {
       const creado = await this.prisma.usuario.create({

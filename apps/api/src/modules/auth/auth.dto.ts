@@ -78,8 +78,10 @@ export class DevLoginDto {
 }
 
 export class PerfilDto {
+  /** Solo se acepta si es el mismo correo que ya tiene la cuenta. */
+  @IsOptional()
   @IsEmail()
-  correoNotificaciones!: string;
+  correoNotificaciones?: string;
 
   @IsUUID()
   ubicacionHabitualId!: string;

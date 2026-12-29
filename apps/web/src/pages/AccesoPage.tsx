@@ -54,7 +54,6 @@ export function AccesoPage() {
   }
 
   async function guardarPerfil(valores: {
-    correoNotificaciones: string;
     ubicacionHabitualId: string;
     celular?: string;
     autorizaDatos?: boolean;
@@ -125,25 +124,18 @@ export function AccesoPage() {
           </Form>
         )}
         {sesion && (
-          <Form layout="vertical" onFinish={guardarPerfil} initialValues={{ correoNotificaciones: sesion.correoNotificaciones ?? '' }}>
+          <Form layout="vertical" onFinish={guardarPerfil}>
             <Form.Item
               name="ubicacionHabitualId"
               label="Ubicación habitual"
               rules={[{ required: true, message: 'Confirma dónde trabajas' }]}
             >
               <Select
-                options={(catalogo?.ubicaciones ?? []).map((ubicacion) => ({
+                options={(catalogo?.ubicaciones ?? []).filter((ubicacion) => ubicacion.sedeId === sesion.sedeId).map((ubicacion) => ({
                   value: ubicacion.id,
                   label: ubicacion.piso ? `${ubicacion.nombre} · piso ${ubicacion.piso}` : ubicacion.nombre,
                 }))}
               />
-            </Form.Item>
-            <Form.Item
-              name="correoNotificaciones"
-              label="Correo de notificaciones"
-              rules={[{ required: true, type: 'email', message: 'Escribe un correo válido' }]}
-            >
-              <Input />
             </Form.Item>
             {sesion.celularPermitido && !sesion.celularVerificado && (
               <>

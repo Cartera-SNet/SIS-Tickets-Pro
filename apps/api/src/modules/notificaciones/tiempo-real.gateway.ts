@@ -7,10 +7,12 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from '@nestjs/websockets';
+import type { Prisma } from '@prisma/client';
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
-import { leerCookie } from '../auth/cripto';
+import { hashToken, leerCookie } from '../auth/cripto';
+import { dondeTickets, puedeUsarLaMesa, type RolAcceso } from '../auth/reglas-acceso';
 import { salaSede, salaTicket, salaUsuario } from './salas';
 
 @WebSocketGateway({
@@ -29,7 +31,23 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
   constructor(
     private readonly auth: AuthService,
     private readonly prisma: PrismaService,
-  ) {}
+  ) {
+    this.auth.alSalir = (tokenHash) => this.cerrarSesion(tokenHash);
+  }
+
+  /** Al cerrar sesión se cortan las conexiones en vivo abiertas con ella. */
+  private cerrarSesion(tokenHash: string): void {
+    for (const cliente of this.servidor?.sockets?.sockets.values() ?? []) {
+      if (cliente.data.sesion === tokenHash) cliente.disconnect(true);
+    }
+  }
+
+  private async sesionVigente(cliente: Socket) {
+    const token = leerCookie(cliente.handshake.headers.cookie, 'sis_sesion');
+    const usuario = await this.auth.resolver(token, false);
+    if (!usuario || usuario.debeCambiarClave || !puedeUsarLaMesa(usuario.estadoAprobacion)) return null;
+    return usuario;
+  }
 
   estaConectado(usuarioId: string): boolean {
     return (this.socketsPorUsuario.get(usuarioId) ?? 0) > 0;
@@ -54,7 +72,8 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
 
   async handleConnection(cliente: Socket): Promise<void> {
     const token = leerCookie(cliente.handshake.headers.cookie, 'sis_sesion');
-    const usuario = await this.auth.resolver(token, false);
+    if (token) cliente.data.sesion = hashToken(token);
+    const usuario = await this.sesionVigente(cliente);
     if (!usuario) {
       cliente.disconnect();
       return;
@@ -107,9 +126,24 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
 
   @SubscribeMessage('ticket:unirse')
   async unirse(@ConnectedSocket() cliente: Socket, @MessageBody() ticketId: string): Promise<void> {
-    if (!cliente.data.usuarioId || typeof ticketId !== 'string' || !/^[0-9a-f-]{36}$/i.test(ticketId)) {
+    if (typeof ticketId !== 'string' || !/^[0-9a-f-]{36}$/i.test(ticketId)) {
       return;
     }
+    // Se revisa la sesión de nuevo: el rol o el acceso pudieron cambiar desde que se conectó.
+    const usuario = await this.sesionVigente(cliente);
+    if (!usuario) {
+      cliente.disconnect(true);
+      return;
+    }
+    const alcance = dondeTickets({
+      id: usuario.id,
+      rol: usuario.rol as RolAcceso,
+      sedeId: usuario.sedeId,
+      niveles: usuario.niveles,
+      externa: usuario.externa,
+    }) as Prisma.TicketWhereInput;
+    const ticket = await this.prisma.ticket.findFirst({ where: { id: ticketId, ...alcance }, select: { id: true } });
+    if (!ticket) return;
     await cliente.join(salaTicket(ticketId));
     cliente.emit('ticket:unido', { ticketId });
   }
@@ -124,7 +158,7 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
 
   @SubscribeMessage('escribiendo')
   escribiendo(@ConnectedSocket() cliente: Socket, @MessageBody() ticketId: string): void {
-    if (!cliente.data.usuarioId || typeof ticketId !== 'string') {
+    if (!cliente.data.usuarioId || typeof ticketId !== 'string' || !cliente.rooms.has(salaTicket(ticketId))) {
       return;
     }
     cliente.to(salaTicket(ticketId)).emit('escribiendo', { ticketId, usuarioId: cliente.data.usuarioId });

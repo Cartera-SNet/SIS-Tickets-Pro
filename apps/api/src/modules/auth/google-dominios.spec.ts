@@ -57,15 +57,12 @@ function armar(
     if ('deletedAt' in where && where.deletedAt === null && fila.deletedAt) return false;
     if ('activo' in where && fila.activo !== where.activo) return false;
     if ('externa' in where && fila.externa !== where.externa) return false;
-    const o = where.OR as
-      { correoGoogle?: { equals: string }; correoNotificaciones?: { equals: string } }[] | undefined;
-    if (o) {
-      return o.some(
-        (c) =>
-          (c.correoGoogle && fila.correoGoogle?.toLowerCase() === c.correoGoogle.equals.toLowerCase()) ||
-          (c.correoNotificaciones &&
-            fila.correoNotificaciones?.toLowerCase() === c.correoNotificaciones.equals.toLowerCase()),
-      );
+    for (const campo of ['correoGoogle', 'correoNotificaciones'] as const) {
+      if (!(campo in where)) continue;
+      const buscado = where[campo] as { equals: string } | null;
+      if (buscado === null ? fila[campo] !== null : fila[campo]?.toLowerCase() !== buscado.equals.toLowerCase()) {
+        return false;
+      }
     }
     return true;
   };
@@ -302,6 +299,29 @@ describe('ingreso con Google por dominio', () => {
     expect(usuarios).toHaveLength(1);
     expect(usuarios[0]!.correoGoogle).toBe('betina@salud-net.com');
     expect(usuarios[0]!.sedeId).toBe('s-net');
+  });
+
+  it('una cuenta de otra empresa externa no entra con el dominio de esta', async () => {
+    const { servicio } = armar({
+      usuarios: [persona({ externa: true, sedeId: 's-fmc', correoNotificaciones: 'ana@salud-net.com' })],
+    });
+    await expect(servicio.iniciarGoogle('ana@salud-net.com', '1.1.1.1')).rejects.toMatchObject({
+      response: { message: 'Este correo ya está registrado en otra empresa. Habla con el administrador.' },
+    });
+  });
+
+  it('una cuenta que ya tiene otro correo de Google no se toma por el correo de avisos', async () => {
+    const otra = persona({
+      id: 'otra',
+      externa: true,
+      sedeId: 's-net',
+      correoGoogle: 'dueno@salud-net.com',
+      correoNotificaciones: 'ana@salud-net.com',
+    });
+    const { servicio, sesiones, ctx } = armar({ usuarios: [otra], cuentaElegida: 'ana@salud-net.com' });
+    const inicio = await servicio.iniciarGoogle(undefined, ctx.ip);
+    await servicio.callbackGoogle(inicio.state, 'codigo', ctx);
+    expect(sesiones[0]).not.toMatchObject({ usuarioId: 'otra' });
   });
 
   it('empresas del grupo: Google ya no está disponible, usan su usuario de Esculapio', async () => {

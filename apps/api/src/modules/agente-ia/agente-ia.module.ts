@@ -5,7 +5,20 @@ import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import { PrismaService } from '../../prisma/prisma.service';
+import type { Principal, RolAcceso } from '../auth/reglas-acceso';
 import { AgenteService } from './agente.service';
+import { dondeConversaciones } from './alcance-conversaciones';
+
+function principalDe(peticion: Request): Principal {
+  const usuario = peticion.usuario!;
+  return {
+    id: usuario.id,
+    rol: usuario.rol as RolAcceso,
+    sedeId: usuario.sedeId,
+    niveles: usuario.niveles,
+    externa: usuario.externa,
+  };
+}
 
 @Controller('api/agente')
 @UseGuards(SesionGuard, PermisoGuard)
@@ -39,9 +52,8 @@ export class AgenteSupervisionController {
   @Get('conversaciones')
   @CualquierPermiso()
   async listar(@Req() peticion: Request) {
-    const esMesa = peticion.usuario?.rol === 'TECNICO' || peticion.usuario?.rol === 'ADMINISTRADOR';
     const filas = await this.prisma.conversacionIa.findMany({
-      where: esMesa ? undefined : { usuarioId: peticion.usuario!.id },
+      where: dondeConversaciones(principalDe(peticion)),
       orderBy: { fecha: 'desc' },
       take: 40,
       include: {
@@ -92,7 +104,9 @@ export class AgenteSupervisionController {
   @Post('conversaciones/:id/tomar')
   @CualquierPermiso('tickets.ver_sede', 'tickets.asignar')
   async tomar(@Param('id', ParseUUIDPipe) id: string, @Req() peticion: Request) {
-    const actual = await this.prisma.conversacionIa.findUnique({ where: { id } });
+    const actual = await this.prisma.conversacionIa.findFirst({
+      where: { AND: [{ id }, dondeConversaciones(principalDe(peticion))] },
+    });
     if (!actual) {
       return { tomada: false };
     }

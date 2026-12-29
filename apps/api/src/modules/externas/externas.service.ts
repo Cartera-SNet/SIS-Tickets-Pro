@@ -254,7 +254,7 @@ export class ExternasService {
             ? [
                 { externa: true, correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
                 { externa: false, correoNotificaciones: { equals: correo, mode: 'insensitive' as const } },
-                { externa: false, correoGoogle: { equals: correo, mode: 'insensitive' as const } },
+                { correoGoogle: { equals: correo, mode: 'insensitive' as const } },
               ]
             : []),
           ...(usuario

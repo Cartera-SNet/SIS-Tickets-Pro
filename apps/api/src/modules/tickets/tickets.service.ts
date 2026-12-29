@@ -12,7 +12,7 @@ import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
 import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
-import { dondeEmpresaCod } from '../auth/alcance-empresa';
+import { dondeEmpresaCod, sedeDeAlcance } from '../auth/alcance-empresa';
 import {
   type EmpresaParaCrear,
   elegirEmpresa,
@@ -96,12 +96,14 @@ export class TicketsService {
     const take = Math.min(Math.max(limite, 1), 50);
     const alcance = dondeTickets(principal) as Prisma.TicketWhereInput;
     const texto = filtros.q?.trim();
+    // El filtro de empresa solo puede achicar lo que la persona ve, nunca ampliarlo.
+    const sede = sedeDeAlcance(principal, filtros.sedeId);
     const where: Prisma.TicketWhereInput = {
       ...alcance,
       ...(filtros.categoriaId ? { categoriaId: filtros.categoriaId } : {}),
       ...(filtros.nivel ? { nivel: filtros.nivel as Prisma.TicketWhereInput['nivel'] } : {}),
       ...(filtros.estado ? { estado: filtros.estado as Prisma.TicketWhereInput['estado'] } : {}),
-      ...(filtros.sedeId ? { sedeId: filtros.sedeId } : {}),
+      ...(sede ? { sedeId: sede } : {}),
       ...(dondeEmpresaCod(filtros.empresaCod)
         ? { AND: [...(Array.isArray(alcance.AND) ? alcance.AND : []), dondeEmpresaCod(filtros.empresaCod)!] }
         : {}),
@@ -306,8 +308,24 @@ export class TicketsService {
       : undefined;
     const solicitante = await this.prisma.usuario.findFirst({
       where: { id: solicitanteId },
-      select: { id: true, nombre: true },
+      select: { id: true, nombre: true, sedeId: true },
     });
+    const elegida = entrada.sedeId || (entrada.empresaCod ? sedeDeLaEmpresa : undefined);
+    const sedesPermitidas = new Set(
+      elegida ? [elegida] : [solicitante?.sedeId, ...permitidas.map((fila) => fila.sedeId)].filter(Boolean),
+    );
+    if (entrada.ubicacionId) {
+      const pedida = await this.prisma.ubicacion.findFirst({
+        where: { id: entrada.ubicacionId, deletedAt: null },
+        select: { sedeId: true },
+      });
+      if (!pedida || !sedesPermitidas.has(pedida.sedeId)) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Esa ubicación no es de tu empresa.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
 
     const creado = await this.prisma.$transaction(async (tx) => {
       const consecutivo = await tx.consecutivo.update({
@@ -338,15 +356,38 @@ export class TicketsService {
       }
       if (!ubicacion) {
         ubicacion = await tx.ubicacion.findFirst({
-          where: { deletedAt: null, activo: true },
+          where: { deletedAt: null, activo: true, sede: { esExterna: false, deletedAt: null } },
           orderBy: { createdAt: 'asc' },
         });
       }
       if (!ubicacion) {
         throw new HttpException({ code: 'not_found', message: 'No se encontró la ubicación.' }, HttpStatus.NOT_FOUND);
       }
+      if (entrada.equipoId) {
+        const equipo = await tx.equipo.findFirst({
+          where: { id: entrada.equipoId, sedeId: ubicacion.sedeId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!equipo) {
+          throw new HttpException(
+            { code: 'validation_error', message: 'Ese equipo no es de la empresa del ticket.' },
+            HttpStatus.BAD_REQUEST,
+          );
+        }
+      }
       if (entrada.areaId) {
-        const area = await tx.area.findFirst({ where: { id: entrada.areaId, deletedAt: null }, select: { id: true } });
+        const area = await tx.area.findFirst({
+          where: {
+            id: entrada.areaId,
+            deletedAt: null,
+            OR: [
+              { sedeId: ubicacion.sedeId },
+              { sedeId: null },
+              ...(solicitante?.sedeId ? [{ sedeId: solicitante.sedeId }] : []),
+            ],
+          },
+          select: { id: true },
+        });
         if (area) {
           await tx.usuario.update({ where: { id: solicitanteId }, data: { areaId: area.id } });
         }
@@ -451,13 +492,11 @@ export class TicketsService {
       fechaObjetivoSolucion: null,
       ticketId: creado.id,
     };
-    if (creado.sedeId) {
-      this.tiempo.emitirSede(creado.sedeId, 'ticket:creado', payloadBandeja);
-    }
     // La bandeja de los administradores se refresca en vivo (no es un aviso, no suena ni queda en la campana).
-    // Cada empresa externa solo se entera de lo suyo: nada se emite a todos los conectados.
-    for (const adminId of await this.avisos.idsAdministradores([], creado.sedeId)) {
-      this.tiempo.emitir(adminId, 'ticket:creado', payloadBandeja);
+    // Solo lo reciben quien lo creó y los administradores que pueden verlo.
+    const destinos = new Set([solicitanteId, ...(await this.avisos.idsAdministradores([], creado.sedeId))]);
+    for (const destino of destinos) {
+      this.tiempo.emitir(destino, 'ticket:creado', payloadBandeja);
     }
     return creado;
   }

@@ -343,16 +343,19 @@ export class AgenteService {
   private async ubicacionDe(usuarioId: string, texto: string) {
     const usuario = await this.prisma.usuario.findUnique({
       where: { id: usuarioId },
-      select: { ubicacionHabitualId: true },
+      select: { ubicacionHabitualId: true, sedeId: true },
     });
-    const coincidencia = await this.prisma.ubicacion.findFirst({
-      where: { deletedAt: null, nombre: { contains: 'puesto', mode: 'insensitive' } },
-    });
-    if (/puesto|sede/i.test(texto) && coincidencia) {
-      return coincidencia;
+    // Solo ubicaciones de la empresa de la persona.
+    if (!usuario?.sedeId) return null;
+    const deSuEmpresa = { deletedAt: null, sedeId: usuario.sedeId };
+    if (/puesto|sede/i.test(texto)) {
+      const coincidencia = await this.prisma.ubicacion.findFirst({
+        where: { ...deSuEmpresa, nombre: { contains: 'puesto', mode: 'insensitive' } },
+      });
+      if (coincidencia) return coincidencia;
     }
-    if (usuario?.ubicacionHabitualId) {
-      return this.prisma.ubicacion.findUnique({ where: { id: usuario.ubicacionHabitualId } });
+    if (usuario.ubicacionHabitualId) {
+      return this.prisma.ubicacion.findFirst({ where: { ...deSuEmpresa, id: usuario.ubicacionHabitualId } });
     }
     return null;
   }

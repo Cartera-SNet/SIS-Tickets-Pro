@@ -108,7 +108,7 @@ Cambios de catálogo afectan el próximo ticket creado; no reescriben historial.
 
 ![Chat / toasts](./manual/chat-whatsapp.svg)
 
-- Un **único** Socket.IO por sesión (`TiempoRealProvider`).
+- Un **único** Socket.IO por sesión (`TiempoRealProvider`). Se cierra al salir y solo deja escuchar los tickets que la persona puede ver (ver sección 36).
 - Eventos típicos: nuevo ticket en bandeja, nuevo mensaje, cambio de estado, notificación.
 - Toasts con timbre (Web Audio); clic → detalle del ticket en pestaña hilo.
 - Las notificaciones del panel usan el mismo enlace a la conversación.
@@ -400,4 +400,13 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **«Resueltos por IA hoy» (inicio) y «Resueltos por IA» (Reportes):** ahora cuentan los tickets con `asis_estado = RESUELTO` (la persona pulsó «Ya quedó»). Antes miraban un dato del chat antiguo que ASIS ya no guarda al cerrar un ticket, por eso marcaban 0.
 - **Hora de Colombia:** `config/zona-horaria.ts` fija `TZ=America/Bogota` al arrancar (si Railway ya trae una variable `TZ`, se respeta) y trae `inicioDelDia()`/`inicioDelMes()`. «Hoy», el mes del preventivo y el horario hábil del ANS (8:00 a 17:00) dejan de contarse en UTC.
 - **Por empresa:** el inicio del administrador (actas pendientes, preventivos del mes, técnicos y su carga) y los avisos de órdenes vencidas se limitan a la empresa que se mira; el administrador de una empresa externa ya no ve nada de otras. Los avisos de «Nuevo usuario» y «Pidieron un enlace» llevan al administrador externo a «Mi empresa». Los fallos de WhatsApp solo los recibe el grupo.
+- **Despliegue:** no hay migraciones ni variables nuevas en Railway.
+
+## 36. Aislamiento entre empresas y usuarios
+
+- **Bandeja:** el filtro `sedeId` de `GET /api/tickets` usa `sedeDeAlcance`. Una persona de empresa externa siempre ve la suya aunque pida otra. Un administrador externo sin empresa no ve tickets.
+- **Crear ticket:** `ubicacionId` debe ser de una empresa para la que la persona puede crear, y `equipoId` debe ser de la empresa del ticket. Si no, responde 400. El área solo se guarda si es de esa empresa o general. El asistente solo usa ubicaciones de la empresa de la persona.
+- **Tiempo real:** `ticket:unirse` vuelve a revisar la sesión y solo une a tickets que la persona puede ver. `ticket:creado` llega solo a quien creó el ticket y a los administradores que pueden verlo. Al cerrar sesión se corta la conexión en el navegador y en el servidor.
+- **Conversaciones de IA:** `agente-ia/alcance-conversaciones.ts`. Administrador del grupo: todas. Administrador externo: las de su empresa. Técnico: las suyas y las de sus tickets. Solicitante: las suyas.
+- **Correo de la cuenta:** `POST /api/auth/perfil` ya no cambia `correoNotificaciones`. En las cuentas externas ese correo lo registra el administrador y sirve para entrar. Google busca primero `correoGoogle` y, si no hay, una cuenta sin `correoGoogle` con ese correo; la cuenta debe ser de la misma empresa del dominio. Esculapio identifica por `usuarioEsculapio`; solo enlaza por correo una cuenta antigua del grupo que tenga ese `correoGoogle` y no tenga `usuarioEsculapio`.
 - **Despliegue:** no hay migraciones ni variables nuevas en Railway.
