@@ -2,6 +2,7 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { ESTADO_ACTA } from '../ui/acta';
+import { EquipoDelTicket } from '../components/EquipoDelTicket';
 import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAlerta } from '../ui/alerta';
@@ -81,7 +82,7 @@ type Detalle = {
   ubicacion: { nombre: string; piso?: string | null } | null;
   categoria?: { nombre: string } | null;
   subcategoria?: { nombre: string } | null;
-  equipo?: { placa?: string | null; nombre?: string | null; serial?: string | null } | null;
+  equipo?: { id?: string; tipo?: string; placa?: string | null; nombre?: string | null; serial?: string | null } | null;
   equipoNombre?: string | null;
   equipoSerial?: string | null;
   responsable?: { id?: string; nombre: string } | null;
@@ -798,6 +799,10 @@ export function TicketDetallePage() {
     Boolean(sesion?.permisos.includes('tickets.asignar')) &&
     !estaCerrado(ticket.estado) &&
     (estaEnAtencion(ticket.estado) || !ticket.responsable);
+  const puedeEnlazarEquipo =
+    Boolean(sesion?.permisos.includes('tickets.resolver')) &&
+    !estaCerrado(ticket.estado) &&
+    ticket.estado !== 'PENDIENTE_DE_FIRMA';
   const accionActa = accionDeActa(sesion, ticket);
   const acta = ticket.acta ?? null;
   const verActa = Boolean(acta) && esEquipo;
@@ -1150,8 +1155,26 @@ export function TicketDetallePage() {
               </div>
               <div className="dato-fila">
                 <span>Equipo</span>
-                <span>{etiquetaEquipo}</span>
+                <span>
+                  {ticket.equipo?.id ? (
+                    <Link to={`/preventivo/equipos/${ticket.equipo.id}`}>{etiquetaEquipo}</Link>
+                  ) : (
+                    etiquetaEquipo
+                  )}
+                </span>
               </div>
+              {puedeEnlazarEquipo && (
+                <div className="dato-fila">
+                  <span>Inventario</span>
+                  <span style={{ flex: 1, minWidth: 0 }}>
+                    <EquipoDelTicket
+                      ticketId={ticket.id}
+                      actual={ticket.equipo?.id ? { ...ticket.equipo, id: ticket.equipo.id } : null}
+                      alCambiar={cargar}
+                    />
+                  </span>
+                </div>
+              )}
               <div className="dato-fila">
                 <span>Responsable</span>
                 <span>{quienAtiende({ responsable: ticket.responsable?.nombre, asisEstado: ticket.asisEstado })}</span>

@@ -1,7 +1,7 @@
 import { Button, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { mostrarAlerta } from '../ui/alerta';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { PantallaVacia } from '../components/PantallaVacia';
@@ -24,6 +24,12 @@ const ETIQUETA: Record<string, string> = {
   FIRMA_RECHAZADA: 'Firma rechazada',
 };
 
+const VISTAS: Record<string, string> = {
+  pendientes: 'Actas pendientes',
+  'por-firmar': 'Actas por firmar',
+  rechazadas: 'Firmas rechazadas por corregir',
+};
+
 function claseActa(estado: string): string {
   if (estado === 'CERRADO_CON_ACTA') return 'chip chip-ok';
   if (estado === 'PENDIENTE_DE_FIRMA') return 'chip chip-aviso';
@@ -36,12 +42,16 @@ export function ActasPage() {
   const [actas, setActas] = useState<Acta[]>([]);
   const [filtro, setFiltro] = useState<string>();
   const [busqueda, setBusqueda] = useState('');
+  const [params, setParams] = useSearchParams();
+  const verParam = params.get('ver');
+  const ver = verParam && Object.hasOwn(VISTAS, verParam) ? verParam : null;
 
   function cargar(texto = busqueda) {
     const consulta = new URLSearchParams();
     const q = texto.trim();
     if (q) consulta.set('q', q);
     if (sedeActiva) consulta.set('sede', sedeActiva);
+    if (ver) consulta.set('ver', ver);
     const qs = consulta.toString();
     api<Acta[]>(`/api/actas${qs ? `?${qs}` : ''}`)
       .then(setActas)
@@ -52,7 +62,7 @@ export function ActasPage() {
 
   useEffect(() => {
     cargar();
-  }, [sedeActiva]);
+  }, [sedeActiva, ver]);
 
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -80,6 +90,18 @@ export function ActasPage() {
           <p>Las actas se generan desde cada ticket N2 o N3, o al terminar un mantenimiento preventivo.</p>
         </div>
       </div>
+
+      {ver && (
+        <div className="filtros-rapidos" role="group" aria-label="Vista">
+          <button type="button" className="filtro-chip" onClick={() => setParams({})}>
+            Todas
+          </button>
+          <button type="button" className="filtro-chip filtro-chip-activo" aria-pressed>
+            {VISTAS[ver]}
+            <span className="filtro-chip-numero">{actas.length}</span>
+          </button>
+        </div>
+      )}
 
       <div className="kpis kpis-cuatro">
         <article className="kpi verde">

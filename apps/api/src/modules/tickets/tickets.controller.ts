@@ -161,6 +161,12 @@ class MensajeDto {
   contenido!: string;
 }
 
+class EquipoTicketDto {
+  @IsOptional()
+  @IsUUID()
+  equipoId?: string | null;
+}
+
 class EstadoDto {
   @IsIn(ESTADOS_TICKET)
   estado!: EstadoTicket;
@@ -438,6 +444,18 @@ export class TicketsController {
       empresaDeLaSesion(peticion),
       peticion.usuario!.empresasDisponibles ?? [],
     );
+  }
+
+  @Get(':id/equipos')
+  @CualquierPermiso('tickets.resolver')
+  equipos(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Query('q') q?: string) {
+    return this.tickets.equiposParaTicket(principalDe(peticion), id, typeof q === 'string' ? q : undefined);
+  }
+
+  @Post(':id/equipo')
+  @CualquierPermiso('tickets.resolver')
+  enlazarEquipo(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EquipoTicketDto) {
+    return this.tickets.enlazarEquipo(principalDe(peticion), id, cuerpo.equipoId);
   }
 
   @Post(':id/estado')

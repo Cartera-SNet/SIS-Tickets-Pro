@@ -17,7 +17,7 @@ type Resumen = {
   casosConMeta: number;
   atencionesAgente: number;
   resueltosPorIa: number;
-  equipos: { equipoId: string | null; total: number }[];
+  equipos: { equipoId: string | null; nombre?: string; total: number }[];
 };
 
 type EventoTrazabilidad = {
@@ -320,7 +320,13 @@ export function ReportesPage() {
                       {resumen.equipos.map((equipo, indice) => (
                         <tr key={equipo.equipoId ?? `sin-${indice}`}>
                           <td>{indice + 1}</td>
-                          <td>{equipo.equipoId ?? 'Sin equipo'}</td>
+                          <td>
+                            {equipo.equipoId ? (
+                              <Link to={`/preventivo/equipos/${equipo.equipoId}`}>{equipo.nombre ?? 'Equipo'}</Link>
+                            ) : (
+                              'Sin equipo'
+                            )}
+                          </td>
                           <td>{equipo.total}</td>
                         </tr>
                       ))}

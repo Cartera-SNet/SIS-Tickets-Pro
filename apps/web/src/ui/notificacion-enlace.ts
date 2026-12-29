@@ -1,4 +1,7 @@
-/** Extrae la ruta del ticket/chat desde el evento o título de una notificación. */
+const DE_TICKET =
+  /^(ticket_creado|resuelto|por_vencer|sin_asignar_largo|solicitud_asignada|nivel|asignado|tecnico|descartado|informacion_usuario):([0-9a-f-]{36})/i;
+
+/** Ruta que abre un aviso. El servidor guarda la ruta correcta en cada aviso. */
 export function enlaceDeNotificacion(aviso: {
   evento?: string | null;
   titulo?: string | null;
@@ -12,9 +15,17 @@ export function enlaceDeNotificacion(aviso: {
     return `/tickets/${aviso.ticketId}?tab=hilo`;
   }
   const evento = aviso.evento ?? '';
-  // Aviso de usuario nuevo: lleva a la lista de usuarios para asignarle el rol.
   if (/^usuario_nuevo/.test(evento)) {
     return '/configuracion/usuarios';
+  }
+  if (/^enlace_externo/.test(evento)) {
+    return '/configuracion/empresas-externas';
+  }
+  if (/^casos_liberados/.test(evento)) {
+    return '/tickets/asignacion';
+  }
+  if (/^orden_vencida/.test(evento)) {
+    return '/preventivo';
   }
   // Formato: msg:<ticketId>:<mensajeId>
   const msg = evento.match(/^msg:([0-9a-f-]{36})(?::[0-9a-f-]{36})?/i);
@@ -25,12 +36,11 @@ export function enlaceDeNotificacion(aviso: {
   if (ticket) {
     return `/tickets/${ticket[1]}?tab=hilo`;
   }
-  // Los demás avisos de un ticket empiezan por su tipo y el id del ticket: «asignado:<ticketId>:…».
-  const generico = evento.match(/^[a-z_]+:([0-9a-f-]{36})/i);
-  if (generico) {
-    return `/tickets/${generico[1]}`;
+  const deTicket = evento.match(DE_TICKET);
+  if (deTicket) {
+    return `/tickets/${deTicket[2]}`;
   }
-  const numero = (aviso.titulo ?? '').match(/\b(MA|AC)-\d+\b/i);
+  const numero = (aviso.titulo ?? '').match(/\bMA-\d+\b/i);
   if (numero) {
     return `/tickets?q=${encodeURIComponent(numero[0])}`;
   }
@@ -39,7 +49,14 @@ export function enlaceDeNotificacion(aviso: {
 
 /** Texto corto de lo que hace el enlace de un aviso. */
 export function etiquetaDeEnlace(destino: string): string {
-  if (destino.startsWith('/configuracion/usuarios') || destino.startsWith('/mi-empresa')) return 'Asignar rol';
+  if (destino.startsWith('/notificaciones')) return 'Ver avisos';
+  if (destino.startsWith('/configuracion/usuarios')) return 'Asignar rol';
+  if (destino.startsWith('/mi-empresa')) return 'Abrir mi empresa';
+  if (destino.startsWith('/configuracion/empresas-externas')) return 'Ver empresas externas';
+  if (destino.startsWith('/tickets/asignacion')) return 'Asignar casos';
+  if (destino.startsWith('/firmar/')) return 'Firmar acta';
+  if (destino.startsWith('/actas')) return 'Abrir acta';
+  if (destino.startsWith('/preventivo')) return 'Ver preventivo';
   if (destino.includes('tab=hilo')) return 'Abrir conversación';
   return 'Abrir ticket';
 }

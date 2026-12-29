@@ -43,6 +43,7 @@ import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
 import { AsisTicketService } from './asis-ticket.service';
 import { descripcionDePersona, tituloEnMayusculas } from './asis-ticket';
 import { invalidarFirmas } from '../actas/ciclo-acta';
+import { dondeBuscarEquipos, dondeEquipoDetectado, nombreDeEquipo } from './equipo-ticket';
 
 const EXTENSIONES = new Set(['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.webp']);
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -161,7 +162,11 @@ export class TicketsService {
           contar(con(dondeAbiertos())),
         ]);
         const conteos = { todos, mios, vencidos, 'sin-asignar': sinAsignar, abiertos };
-        const total = vista ? conteos[vista] : todos;
+        const total = !vista
+          ? todos
+          : Object.hasOwn(conteos, vista)
+            ? (conteos as Record<string, number>)[vista]!
+            : await contar(where);
         const ultima = Math.max(1, Math.ceil(total / take));
         resumen = { total, pagina: Math.min(Math.max(filtros.pagina ?? 1, 1), ultima), conteos };
       }
@@ -449,6 +454,12 @@ export class TicketsService {
       const ahora = new Date();
       const equipoNombre = entrada.equipoNombre?.trim() || null;
       const equipoSerial = entrada.equipoSerial?.trim() || null;
+      let equipoId = entrada.equipoId || null;
+      const detectado = equipoId ? null : dondeEquipoDetectado(ubicacion.sedeId, equipoSerial, equipoNombre);
+      if (detectado) {
+        const hallados = await tx.equipo.findMany({ where: detectado, select: { id: true }, take: 2 });
+        if (hallados.length === 1) equipoId = hallados[0].id;
+      }
       const ticket = await tx.ticket.create({
         data: {
           numero: `MA-${String(consecutivo.valor).padStart(4, '0')}`,
@@ -466,7 +477,7 @@ export class TicketsService {
           empresaCod: empresaTicket?.cod ?? null,
           empresaNombre: empresaTicket?.nombre ?? null,
           ubicacionId: ubicacion.id,
-          equipoId: entrada.equipoId || null,
+          equipoId,
           equipoNombre,
           equipoSerial,
           impactoPuedeTrabajar: puedeTrabajar,
@@ -632,7 +643,11 @@ export class TicketsService {
         estado: final,
         solucionAplicada: solucionAplicada || ticket.solucionAplicada,
         motivoDescarte: destino === 'DESCARTADO' ? entrada.motivo?.trim() : ticket.motivoDescarte,
-        fechaResolucion: ESTADOS_EN_VALIDACION.has(destino) ? new Date() : ticket.fechaResolucion,
+        fechaResolucion: ESTADOS_EN_VALIDACION.has(destino)
+          ? new Date()
+          : estaEnAtencion(final)
+            ? null
+            : ticket.fechaResolucion,
         // Cuando el equipo gestiona el caso, ASIS deja de atenderlo.
         asisEstado: ticket.asisEstado && ticket.asisEstado !== 'RESUELTO' ? null : undefined,
       },
@@ -787,6 +802,68 @@ export class TicketsService {
       equipoSerial: ticket.equipoSerial ?? ticket.equipo?.serial ?? null,
       canal: ticket.canalOrigen,
     };
+  }
+
+  /** Equipos del inventario de la sede del ticket. */
+  async equiposParaTicket(actor: Principal, ticketId: string, texto?: string) {
+    const ticket = await this.prisma.ticket.findFirst({
+      where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
+      select: { sedeId: true },
+    });
+    if (!ticket) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    if (!ticket.sedeId) return [];
+    return this.prisma.equipo.findMany({
+      where: dondeBuscarEquipos(ticket.sedeId, texto),
+      orderBy: [{ tipo: 'asc' }, { placa: 'asc' }],
+      take: 50,
+      select: { id: true, tipo: true, placa: true, serial: true, marca: true, modelo: true },
+    });
+  }
+
+  async enlazarEquipo(actor: Principal, ticketId: string, equipoId: string | null | undefined) {
+    const ticket = await this.prisma.ticket.findFirst({
+      where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
+      select: { id: true, sedeId: true, estado: true, equipoId: true, equipoNombre: true, equipoSerial: true },
+    });
+    if (!ticket) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    if (estaCerrado(ticket.estado) || ticket.estado === 'PENDIENTE_DE_FIRMA') {
+      throw new HttpException(
+        { code: 'conflict', message: 'Ya no se puede cambiar el equipo de este caso.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    const equipo = equipoId
+      ? await this.prisma.equipo.findFirst({
+          where: { id: equipoId, sedeId: ticket.sedeId ?? SEDE_INEXISTENTE, deletedAt: null },
+          select: { id: true, tipo: true, placa: true, serial: true },
+        })
+      : null;
+    if (equipoId && !equipo) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Ese equipo no es de la empresa del ticket.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const datos = {
+      equipoId: equipo?.id ?? null,
+      equipoNombre: equipo ? nombreDeEquipo(equipo) : null,
+      equipoSerial: equipo?.serial ?? null,
+    };
+    await this.prisma.ticket.update({ where: { id: ticket.id }, data: datos });
+    await this.prisma.historial.create({
+      data: {
+        ticketId: ticket.id,
+        usuarioId: actor.id,
+        tipo: 'equipo',
+        datosPrevios: { equipoId: ticket.equipoId, equipoNombre: ticket.equipoNombre, equipoSerial: ticket.equipoSerial },
+        datosNuevos: datos,
+      },
+    });
+    return datos;
   }
 
   async comentar(actor: Principal, ticketId: string, contenido: string) {
@@ -1174,6 +1251,7 @@ export class TicketsService {
         estado: destino,
         calificacion: entrada.confirmar ? entrada.calificacion : null,
         fechaCierre: destino === 'CERRADO' ? new Date() : null,
+        ...(entrada.confirmar ? {} : { fechaResolucion: null }),
       },
     });
     if (movido.count === 0) {
@@ -1900,7 +1978,7 @@ export class TicketsService {
         HttpStatus.NOT_FOUND,
       );
     }
-    await this.prisma.ticket.update({ where: { id: ticketId }, data: { estado: 'REABIERTO' } });
+    await this.prisma.ticket.update({ where: { id: ticketId }, data: { estado: 'REABIERTO', fechaResolucion: null, fechaCierre: null } });
     await this.prisma.historial.create({
       data: {
         ticketId,

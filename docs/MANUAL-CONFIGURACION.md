@@ -434,3 +434,15 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Enlaces de firma:** solo sirve el último enlace creado. Al firmar, rechazar o vencer el acta, todos sus enlaces y códigos dejan de funcionar.
 - **Versión nueva:** tras un rechazo, el técnico o un administrador usa «Crear versión nueva» en el acta o en el ticket. Conserva el número y sube la versión. En un preventivo rechazado, la orden vuelve a «En ejecución» y al ejecutarla de nuevo se crea la versión nueva.
 - **Despliegue:** no hay migraciones ni variables nuevas en Railway. En la primera revisión, las actas pendientes antiguas se alinean con su caso: si el caso estaba en validación pasa a esperar la firma, y si ya estaba cerrado o borrado el acta se cierra sin firma.
+
+## 40. Inventario, preventivo, avisos y reportes
+
+- **Empresas de inventario:** al crear una empresa de inventario se eligen sus sedes. Se cambian después en la pestaña del esquema, en «Sedes de …». Una sede pertenece a una sola empresa de inventario.
+- **Crear e importar equipos:** la sede, el área y la ubicación escritas en el Excel se reconocen por nombre o código. Si una fila no trae sede, se usa la «Sede de respaldo» elegida al importar o la única sede vinculada.
+- **Responsable del equipo:** se elige al crear el equipo, en su detalle o en la orden preventiva. El Excel puede traer una columna «Responsable» con nombre, correo o usuario. Si no hay, se usa el jefe del área cuando es uno solo.
+- **Preventivo:** para ejecutar una orden el equipo necesita responsable, que es quien firma el acta. Una orden ya ejecutada solo se repite si rechazaron su acta. La anticipación la cambia quien administra catálogos o configuración.
+- **Ticket y equipo:** si el serial del computador coincide con un equipo del inventario, el ticket se enlaza solo. El técnico también puede enlazarlo en «Inventario», dentro de los datos del ticket.
+- **Avisos:** cada aviso abre la pantalla que le corresponde: ticket, acta, preventivo o usuarios. El administrador de una empresa externa va a «Mi empresa».
+- **Correo:** se activa con `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM`. Si el plan de Railway bloquea SMTP, usa `RESEND_API_KEY` junto con `SMTP_FROM`. Sin configuración, el envío queda como fallido.
+- **Inicio y reportes:** cada contador del inicio abre exactamente los casos que cuenta. «Firmas rechazadas» muestra las actas que esperan una versión nueva. El cumplimiento del ANS se calcula igual en Reportes y en el Excel: cuenta los casos resueltos y los abiertos ya vencidos, y deja fuera cancelados y descartados. Un caso reabierto vuelve a contar como pendiente.
+- **Despliegue:** la migración `20261229103000_notificaciones_enlace` agrega una columna opcional a los avisos. Las variables de correo son opcionales.

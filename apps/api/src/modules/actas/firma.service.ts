@@ -187,7 +187,8 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       evento: 'acta_pendiente',
       usuarios: [destino.id],
       titulo: `Firma el acta ${acta.numero}`,
-      cuerpo: `plantilla:acta_firma ${url}`,
+      cuerpo: `Revisa y firma el acta aquí: ${url}`,
+      enlace: `/firmar/${token}`,
       clave: () => `enlace:${hashToken(token)}`,
     });
     return { url, venceHoras: horasEnlace };
@@ -396,6 +397,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
             usuarios: [destino],
             titulo: `Recordatorio de firma ${marca}`,
             cuerpo: `El acta ${acta.numero} sigue pendiente.`,
+            ...(acta.ticketId ? { ticketId: acta.ticketId } : {}),
             clave: () => `recordatorio_firma_${marca}:${acta.id}:${destino}`,
           });
           await this.prisma.historial.create({
@@ -554,6 +556,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       usuarios: [destino.id, ...tecnicosDelActa, ...adminsActa],
       titulo: `Acta ${acta.numero} firmada`,
       cuerpo: `Código de verificación ${codigo}.`,
+      ...(acta.ticketId ? { ticketId: acta.ticketId } : {}),
       clave: (usuarioId) => `acta_cerrada:${acta.id}:${usuarioId}`,
     });
     return { numero: acta.numero, codigo, hash };
@@ -750,6 +753,7 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       data: {
         estado: destino,
         fechaCierre: cierra ? new Date() : reabre ? null : undefined,
+        fechaResolucion: reabre ? null : undefined,
       },
     });
     await this.prisma.historial.create({

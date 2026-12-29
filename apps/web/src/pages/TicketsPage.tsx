@@ -63,6 +63,18 @@ const RAPIDOS = [
   { valor: 'sin-asignar', texto: 'Sin asignar' },
 ] as const;
 
+/** Vistas que abren los contadores del inicio. */
+const VISTAS_INICIO: Record<string, string> = {
+  abiertos: 'Abiertos',
+  escalados: 'En N2 / N3',
+  'piden-tecnico': 'Esperan un técnico',
+  confirmar: 'Esperan confirmación',
+  asignados: 'Asignados a mí',
+  'asignados-vencidos': 'Mis vencidos',
+  'asignados-por-vencer': 'Vencen en 24 horas',
+  proximos: 'Próximos a vencer',
+};
+
 const POR_PAGINA = 20;
 
 type Filtros = { estado?: string; nivel?: string; canal?: string; q: string };
@@ -81,7 +93,9 @@ export function TicketsPage() {
   const guardado = useMemo(() => leerGuardado(sesion?.id), [sesion?.id]);
   // Acceso directo desde el inicio: «?ver=vencidos» o «?ver=sin-asignar».
   const verParam = params.get('ver');
-  const ver = verParam === 'vencidos' || verParam === 'sin-asignar' || verParam === 'mios' ? verParam : null;
+  const vistaInicio = verParam && Object.hasOwn(VISTAS_INICIO, verParam) ? VISTAS_INICIO[verParam] : undefined;
+  const ver =
+    verParam === 'vencidos' || verParam === 'sin-asignar' || verParam === 'mios' || vistaInicio ? verParam : null;
   // Al llegar desde el inicio se ven todos los casos de ese aviso, sin filtros guardados.
   const [inicial] = useState<Filtros>(() =>
     ver || params.get('q')
@@ -325,6 +339,12 @@ export function TicketsPage() {
             </button>
           );
         })}
+        {vistaInicio && (
+          <button type="button" className="filtro-chip filtro-chip-activo" aria-pressed onClick={() => elegirRapido('')}>
+            {vistaInicio}
+            <span className="filtro-chip-numero">{total}</span>
+          </button>
+        )}
       </div>
 
       <article className="tabla-caja">

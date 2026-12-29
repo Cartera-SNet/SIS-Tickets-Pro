@@ -249,7 +249,7 @@ export class PreventivoService {
     return sedeId ? conteo.filter((plan) => plan.equiposCubiertos > 0) : conteo;
   }
 
-  async generar(ahora = new Date()) {
+  async generar(ahora = new Date(), sedeId?: string) {
     const parametros = await this.parametros();
     const anticipacionGlobal = parametros.anticipacionOrdenesDias;
     const planes = await this.prisma.planPreventivo.findMany({ where: { activo: true, deletedAt: null } });
@@ -260,6 +260,7 @@ export class PreventivoService {
       const equipos = await this.prisma.equipo.findMany({
         where: {
           deletedAt: null,
+          ...(sedeId ? { sedeId } : {}),
           tipo: { equals: plan.tipoEquipo, mode: 'insensitive' },
           ...(detalle.equipoIds.length ? { id: { in: detalle.equipoIds } } : {}),
           ...(detalle.areaIds.length ? { areaId: { in: detalle.areaIds } } : {}),
@@ -304,15 +305,18 @@ export class PreventivoService {
           },
         });
         creadas.push(orden.numero);
-        const jefes = await this.prisma.usuario.findMany({
-          where: {
-            esJefeArea: true,
-            activo: true,
-            deletedAt: null,
-            ...(equipo.areaId ? { areaId: equipo.areaId } : {}),
-          },
-          select: { id: true },
-        });
+        const jefes = equipo.responsableId
+          ? [{ id: equipo.responsableId }]
+          : await this.prisma.usuario.findMany({
+              where: {
+                esJefeArea: true,
+                activo: true,
+                deletedAt: null,
+                sedeId: equipo.sedeId,
+                ...(equipo.areaId ? { areaId: equipo.areaId } : {}),
+              },
+              select: { id: true },
+            });
         if (jefes.length) {
           await this.avisos.avisar({
             evento: 'preventivo_proximo',
@@ -362,8 +366,18 @@ export class PreventivoService {
       where: { id, ...(sedeId ? { equipo: { sedeId } } : {}) },
       include: {
         plan: true,
-        equipo: { select: { placa: true, tipo: true, serial: true } },
+        equipo: {
+          select: {
+            id: true,
+            sedeId: true,
+            placa: true,
+            tipo: true,
+            serial: true,
+            responsable: { select: { id: true, nombre: true } },
+          },
+        },
         tecnico: { select: { nombre: true } },
+        actas: { orderBy: { version: 'desc' }, take: 1, select: { id: true, numero: true, estado: true } },
       },
     });
     if (!orden) {
@@ -375,10 +389,23 @@ export class PreventivoService {
   async ejecutar(actor: Principal, id: string, resultados: ResultadoItem[]) {
     const orden = await this.prisma.ordenPreventiva.findFirst({
       where: { id, ...this.deSuEmpresa(actor) },
-      include: { plan: true, actas: true },
+      include: { plan: true, actas: true, equipo: { select: { responsableId: true } } },
     });
     if (!orden) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró la orden.' }, HttpStatus.NOT_FOUND);
+    }
+    const ultima = [...orden.actas].sort((a, b) => b.version - a.version)[0];
+    if (orden.estado === 'CERRADA_CON_ACTA' || (ultima && ultima.estado !== 'FIRMA_RECHAZADA')) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Esta orden ya se ejecutó y tiene su acta.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (!orden.equipo.responsableId) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Elige el responsable del equipo: esa persona firma el acta.' },
+        HttpStatus.CONFLICT,
+      );
     }
     const faltan = faltanObligatorios(leerPlan(orden.plan.checklist).items, resultados);
     if (faltan.length) {
@@ -391,20 +418,17 @@ export class PreventivoService {
       where: { id },
       data: { resultados: resultados as unknown as Prisma.InputJsonValue, estado: 'PENDIENTE_DE_FIRMA' },
     });
-    const ultima = [...orden.actas].sort((a, b) => b.version - a.version)[0];
-    if (!ultima || ultima.estado === 'FIRMA_RECHAZADA') {
-      await this.actas.generar(actor, {
-        ordenId: id,
-        nuevaVersion: Boolean(ultima),
-        diagnostico: 'Mantenimiento preventivo ejecutado',
-        actividades: resultados
-          .map((fila) => `${fila.itemId}: ${fila.valor ?? 'foto'}`)
-          .join('. ')
-          .slice(0, 2000),
-        estadoFinal: 'Revisado',
-      });
-    }
-    return { estado: 'PENDIENTE_DE_FIRMA', faltan: 0 };
+    const acta = await this.actas.generar(actor, {
+      ordenId: id,
+      nuevaVersion: Boolean(ultima),
+      diagnostico: 'Mantenimiento preventivo ejecutado',
+      actividades: resultados
+        .map((fila) => `${fila.itemId}: ${fila.valor ?? 'foto'}`)
+        .join('. ')
+        .slice(0, 2000),
+      estadoFinal: 'Revisado',
+    });
+    return { estado: 'PENDIENTE_DE_FIRMA', faltan: 0, actaId: acta.id };
   }
 
   async reprogramar(actor: Principal, id: string, fecha: string, motivo: string) {
@@ -417,6 +441,12 @@ export class PreventivoService {
     const orden = await this.prisma.ordenPreventiva.findFirst({ where: { id, ...this.deSuEmpresa(actor) } });
     if (!orden) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró la orden.' }, HttpStatus.NOT_FOUND);
+    }
+    if (orden.estado === 'PENDIENTE_DE_FIRMA' || orden.estado === 'CERRADA_CON_ACTA') {
+      throw new HttpException(
+        { code: 'conflict', message: 'Una orden ya ejecutada no se reprograma.' },
+        HttpStatus.CONFLICT,
+      );
     }
     const previas = Array.isArray(orden.reprogramaciones) ? orden.reprogramaciones : [];
     const nueva = new Date(fecha);

@@ -72,6 +72,8 @@ No cargues pacientes ni datos reales hasta cambiar esto:
 | `GOOGLE_AUTH_MODE` | `real`, con `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` y `GOOGLE_REDIRECT_URI=https://<tu-dominio>/auth/google/callback` |
 | `WHATSAPP_MODE` | `real`, con `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` y un `WHATSAPP_VERIFY_TOKEN` propio |
 | `LLM_MODE` | `real`, con `LLM_PROVIDER=anthropic`, `LLM_API_KEY` y `LLM_MODEL` (o, con otro proveedor, `LLM_BASE_URL`, `LLM_API_KEY` y `LLM_MODEL`) |
+| `SMTP_HOST` | Servidor de correo de los avisos, con `SMTP_PORT` (587), `SMTP_USER`, `SMTP_PASSWORD` y `SMTP_FROM`. Sin correo configurado, los envíos quedan fallidos. |
+| `RESEND_API_KEY` | Alternativa por HTTPS si el plan bloquea SMTP. Usa `SMTP_FROM` como remitente. |
 
 El webhook de WhatsApp queda en `https://<tu-dominio>/webhook/whatsapp`.
 
@@ -187,6 +189,9 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `asis_ticket_sin_respuesta` | (warn) ASIS no pudo consultar el modelo al atender un ticket de un solicitante; el caso pasa a un técnico. `causa` trae lo que respondió el proveedor. Revisa `LLM_*`. |
 | `asis_ticket_error` | (error) Falló la atención de ASIS en un ticket. Trae `ticketId` y la causa; el caso queda para un técnico. Sin `ticketId`, falló la revisión de casos que esperan a ASIS. |
 | `aviso_usuario_nuevo_fallo` | (warn) No se pudo avisar a los administradores que entró un usuario nuevo. La persona entra igual. `causa` trae el motivo. |
+| `correo_enviado` | (info) Salió un correo de aviso. `proveedor` dice `smtp` o `resend`. |
+| `correo_fallido` | (warn) El servicio de correo rechazó o no respondió. La cola lo reintenta. |
+| `correo_sin_configurar` | (warn) Había un correo en la cola pero falta configurar SMTP o Resend. |
 | `tickets_borrados` | Informativo: un administrador borró `cantidad` tickets (`numeros`). Quedan guardados en la base con quién los borró. |
 | `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |
 | `nombres_normalizados_fallo` | Aviso: no se pudo revisar los nombres al arrancar (normalmente la base aún no respondía). No afecta el servicio; se reintenta en el próximo arranque. `causa` trae el motivo. |

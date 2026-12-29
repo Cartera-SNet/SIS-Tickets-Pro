@@ -56,7 +56,7 @@ export function InicioPage() {
       </div>
 
       {sesion.rol === 'ADMINISTRADOR' ? (
-        <InicioAdmin sede={sede} />
+        <InicioAdmin sede={sede} externa={Boolean(sesion.externa)} />
       ) : sesion.rol === 'TECNICO' ? (
         <InicioTecnico />
       ) : (

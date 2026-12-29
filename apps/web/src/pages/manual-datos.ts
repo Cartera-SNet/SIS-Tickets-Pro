@@ -37,8 +37,9 @@ const AVISOS: Seccion = {
   titulo: 'Avisos con ventana y sonido',
   pasos: [
     'Cuando le llega un aviso nuevo aparece una ventana en el centro de la pantalla y suena un timbre.',
-    'Toque «Abrir» (o «Responder» si es un mensaje) para ir al ticket, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.',
+    'Toque el botón del aviso («Abrir ticket», «Abrir acta», «Responder»…) para ir a esa pantalla, o «Cerrar» para seguir con lo suyo. Si llegan varios, salen uno tras otro; «Cerrar todas» los despeja.',
     'Si al ingresar tiene avisos sin leer, salen juntos en una sola ventana, una fila por aviso con su icono de color, el número del ticket y cuándo llegó. «Cerrar» los deja sin leer; «Marcar todas como leídas» los despeja; «Ver todas» abre el centro de notificaciones.',
+    'Los avisos más importantes también llegan a su correo, con un botón para abrirlos.',
     'El botón del altavoz, arriba, silencia o activa el sonido. La ventana sigue saliendo aunque silencie el timbre.',
     'Algunos navegadores solo dejan sonar el timbre después de que usted toque la página una vez.',
     'La campana, arriba, lleva al centro de notificaciones. Abre en «Sin leer»: allí solo ve lo pendiente y, cuando abre un aviso, pasa a leído. En «Todas» están los leídos y los no leídos juntos. Cada aviso sale en una ventana con su icono y lo que pasó: por ejemplo, al solicitante «Tu solicitud ya fue asignada» (con el técnico que la atiende), al técnico «Te asignaron un ticket» y al administrador «Un caso espera técnico». El número rojo de la campana se pone al día solo; si un aviso le llegó mientras la pantalla estaba sin conexión, sale en la ventana apenas vuelve.',
@@ -94,7 +95,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Inicio',
       pasos: [
         'Es su resumen: cuántos tickets tiene abiertos, cuántos esperan su confirmación y sus últimos tickets con el estado de cada uno.',
-        'Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo.',
+        'Toque una cifra para ver solo esos tickets. Toque un ticket para abrirlo. Desde aquí también puede crear un ticket nuevo.',
       ],
     },
     {
@@ -159,7 +160,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Inicio',
       pasos: [
-        'Es su resumen: casos asignados a usted, vencidos, los que vencen en las próximas 24 horas y las actas por firmar. Toque una cifra para ir a esa lista.',
+        'Es su resumen: casos asignados a usted, vencidos, los que vencen en las próximas 24 horas y las actas por firmar. Toque una cifra para ver solo esos casos; «Todos» vuelve a la lista completa.',
         '«Qué atender primero» ordena sus casos del más urgente al menos urgente. Debajo ve su mantenimiento preventivo de los próximos 7 días.',
       ],
     },
@@ -180,6 +181,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
         'Abra el ticket y converse con el solicitante en el chat: puede enviar texto, fotos o archivos.',
         'En «Gestión de la solución» deje el caso «En atención» mientras trabaja. Cuando termine, elija «Validación (avisar al solicitante)», escriba qué hizo y toque «Registrar gestión».',
         'Solo aparecen los cambios que el caso permite en ese momento.',
+        'En los datos del ticket, «Inventario» enlaza el caso con el equipo. Toque el nombre del equipo para ver su historial.',
         'El solicitante confirma o dice que aún no está solucionado. Si no responde en 24 horas, el caso se cierra solo.',
       ],
       figuras: [
@@ -227,6 +229,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Inventario',
       pasos: [
         'Es la lista de equipos de cada empresa: placa, serial, tipo, área y los demás datos. Toque una fila para ver todos los campos.',
+        'Al registrar un equipo elija su sede y su responsable. También puede cambiar el responsable al abrir el equipo.',
         'El inventario es la base del mantenimiento preventivo: si un equipo no está aquí, no se puede programar.',
         'Puede consultar la lista de equipos, registrar uno nuevo y cargar equipos desde un Excel en la pestaña «Importar Excel» (elija el archivo, revise cómo se emparejan las columnas y toque «Confirmar importación»). El esquema del formulario y el cambio de sus columnas los maneja el administrador.',
       ],
@@ -236,7 +239,8 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'En «Mant. preventivo» ve el calendario de órdenes y el historial de cada equipo.',
         'Abra una orden para llenar la lista de revisión (checklist). Los ítems obligatorios deben quedar completos para poder generar el acta.',
-        'Al cerrar la orden se genera el acta, que firman usted y el jefe del área del equipo.',
+        'El equipo necesita un responsable para poder cerrar la orden. Si no tiene, elíjalo en la misma orden.',
+        'Al cerrar la orden se genera el acta, que firman usted y el responsable del equipo. Una orden terminada solo se repite si rechazaron su acta.',
       ],
     },
     AVISOS,
@@ -251,7 +255,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'Es el resumen de la mesa. Arriba, las cifras que piden acción: tickets sin asignar, vencidos, en N2 y N3, actas pendientes, resueltos por la IA hoy y cumplimiento del preventivo. Toque una cifra para ir a esa lista.',
         '«Tickets sin asignar» muestra los más antiguos y de mayor nivel; «Carga de cada técnico» cuántos casos abiertos tiene cada uno.',
-        'El cuadro «Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón de acceso directo en cada uno («Ver tickets» abre solo los vencidos; en la lista, «Ver todos» quita ese filtro). Las cifras de arriba también son botones. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.',
+        'El cuadro «Requiere atención» avisa de los casos que esperan un técnico, tickets vencidos, tickets sin asignar, firmas rechazadas, técnicos sin niveles y casos descartados por revisar, con un botón de acceso directo en cada uno (cada botón abre solo esos casos; en la lista, «Todos» quita ese filtro). Las cifras de arriba también son botones. «Sin asignar» no cuenta los casos que ASIS todavía está atendiendo. «Carga de cada técnico» muestra solo a las personas activas. Los casos donde la persona pidió técnico (o ASIS lo derivó) llevan la marca «Necesita técnico» en el inicio, en la bandeja y en Asignación, y en Asignación aparecen primero.',
         'Más abajo, los tickets por categoría de los últimos 30 días y la barra «Casos por nivel» (solo casos abiertos).',
         'Arriba, junto a «Asignar tickets», elija una empresa para ver las cifras solo de esa empresa. Con «Todas las empresas» ve el total. Su nombre, arriba a la derecha, también dice «Todas las empresas».',
       ],
@@ -307,8 +311,9 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Inventario por empresa',
       pasos: [
-        'En «Inventario» cree la empresa cliente; el esquema base ya viene pensado para mesa de ayuda TI.',
-        'Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación».',
+        'En «Inventario» cree la empresa cliente y elija sus sedes; el esquema base ya viene pensado para mesa de ayuda TI. Las sedes se cambian después en «Sedes de …».',
+        'Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación». Si alguna fila no trae sede, se usa la «Sede de respaldo».',
+        'Cada equipo debe tener un responsable: es quien firma sus actas preventivas. El Excel puede traer una columna «Responsable» con el nombre, correo o usuario.',
         'El alta manual usa el mismo esquema: activo fijo, serial, IP, licencias, área, etc.',
         'Marque los campos de sistema (identificador, tipo, área o sede) para que el preventivo funcione.',
         'Para que el nombre y el serial del equipo se llenen solos al crear un ticket, instale el script de Windows en los computadores (guía: docs/equipo-script-windows.md).',
@@ -318,8 +323,8 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Mantenimiento preventivo',
       pasos: [
         'Primero el inventario: sin equipos no hay mantenimiento. Luego, en «Mant. preventivo», cree los planes: tipo de equipo, frecuencia, lista de revisión (checklist) y alcance.',
-        'El sistema genera las órdenes con anticipación y las muestra en el calendario. El técnico las ejecuta y cada orden cerrada genera su acta, que firman el técnico y el jefe del área.',
-        'El cumplimiento del mes (órdenes con acta firmada sobre las programadas) se ve en el inicio.',
+        'El sistema genera las órdenes con anticipación y las muestra en el calendario. El técnico las ejecuta y cada orden cerrada genera su acta, que firman el técnico y el responsable del equipo.',
+        'El cumplimiento del mes (órdenes con acta cerrada sobre las programadas) se ve en el inicio.',
       ],
     },
     {
@@ -346,6 +351,8 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'Solo lo ven los administradores del grupo (los de empresas externas no). Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.',
         'Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.',
+        'El cumplimiento del ANS se calcula igual en la pantalla y en el Excel. Un caso reabierto cuenta como pendiente.',
+        'La lista de equipos con más casos muestra los equipos del inventario enlazados a los tickets.',
         'La hoja «Cómo leerlo» del Excel explica cada hoja, los colores y cómo se calcula cada cifra. Es una foto del momento: si algo cambia, descargue uno nuevo.',
       ],
     },

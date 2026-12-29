@@ -1,4 +1,6 @@
+import type { Prisma } from '@prisma/client';
 import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { ESTADOS_CERRADOS } from '../tickets/bandeja';
 
 type Persona = { id: string; rol: string; externa?: boolean | null; sedeId?: string | null };
 
@@ -20,4 +22,42 @@ export function dondeActas(persona: Persona, empresaElegida?: string): Record<st
     });
   }
   return condiciones.length ? { AND: condiciones } : {};
+}
+
+const VISTAS_ACTA = {
+  pendientes: (): Prisma.ActaWhereInput => ({ estado: 'PENDIENTE_DE_FIRMA' }),
+  'por-firmar': (id: string): Prisma.ActaWhereInput => ({
+    estado: 'PENDIENTE_DE_FIRMA',
+    OR: [{ ticket: { responsableId: id } }, { orden: { tecnicoId: id } }],
+    firmas: { none: { rol: 'TECNICO', resultado: 'FIRMO' } },
+  }),
+  /** Firmas rechazadas que siguen esperando una versión nueva. */
+  rechazadas: (): Prisma.ActaWhereInput => ({
+    estado: 'FIRMA_RECHAZADA',
+    OR: [
+      {
+        ticket: {
+          deletedAt: null,
+          estado: { notIn: [...ESTADOS_CERRADOS] },
+          actas: { none: { estado: { not: 'FIRMA_RECHAZADA' } } },
+        },
+      },
+      {
+        orden: {
+          estado: { notIn: ['CERRADA_CON_ACTA', 'PENDIENTE_DE_FIRMA'] },
+          actas: { none: { estado: { not: 'FIRMA_RECHAZADA' } } },
+        },
+      },
+    ],
+  }),
+};
+
+export type VistaActa = keyof typeof VISTAS_ACTA;
+
+export function vistaActaValida(valor?: string): VistaActa | undefined {
+  return valor && Object.hasOwn(VISTAS_ACTA, valor) ? (valor as VistaActa) : undefined;
+}
+
+export function dondeVistaActa(vista: VistaActa, usuarioId: string): Prisma.ActaWhereInput {
+  return VISTAS_ACTA[vista](usuarioId);
 }

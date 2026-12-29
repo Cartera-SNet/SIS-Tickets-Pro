@@ -90,7 +90,7 @@ export class PreventivoController {
   }
 
   @Patch('parametros')
-  @CualquierPermiso('catalogos.editar', 'configuracion.editar', 'preventivo.ejecutar')
+  @CualquierPermiso('catalogos.editar', 'configuracion.editar')
   guardarParametros(@Body() cuerpo: ParametrosDto) {
     return this.preventivo.guardarParametros(cuerpo);
   }
@@ -116,8 +116,9 @@ export class PreventivoController {
 
   @Post('generar')
   @CualquierPermiso('configuracion.editar', 'catalogos.editar', 'preventivo.ejecutar')
-  generar() {
-    return this.preventivo.generar();
+  generar(@Req() peticion: Request) {
+    const usuario = peticion.usuario!;
+    return this.preventivo.generar(new Date(), usuario.externa ? sedeDeAlcance(usuario) : undefined);
   }
 
   @Get('calendario')
@@ -128,7 +129,7 @@ export class PreventivoController {
   }
 
   @Get('cumplimiento')
-  @CualquierPermiso('reportes.ver')
+  @CualquierPermiso('reportes.ver', 'preventivo.ejecutar')
   cumplimiento(
     @Req() peticion: Request,
     @Query('desde') desde: string,

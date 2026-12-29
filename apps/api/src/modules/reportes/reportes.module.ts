@@ -10,10 +10,14 @@ import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { registrar } from '../../common/log/registro';
 import { leerLogoEmpresa } from '../actas/logo-empresa';
 import { construirInformeExcel } from './informe-excel';
-import { type OrdenEntrada, enriquecer } from './informe-datos';
+import { type OrdenEntrada, enriquecer, medirSolicitud } from './informe-datos';
+import { ESTADOS_EN_ATENCION } from '../tickets/bandeja';
 import { rangoDeFechas } from './informe-fechas';
 
+const LIMITE_INFORME = 20001;
+
 const ETIQUETA_EVENTO: Record<string, string> = {
+  equipo: 'Equipo del inventario',
   creacion: 'Creación del ticket',
   asignacion: 'Asignación',
   escalamiento: 'Escalamiento',
@@ -121,17 +125,25 @@ export class ReportesService {
       _avg: { calificacion: true },
       _count: { calificacion: true },
     });
-    const cerrados = await this.prisma.ticket.findMany({
-      where: { fechaResolucion: { not: null }, deletedAt: null, ...deEmpresa },
-      select: { fechaCreacion: true, fechaResolucion: true, fechaObjetivoSolucion: true },
-      take: 300,
+    // Mismo universo y misma medida que el Excel de «Todo el historial».
+    const casos = await this.prisma.ticket.findMany({
+      where: { deletedAt: null, ...deEmpresa },
+      orderBy: { fechaCreacion: 'desc' },
+      take: LIMITE_INFORME,
+      select: {
+        estado: true,
+        fechaCreacion: true,
+        fechaResolucion: true,
+        fechaCierre: true,
+        fechaObjetivoSolucion: true,
+      },
     });
-    const horas = cerrados
-      .map((ticket) => (ticket.fechaResolucion!.getTime() - ticket.fechaCreacion.getTime()) / 3_600_000)
-      .filter((valor) => valor >= 0);
+    const ahora = new Date();
+    const medidas = casos.map((caso) => medirSolicitud(caso, ahora));
+    const horas = medidas.map((medida) => medida.horasSolucion).filter((valor): valor is number => valor !== null);
     const promedioHoras = horas.length ? Math.round((horas.reduce((a, b) => a + b, 0) / horas.length) * 10) / 10 : 0;
-    const conMeta = cerrados.filter((ticket) => ticket.fechaObjetivoSolucion);
-    const aTiempo = conMeta.filter((ticket) => ticket.fechaResolucion! <= ticket.fechaObjetivoSolucion!).length;
+    const conMeta = medidas.filter((medida) => medida.cumplioAns !== null);
+    const aTiempo = conMeta.filter((medida) => medida.cumplioAns).length;
     const cumplimientoAns = conMeta.length ? Math.round((aTiempo / conMeta.length) * 1000) / 10 : 0;
     const atencionesAgente = await this.prisma.conversacionIa.count({
       where: sedeId ? { ticket: { sedeId } } : {},
@@ -147,6 +159,21 @@ export class ReportesService {
       orderBy: { _count: { equipoId: 'desc' } },
       take: 5,
     });
+    const idsEquipo = equipos.map((fila) => fila.equipoId).filter((id): id is string => Boolean(id));
+    const fichas = idsEquipo.length
+      ? await this.prisma.equipo.findMany({
+          where: { id: { in: idsEquipo } },
+          select: { id: true, placa: true, serial: true, tipo: true, marca: true, modelo: true },
+        })
+      : [];
+    const nombresEquipo = new Map(
+      fichas.map((ficha) => [
+        ficha.id,
+        [ficha.placa ?? ficha.serial, [ficha.tipo, ficha.marca, ficha.modelo].filter(Boolean).join(' ')]
+          .filter(Boolean)
+          .join(' · '),
+      ]),
+    );
     return {
       porNivel: porNivel.map((fila) => ({ nivel: fila.nivel, total: fila._count._all })),
       satisfaccion: satisfaccion._avg.calificacion ?? 0,
@@ -156,7 +183,11 @@ export class ReportesService {
       casosConMeta: conMeta.length,
       atencionesAgente,
       resueltosPorIa,
-      equipos: equipos.map((fila) => ({ equipoId: fila.equipoId, total: fila._count._all })),
+      equipos: equipos.map((fila) => ({
+        equipoId: fila.equipoId,
+        nombre: nombresEquipo.get(fila.equipoId ?? '') || 'Equipo',
+        total: fila._count._all,
+      })),
     };
   }
 
@@ -275,7 +306,7 @@ export class ReportesService {
     const tickets = await this.prisma.ticket.findMany({
       where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
       orderBy: { fechaCreacion: 'desc' },
-      take: 20001,
+      take: LIMITE_INFORME,
       select: {
         numero: true,
         tipo: true,
@@ -438,6 +469,7 @@ export class ReportesService {
           deletedAt: null,
           responsableId: tecnico.id,
           ...(sedeId ? { sedeId } : {}),
+          estado: { notIn: [...ESTADOS_EN_ATENCION, 'FIRMA_RECHAZADA'] },
           OR: [
             { estado: { in: ['VALIDACION', 'RESUELTO', 'CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA'] } },
             { fechaResolucion: { not: null } },

@@ -17,6 +17,12 @@ function montar() {
       }),
       groupBy: jest.fn(async () => []),
     },
+    acta: {
+      findMany: jest.fn(async () => [
+        { id: 'x1', ticketId: 't1', ordenId: null },
+        { id: 'x2', ticketId: 't1', ordenId: null },
+      ]),
+    },
     usuario: {
       findMany: jest.fn(async (args: { where: Record<string, unknown> }) => {
         llamadas.usuarios.push(args);
@@ -54,6 +60,13 @@ describe('panel del administrador', () => {
     for (const llamada of sinAsignar) {
       expect(llamada.where.OR).toEqual([{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }]);
     }
+  });
+
+  it('cuenta las firmas rechazadas una vez por ticket aunque el ticket ya volvió a EN_SITIO', async () => {
+    const { servicio, prisma } = montar();
+    const panel = await servicio.mio(admin);
+    expect(panel).toHaveProperty('firmasRechazadas', 1);
+    expect(JSON.stringify(prisma.acta.findMany.mock.calls[0])).toContain('FIRMA_RECHAZADA');
   });
 
   it('cuenta aparte los casos donde la persona pidió técnico y nadie los atiende', async () => {

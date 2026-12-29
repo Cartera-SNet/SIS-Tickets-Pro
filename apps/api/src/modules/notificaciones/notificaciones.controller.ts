@@ -3,15 +3,30 @@ import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
+import { enlacePorClave, idDeActa, type PersonaAviso } from './enlace-aviso';
 
 @Controller('api/notificaciones')
 @UseGuards(SesionGuard, PermisoGuard)
 export class NotificacionesController {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** Los avisos anteriores a guardar el enlace lo calculan al leerse. */
+  private async conEnlace<T extends { evento: string; enlace?: string | null }>(filas: T[], persona: PersonaAviso) {
+    const actas = filas.filter((fila) => !fila.enlace).map((fila) => idDeActa(fila.evento)).filter((id): id is string => Boolean(id));
+    const tickets = new Map<string, string | null>();
+    if (actas.length > 0 && persona.rol === 'SOLICITANTE') {
+      const encontradas = await this.prisma.acta.findMany({ where: { id: { in: actas } }, select: { id: true, ticketId: true } });
+      for (const acta of encontradas) tickets.set(acta.id, acta.ticketId);
+    }
+    return filas.map((fila) => ({
+      ...fila,
+      enlace: fila.enlace || enlacePorClave(fila.evento, persona, tickets.get(idDeActa(fila.evento) ?? '')),
+    }));
+  }
+
   @Get()
-  listar(@Req() peticion: Request) {
-    return this.prisma.notificacion.findMany({
+  async listar(@Req() peticion: Request) {
+    const filas = await this.prisma.notificacion.findMany({
       where: { usuarioId: peticion.usuario!.id },
       orderBy: { fecha: 'desc' },
       take: 30,
@@ -21,9 +36,11 @@ export class NotificacionesController {
         cuerpo: true,
         fecha: true,
         evento: true,
+        enlace: true,
         entregas: { select: { canal: true, estado: true } },
       },
     });
+    return this.conEnlace(filas, peticion.usuario!);
   }
 
   /** Avisos sin leer de la persona: la pantalla los usa para el contador de la campana y para no perder ninguno. */
@@ -37,10 +54,10 @@ export class NotificacionesController {
         where: donde,
         orderBy: { fecha: 'desc' },
         take: 20,
-        select: { id: true, titulo: true, cuerpo: true, fecha: true, evento: true },
+        select: { id: true, titulo: true, cuerpo: true, fecha: true, evento: true, enlace: true },
       }),
     ]);
-    return { total, items };
+    return { total, items: await this.conEnlace(items, peticion.usuario!) };
   }
 
   /** Marca como leídas todas las notificaciones sin leer de la persona. */

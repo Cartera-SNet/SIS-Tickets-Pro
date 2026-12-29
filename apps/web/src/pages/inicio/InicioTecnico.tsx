@@ -55,7 +55,7 @@ export function InicioTecnico() {
             valor: panel.asignados,
             tono: 'teal',
             icono: <ThunderboltOutlined />,
-            alTocar: () => navigate('/tickets'),
+            alTocar: () => navigate('/tickets?ver=asignados'),
           },
           {
             clave: 'vencidos',
@@ -63,7 +63,7 @@ export function InicioTecnico() {
             valor: panel.vencidos,
             tono: panel.vencidos > 0 ? 'rojo' : 'verde',
             icono: <WarningOutlined />,
-            alTocar: () => navigate('/tickets'),
+            alTocar: () => navigate('/tickets?ver=asignados-vencidos'),
           },
           {
             clave: 'porVencer',
@@ -71,7 +71,7 @@ export function InicioTecnico() {
             valor: panel.porVencer,
             tono: panel.porVencer > 0 ? 'ambar' : 'verde',
             icono: <ClockCircleOutlined />,
-            alTocar: () => navigate('/tickets'),
+            alTocar: () => navigate('/tickets?ver=asignados-por-vencer'),
           },
           {
             clave: 'actas',
@@ -79,7 +79,7 @@ export function InicioTecnico() {
             valor: panel.actasPorFirmar,
             tono: 'azul',
             icono: <FileProtectOutlined />,
-            alTocar: () => navigate('/actas'),
+            alTocar: () => navigate('/actas?ver=por-firmar'),
           },
         ]}
       />
@@ -88,7 +88,7 @@ export function InicioTecnico() {
         <article className="panel-tarjeta">
           <div className="panel-titulo">
             <h2>Qué atender primero</h2>
-            <Link to="/tickets">Ver bandeja</Link>
+            <Link to="/tickets?ver=asignados">Ver bandeja</Link>
           </div>
           {panel.paraAtender.length === 0 ? (
             <p className="vacio-suave">No tienes casos asignados.</p>

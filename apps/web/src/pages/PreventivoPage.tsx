@@ -94,11 +94,6 @@ export function PreventivoPage() {
   const siguiente = new Date(ahora.getFullYear(), ahora.getMonth() + 1, 1);
   const mesSiguiente = siguiente.toISOString().slice(0, 7);
   const nombreMes = ahora.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' });
-  const puedeEditar = Boolean(
-    sesion?.permisos.includes('catalogos.editar') ||
-    sesion?.permisos.includes('configuracion.editar') ||
-    sesion?.permisos.includes('preventivo.ejecutar'),
-  );
 
   function cargar() {
     api<Equipo[]>(conSede('/api/preventivo/equipos'))
@@ -334,7 +329,7 @@ export function PreventivoPage() {
             <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               Anticipación {parametros.anticipacionOrdenesDias} d
             </span>
-            {puedeEditar && (
+            {(sesion?.permisos.includes('catalogos.editar') || sesion?.permisos.includes('configuracion.editar')) && (
               <>
                 <InputNumber
                   min={1}

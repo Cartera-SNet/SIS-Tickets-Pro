@@ -1,5 +1,6 @@
-import { SEDE_INEXISTENTE, dondeEmpresaCod } from '../auth/alcance-empresa';
-import { dondeSinAsignar, dondeVencidos } from '../tickets/bandeja';
+import { SEDE_INEXISTENTE, dondeEmpresaCod, sedeDeAlcance } from '../auth/alcance-empresa';
+import { dondeAsignados, dondeSinAsignar, dondeVista } from '../tickets/bandeja';
+import { dondeVistaActa } from '../actas/alcance-actas';
 import { inicioDelDia, inicioDelMes } from '../../config/zona-horaria';
 import { Controller, Get, Injectable, Module, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
@@ -22,12 +23,11 @@ export class PanelService {
     const inicioDia = inicioDelDia(ahora);
     const inicioMes = inicioDelMes(ahora);
     const hace30 = new Date(ahora.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const limite = new Date(ahora.getTime() + 48 * 60 * 60 * 1000);
     const abiertos = await this.prisma.ticket.count({
       where: { deletedAt: null, ...porSede, estado: { notIn: [...CERRADOS] } },
     });
     const enNivelAlto = await this.prisma.ticket.count({
-      where: { deletedAt: null, ...porSede, nivel: { in: ['N2', 'N3'] }, estado: { notIn: [...CERRADOS] } },
+      where: { deletedAt: null, ...porSede, ...dondeVista('escalados', '', ahora) },
     });
     // Casos que la persona dio por resueltos con la guía de ASIS hoy (hora de Colombia), de la empresa que se mira.
     const resueltosPorIaHoy = await this.prisma.ticket.count({
@@ -36,12 +36,13 @@ export class PanelService {
     // Actas y preventivos también se miran por empresa (los de otra empresa no cuentan).
     const deActa = sedeId ? { OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] } : {};
     const deOrden = sedeId ? { equipo: { sedeId } } : {};
-    const actasPendientes = await this.prisma.acta.count({ where: { estado: 'PENDIENTE_DE_FIRMA', ...deActa } });
+    const delMes = { gte: inicioMes, lt: inicioDelMes(ahora, 1) };
+    const actasPendientes = await this.prisma.acta.count({ where: { ...dondeVistaActa('pendientes', ''), ...deActa } });
     const programadas = await this.prisma.ordenPreventiva.count({
-      where: { fechaProgramada: { gte: inicioMes }, ...deOrden },
+      where: { fechaProgramada: delMes, ...deOrden },
     });
     const conActa = await this.prisma.ordenPreventiva.count({
-      where: { fechaProgramada: { gte: inicioMes }, actas: { some: { estado: 'CERRADO_CON_ACTA' } }, ...deOrden },
+      where: { fechaProgramada: delMes, actas: { some: { estado: { in: ['CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA'] } } }, ...deOrden },
     });
     const porCategoria = await this.prisma.ticket.groupBy({
       by: ['categoriaId'],
@@ -65,8 +66,7 @@ export class PanelService {
       where: {
         deletedAt: null,
         ...porSede,
-        fechaObjetivoSolucion: { not: null, lte: limite },
-        estado: { notIn: [...CERRADOS] },
+        ...dondeVista('proximos', '', ahora),
       },
       orderBy: { fechaObjetivoSolucion: 'asc' },
       take: 8,
@@ -103,7 +103,7 @@ export class PanelService {
     const base = { deletedAt: null, solicitanteId: principal.id };
     const [abiertos, esperanConfirmacion, recientes] = await Promise.all([
       this.prisma.ticket.count({ where: { ...base, estado: { notIn: [...CERRADOS_PANEL] } } }),
-      this.prisma.ticket.count({ where: { ...base, estado: { in: ['VALIDACION', 'RESUELTO'] } } }),
+      this.prisma.ticket.count({ where: { ...base, ...dondeVista('confirmar', principal.id, ahora) } }),
       this.prisma.ticket.findMany({
         where: base,
         orderBy: { fechaCreacion: 'desc' },
@@ -144,23 +144,24 @@ export class PanelService {
       this.prisma.ticket.findMany({
         where: {
           deletedAt: null,
-          responsableId: principal.id,
+          ...dondeAsignados(principal.id),
           ...(sedeId ? { sedeId } : {}),
           ...(dondeEmpresaCod(empresaCod) ?? {}),
-          estado: { notIn: [...CERRADOS_PANEL] },
         },
         select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
       }),
       this.prisma.acta.count({
         where: {
-          estado: 'PENDIENTE_DE_FIRMA',
-          OR: [{ ticket: { responsableId: principal.id } }, { orden: { tecnicoId: principal.id } }],
-          firmas: { none: { rol: 'TECNICO', resultado: 'FIRMO' } },
+          AND: [
+            dondeVistaActa('por-firmar', principal.id),
+            ...(sedeId ? [{ OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] }] : []),
+          ],
         },
       }),
       this.prisma.ordenPreventiva.findMany({
         where: {
           tecnicoId: principal.id,
+          ...(sedeId ? { equipo: { sedeId } } : {}),
           estado: { in: ['PROGRAMADA', 'ASIGNADA', 'EN_EJECUCION', 'REPROGRAMADA', 'VENCIDA'] },
           fechaProgramada: { lte: hasta },
         },
@@ -218,12 +219,20 @@ export class PanelService {
         }),
         // Casos donde la persona pidió técnico (o ASIS lo derivó) y todavía nadie los atiende.
         this.prisma.ticket.count({
-          where: { ...abiertos, responsableId: null, asisEstado: { in: ['TECNICO_SOLICITADO', 'DERIVADO'] } },
+          where: { ...abiertos, ...dondeVista('piden-tecnico', '', ahora) },
         }),
-        this.prisma.ticket.count({ where: { ...abiertos, ...dondeVencidos(ahora) } }),
-        this.prisma.ticket.count({
-          where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: 'FIRMA_RECHAZADA' },
-        }),
+        this.prisma.ticket.count({ where: { ...abiertos, ...dondeVista('vencidos', '', ahora) } }),
+        this.prisma.acta
+          .findMany({
+            where: {
+              AND: [
+                dondeVistaActa('rechazadas', ''),
+                ...(sedeId ? [{ OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] }] : []),
+              ],
+            },
+            select: { id: true, ticketId: true, ordenId: true },
+          })
+          .then((filas) => new Set(filas.map((fila) => fila.ticketId ?? fila.ordenId ?? fila.id)).size),
         this.prisma.usuario.findMany({
           where: { rol: 'TECNICO', activo: true, deletedAt: null, ...deSusTecnicos },
           select: { id: true, nombre: true },
@@ -271,7 +280,7 @@ export class PanelController {
   resumen(@Req() peticion: Request, @Query('sede') sede?: string) {
     // Quien es de una empresa externa solo ve el resumen de su empresa.
     const usuario = peticion.usuario;
-    if (usuario?.externa && usuario.sedeId) return this.panel.resumen(usuario.sedeId);
+    if (usuario?.externa) return this.panel.resumen(usuario.sedeId || SEDE_INEXISTENTE);
     return this.panel.resumen(sedeValida(sede));
   }
 
@@ -287,11 +296,7 @@ export class PanelController {
         niveles: usuario.niveles,
         externa: usuario.externa,
       },
-      usuario.rol === 'ADMINISTRADOR' && usuario.externa
-        ? usuario.sedeId || SEDE_INEXISTENTE
-        : usuario.rol === 'SOLICITANTE'
-          ? undefined
-          : sedeValida(sede),
+      usuario.rol === 'SOLICITANTE' ? undefined : sedeDeAlcance(usuario, sede),
       usuario.rol === 'TECNICO' ? empresa : undefined,
     );
   }

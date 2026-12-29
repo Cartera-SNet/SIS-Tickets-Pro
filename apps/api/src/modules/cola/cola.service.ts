@@ -2,9 +2,11 @@ import { HttpException, HttpStatus, Inject, Injectable, Logger, OnModuleDestroy,
 import PgBoss from 'pg-boss';
 import type { WhatsAppProvider } from '../../adapters/contratos';
 import { WHATSAPP } from '../../adapters/adaptadores.module';
+import { registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { POLITICA_REINTENTO } from '../auth/reglas-acceso';
 import { ReposoService } from '../reposo/reposo.service';
+import { configCorreo, enviarCorreoReal } from './correo';
 
 export const COLAS = ['whatsapp', 'correo', 'recordatorios', 'ordenes'] as const;
 export type NombreCola = (typeof COLAS)[number];
@@ -112,7 +114,14 @@ export class ColaService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async procesar(nombre: NombreCola, datos: object): Promise<void> {
-    const cuerpo = datos as { destino?: string; texto?: string; fallo?: boolean };
+    const cuerpo = datos as {
+      destino?: string;
+      texto?: string;
+      fallo?: boolean;
+      asunto?: string;
+      enlace?: string | null;
+      entregaId?: string;
+    };
     if (cuerpo.fallo) {
       throw new Error('Fallo de prueba de la cola.');
     }
@@ -120,7 +129,34 @@ export class ColaService implements OnModuleInit, OnModuleDestroy {
       await this.whatsapp.enviarTexto(cuerpo.destino, cuerpo.texto);
     }
     if (nombre === 'correo' && cuerpo.destino && cuerpo.texto) {
-      this.logger.log(`Correo encolado para ${cuerpo.destino}`);
+      const config = configCorreo();
+      if (!config) {
+        await this.marcarEntrega(cuerpo.entregaId, 'FALLIDO', 'El correo no está configurado.');
+        registrar('warn', 'Correo sin enviar: falta configurar SMTP o Resend.', { evento: 'correo_sin_configurar' });
+        return;
+      }
+      try {
+        await enviarCorreoReal(config, {
+          para: cuerpo.destino,
+          asunto: cuerpo.asunto || 'Aviso de SIS Tickets',
+          cuerpo: cuerpo.texto,
+          enlace: cuerpo.enlace,
+        });
+      } catch (error) {
+        const detalle = error instanceof Error ? error.message : 'sin detalle';
+        await this.marcarEntrega(cuerpo.entregaId, 'FALLIDO', detalle.slice(0, 300));
+        registrar('warn', `No se pudo enviar el correo. ${detalle}`, { evento: 'correo_fallido' });
+        throw error;
+      }
+      await this.marcarEntrega(cuerpo.entregaId, 'ENVIADO', null);
+      registrar('info', 'Correo enviado.', { evento: 'correo_enviado', proveedor: config.tipo });
     }
+  }
+
+  private async marcarEntrega(id: string | undefined, estado: 'ENVIADO' | 'FALLIDO', detalle: string | null) {
+    if (!id) return;
+    await this.prisma.notificacionEntrega
+      .updateMany({ where: { id }, data: { estado, detalle } })
+      .catch(() => undefined);
   }
 }

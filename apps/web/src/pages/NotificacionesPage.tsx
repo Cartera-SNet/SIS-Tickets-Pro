@@ -14,6 +14,7 @@ type Aviso = {
   cuerpo: string;
   fecha: string;
   evento?: string;
+  enlace?: string | null;
   entregas?: { canal: string; estado: string }[];
 };
 

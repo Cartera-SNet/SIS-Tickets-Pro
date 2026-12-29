@@ -6,7 +6,7 @@ import { hace } from './hace';
 import { ICONOS_AVISO } from './iconos-aviso';
 import { tocarTimbreNotificacion } from './timbre';
 
-export type AvisoPendiente = { id: string; titulo: string; cuerpo: string; fecha?: string; evento?: string };
+export type AvisoPendiente = { id: string; titulo: string; cuerpo: string; fecha?: string; evento?: string; enlace?: string | null };
 
 type Props = {
   avisos: AvisoPendiente[];

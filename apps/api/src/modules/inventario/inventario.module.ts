@@ -37,7 +37,15 @@ import {
 import { Type } from "class-transformer";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { sedeDeAlcance } from "../auth/alcance-empresa";
+import { sedeDeAlcance, uuidValido } from "../auth/alcance-empresa";
+import {
+  buscarPersona,
+  buscarPorNombre,
+  buscarSede,
+  dondeResponsables,
+  esCampoResponsable,
+  normalizar,
+} from "./coincidencias";
 import { AuthModule } from "../auth/auth.module";
 import { CualquierPermiso, PermisoGuard } from "../auth/permiso.guard";
 import { SesionGuard } from "../auth/sesion.guard";
@@ -119,6 +127,23 @@ class CrearEmpresaDto {
   @MinLength(2)
   @MaxLength(120)
   nombre!: string;
+
+  @IsOptional()
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  sedeIds?: string[];
+}
+
+class SedesEmpresaDto {
+  @IsArray()
+  @IsUUID(undefined, { each: true })
+  sedeIds!: string[];
+}
+
+class ResponsableEquipoDto {
+  @IsOptional()
+  @IsUUID()
+  responsableId?: string | null;
 }
 
 class CrearEsquemaDto {
@@ -139,6 +164,10 @@ class CrearEquipoDinamicoDto {
   @IsUUID()
   sedeId?: string;
 
+  @IsOptional()
+  @IsUUID()
+  responsableId?: string;
+
   @IsObject()
   valores!: Record<string, unknown>;
 }
@@ -156,7 +185,49 @@ class ConfirmarImportDto {
   @IsOptional()
   @IsBoolean()
   guardarMapeo?: boolean;
+
+  @IsOptional()
+  @IsUUID()
+  sedeId?: string;
+
+  @IsOptional()
+  @IsUUID()
+  responsableId?: string;
 }
+
+type EsquemaCargado = Awaited<ReturnType<InventarioService["esquema"]>>;
+type SedeInventario = {
+  id: string;
+  nombre: string;
+  codigo: string | null;
+  codigoEsculapio: string | null;
+  empresaId: string | null;
+  esExterna: boolean;
+};
+type PersonaInventario = {
+  id: string;
+  nombre: string;
+  correoGoogle: string | null;
+  correoNotificaciones: string | null;
+  usuarioEsculapio: string | null;
+  usuarioLocal: string | null;
+  sedeId: string | null;
+  areaId: string | null;
+  esJefeArea: boolean;
+};
+/** Datos que se leen una sola vez por carga. */
+type Contexto = {
+  esquema: EsquemaCargado;
+  sedes: SedeInventario[];
+  areas: {
+    id: string;
+    nombre: string;
+    sedeId: string | null;
+    sede?: { esExterna: boolean } | null;
+  }[];
+  ubicaciones: Map<string, { id: string; nombre: string }[]>;
+  personas: Map<string, PersonaInventario[]>;
+};
 
 function slugify(texto: string) {
   return slugifyInventario(texto);
@@ -183,8 +254,86 @@ export class InventarioService {
       orderBy: { nombre: "asc" },
       include: {
         _count: { select: { esquemas: true, sedes: true, equipos: true } },
+        sedes: {
+          where: { deletedAt: null, ...(sedeId ? { id: sedeId } : {}) },
+          select: { id: true, nombre: true },
+          orderBy: { nombre: "asc" },
+        },
       },
     });
+  }
+
+  /** Sedes que se pueden vincular a una empresa de inventario. */
+  sedes() {
+    return this.prisma.sede.findMany({
+      where: { deletedAt: null, activo: true },
+      orderBy: { nombre: "asc" },
+      select: {
+        id: true,
+        nombre: true,
+        codigoEsculapio: true,
+        esExterna: true,
+        empresaId: true,
+        empresa: { select: { nombre: true } },
+      },
+    });
+  }
+
+  async guardarSedes(empresaId: string, sedeIds: string[]) {
+    const empresa = await this.prisma.empresa.findFirst({
+      where: { id: empresaId, deletedAt: null },
+    });
+    if (!empresa) {
+      throw new HttpException(
+        { code: "not_found", message: "No se encontró la empresa." },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const ids = [...new Set(sedeIds)];
+    await this.validarSedesLibres(ids, empresaId);
+    await this.prisma.$transaction([
+      this.prisma.sede.updateMany({
+        where: { empresaId, id: { notIn: ids } },
+        data: { empresaId: null },
+      }),
+      this.prisma.sede.updateMany({
+        where: { id: { in: ids }, deletedAt: null },
+        data: { empresaId },
+      }),
+    ]);
+    return { empresaId, sedeIds: ids };
+  }
+
+  private async validarSedesLibres(ids: string[], empresaId?: string) {
+    if (!ids.length) return;
+    const sedes = await this.prisma.sede.findMany({
+      where: { id: { in: ids }, deletedAt: null },
+      select: {
+        id: true,
+        nombre: true,
+        empresaId: true,
+        empresa: { select: { deletedAt: true } },
+      },
+    });
+    if (sedes.length !== ids.length) {
+      throw new HttpException(
+        { code: "validation_error", message: "Alguna sede no existe." },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const ocupada = sedes.find(
+      (sede) =>
+        sede.empresaId && sede.empresaId !== empresaId && !sede.empresa?.deletedAt,
+    );
+    if (ocupada) {
+      throw new HttpException(
+        {
+          code: "conflict",
+          message: `${ocupada.nombre} ya está vinculada a otra empresa de inventario.`,
+        },
+        HttpStatus.CONFLICT,
+      );
+    }
   }
 
   async crearEmpresa(entrada: CrearEmpresaDto) {
@@ -198,8 +347,16 @@ export class InventarioService {
         HttpStatus.CONFLICT,
       );
     }
+    const sedeIds = [...new Set(entrada.sedeIds ?? [])];
+    await this.validarSedesLibres(sedeIds);
     const empresa = await this.prisma.empresa.create({
-      data: { codigo, nombre: entrada.nombre.trim() },
+      data: {
+        codigo,
+        nombre: entrada.nombre.trim(),
+        ...(sedeIds.length
+          ? { sedes: { connect: sedeIds.map((id) => ({ id })) } }
+          : {}),
+      },
     });
     const esquema = await this.crearEsquemaBase(
       empresa.id,
@@ -402,25 +559,95 @@ export class InventarioService {
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
         ubicacion: { select: { id: true, nombre: true } },
+        responsable: { select: { id: true, nombre: true } },
         esquema: { select: { id: true, nombre: true } },
         empresa: { select: { id: true, codigo: true, nombre: true } },
       },
     });
   }
 
-  private async resolverSede(
-    empresaId: string,
-    valor: string,
-    sedeIdExplicit?: string,
-  ) {
-    if (sedeIdExplicit) {
-      const sede = await this.prisma.sede.findFirst({
+  private async contexto(esquema: EsquemaCargado): Promise<Contexto> {
+    const [sedes, areas] = await Promise.all([
+      this.prisma.sede.findMany({
         where: {
-          id: sedeIdExplicit,
           deletedAt: null,
-          OR: [{ empresaId }, { empresaId: null }],
+          activo: true,
+          OR: [{ empresaId: esquema.empresaId }, { empresaId: null }],
+        },
+        orderBy: { nombre: "asc" },
+        select: {
+          id: true,
+          nombre: true,
+          codigo: true,
+          codigoEsculapio: true,
+          empresaId: true,
+          esExterna: true,
+        },
+      }),
+      this.prisma.area.findMany({
+        where: { deletedAt: null, activo: true },
+        select: {
+          id: true,
+          nombre: true,
+          sedeId: true,
+          sede: { select: { esExterna: true } },
+        },
+      }),
+    ]);
+    return {
+      esquema,
+      sedes,
+      areas,
+      ubicaciones: new Map(),
+      personas: new Map(),
+    };
+  }
+
+  private async personasDe(ctx: Contexto, sede: SedeInventario) {
+    const clave = sede.esExterna ? sede.id : "grupo";
+    let personas = ctx.personas.get(clave);
+    if (!personas) {
+      personas = await this.prisma.usuario.findMany({
+        where: dondeResponsables(sede),
+        orderBy: { nombre: "asc" },
+        select: {
+          id: true,
+          nombre: true,
+          correoGoogle: true,
+          correoNotificaciones: true,
+          usuarioEsculapio: true,
+          usuarioLocal: true,
+          sedeId: true,
+          areaId: true,
+          esJefeArea: true,
         },
       });
+      ctx.personas.set(clave, personas);
+    }
+    return personas;
+  }
+
+  private async ubicacionesDe(ctx: Contexto, sedeId: string) {
+    let filas = ctx.ubicaciones.get(sedeId);
+    if (!filas) {
+      filas = await this.prisma.ubicacion.findMany({
+        where: { sedeId, deletedAt: null, activo: true },
+        select: { id: true, nombre: true },
+      });
+      ctx.ubicaciones.set(sedeId, filas);
+    }
+    return filas;
+  }
+
+  private resolverSede(
+    ctx: Contexto,
+    valor: string,
+    sedeIdExplicit?: string,
+  ): SedeInventario {
+    const { empresaId, empresa } = ctx.esquema;
+    const propias = ctx.sedes.filter((sede) => sede.empresaId === empresaId);
+    if (sedeIdExplicit) {
+      const sede = ctx.sedes.find((item) => item.id === sedeIdExplicit);
       if (!sede) {
         throw new HttpException(
           { code: "not_found", message: "No se encontró la sede indicada." },
@@ -430,53 +657,48 @@ export class InventarioService {
       return sede;
     }
     const texto = valor.trim();
-    if (!texto) {
-      const primera = await this.prisma.sede.findFirst({
-        where: { deletedAt: null, OR: [{ empresaId }, { empresaId: null }] },
-        orderBy: { nombre: "asc" },
-      });
-      if (!primera) {
+    const esLaEmpresa =
+      Boolean(texto) &&
+      [empresa.nombre, empresa.codigo].some(
+        (dato) => normalizar(dato) === normalizar(texto),
+      );
+    if (texto) {
+      const sede = buscarSede(propias, texto) ?? buscarSede(ctx.sedes, texto);
+      if (sede) return sede;
+      if (!esLaEmpresa || propias.length !== 1) {
         throw new HttpException(
           {
-            code: "not_found",
-            message: "No hay sedes para asociar el equipo.",
+            code: "validation_error",
+            message: `No se reconoció la sede "${texto}". Elige una sede.`,
           },
-          HttpStatus.NOT_FOUND,
+          HttpStatus.BAD_REQUEST,
         );
       }
-      return primera;
     }
-    const sede = await this.prisma.sede.findFirst({
-      where: {
-        deletedAt: null,
-        OR: [{ empresaId }, { empresaId: null }],
-        AND: {
-          OR: [
-            { id: texto },
-            { nombre: { equals: texto, mode: "insensitive" } },
-            { codigo: { equals: texto, mode: "insensitive" } },
-          ],
-        },
+    if (propias.length === 1) return propias[0];
+    throw new HttpException(
+      {
+        code: "validation_error",
+        message: propias.length
+          ? "Elige la sede del equipo."
+          : "Vincula primero una sede a esta empresa de inventario.",
       },
-    });
-    if (!sede) {
-      throw new HttpException(
-        {
-          code: "validation_error",
-          message: `No se reconoció la sede "${texto}".`,
-        },
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-    return sede;
+      HttpStatus.BAD_REQUEST,
+    );
   }
 
   private async mapearValoresAEquipo(
-    esquemaId: string,
+    ctx: Contexto,
     valores: Record<string, unknown>,
-    sedeIdExplicit?: string,
+    opciones: {
+      sedeId?: string;
+      sedeRespaldo?: string;
+      responsableId?: string;
+      importacion?: boolean;
+      responsableTexto?: string;
+    },
   ) {
-    const esquema = await this.esquema(esquemaId);
+    const esquema = ctx.esquema;
     const atributos: Record<string, unknown> = {};
     let placa = "";
     let serial = "";
@@ -485,8 +707,10 @@ export class InventarioService {
     let modelo = "";
     let estado = "Operativo";
     let sedeTexto = "";
-    let areaId: string | undefined;
-    let ubicacionId: string | undefined;
+    let claveSede = "";
+    let areaTexto = "";
+    let ubicacionTexto = "";
+    let responsableTexto = opciones.responsableTexto ?? "";
 
     for (const campo of esquema.campos.filter((item) => item.activo)) {
       const crudo = valores[campo.clave];
@@ -501,6 +725,9 @@ export class InventarioService {
         );
       }
       atributos[campo.clave] = crudo ?? null;
+      if (campo.rolSistema === "NINGUNO" && texto && esCampoResponsable(campo)) {
+        responsableTexto = texto;
+      }
       switch (campo.rolSistema) {
         case "IDENTIFICADOR_PLACA":
           placa = texto;
@@ -522,12 +749,13 @@ export class InventarioService {
           break;
         case "SEDE":
           sedeTexto = texto;
+          claveSede = campo.clave;
           break;
         case "AREA":
-          if (texto) areaId = texto;
+          areaTexto = texto;
           break;
         case "UBICACION":
-          if (texto) ubicacionId = texto;
+          ubicacionTexto = texto;
           break;
         default:
           break;
@@ -553,11 +781,57 @@ export class InventarioService {
       );
     }
 
-    const sede = await this.resolverSede(
-      esquema.empresaId,
-      sedeTexto,
-      sedeIdExplicit,
-    );
+    let sede: SedeInventario;
+    try {
+      sede = this.resolverSede(ctx, sedeTexto, opciones.sedeId);
+    } catch (error) {
+      if (!opciones.sedeRespaldo) throw error;
+      sede = this.resolverSede(ctx, "", opciones.sedeRespaldo);
+    }
+    if (claveSede && (!sedeTexto || uuidValido(sedeTexto))) {
+      atributos[claveSede] = sede.nombre;
+    }
+
+    // Área y ubicación se buscan por nombre; si no existen, el texto queda en los datos del equipo.
+    const areasDeSede = [
+      ...ctx.areas.filter((area) => area.sedeId === sede.id),
+      ...(sede.esExterna
+        ? []
+        : [
+            ...ctx.areas.filter((area) => !area.sedeId),
+            ...ctx.areas.filter(
+              (area) => area.sedeId && area.sedeId !== sede.id && !area.sede?.esExterna,
+            ),
+          ]),
+    ];
+    const area = areaTexto ? buscarPorNombre(areasDeSede, areaTexto) : undefined;
+    const ubicacion = ubicacionTexto
+      ? buscarPorNombre(await this.ubicacionesDe(ctx, sede.id), ubicacionTexto)
+      : undefined;
+
+    const personas = await this.personasDe(ctx, sede);
+    let responsable = responsableTexto
+      ? buscarPersona(personas, responsableTexto)
+      : undefined;
+    if (!responsable && opciones.responsableId) {
+      responsable = personas.find((p) => p.id === opciones.responsableId);
+      if (!responsable && !opciones.importacion) {
+        throw new HttpException(
+          {
+            code: "validation_error",
+            message: "Esa persona no puede ser responsable de este equipo.",
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+    if (!responsable && area) {
+      const jefes = personas.filter(
+        (p) => p.esJefeArea && p.areaId === area.id && p.sedeId === sede.id,
+      );
+      if (jefes.length === 1) responsable = jefes[0];
+    }
+
     return {
       empresaId: esquema.empresaId,
       esquemaId: esquema.id,
@@ -568,21 +842,86 @@ export class InventarioService {
       modelo: modelo || null,
       estado,
       sedeId: sede.id,
-      areaId: areaId || null,
-      ubicacionId: ubicacionId || null,
+      areaId: area?.id ?? null,
+      ubicacionId: ubicacion?.id ?? null,
+      responsableId: responsable?.id ?? null,
       atributos: atributos as Prisma.InputJsonValue,
     };
   }
 
   /** Con `soloSede` (personas de una empresa externa) el equipo solo se crea en su empresa. */
   async crearEquipo(entrada: CrearEquipoDinamicoDto, soloSede?: string) {
-    if (soloSede) await this.esquema(entrada.esquemaId, soloSede);
-    const data = await this.mapearValoresAEquipo(
-      entrada.esquemaId,
-      entrada.valores,
-      soloSede ?? entrada.sedeId,
-    );
+    const esquema = await this.esquema(entrada.esquemaId, soloSede);
+    const ctx = await this.contexto(esquema);
+    const data = await this.mapearValoresAEquipo(ctx, entrada.valores, {
+      sedeId: soloSede ?? entrada.sedeId,
+      responsableId: entrada.responsableId,
+    });
     return this.prisma.equipo.create({ data });
+  }
+
+  async responsables(sedeId: string) {
+    const sede = await this.prisma.sede.findFirst({
+      where: { id: sedeId, deletedAt: null },
+      select: { id: true, esExterna: true },
+    });
+    if (!sede) {
+      throw new HttpException(
+        { code: "not_found", message: "No se encontró la sede." },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const personas = await this.prisma.usuario.findMany({
+      where: dondeResponsables(sede),
+      orderBy: { nombre: "asc" },
+      select: { id: true, nombre: true, sedeId: true, esJefeArea: true },
+    });
+    const peso = (p: { sedeId: string | null; esJefeArea: boolean }) =>
+      (p.sedeId === sede.id ? 0 : 2) + (p.esJefeArea ? 0 : 1);
+    return personas
+      .sort((a, b) => peso(a) - peso(b))
+      .map((p) => ({ id: p.id, nombre: p.nombre, esJefeArea: p.esJefeArea }));
+  }
+
+  async asignarResponsable(
+    equipoId: string,
+    responsableId: string | null | undefined,
+    soloSede?: string,
+  ) {
+    const equipo = await this.prisma.equipo.findFirst({
+      where: {
+        id: equipoId,
+        deletedAt: null,
+        ...(soloSede ? { sedeId: soloSede } : {}),
+      },
+      select: { id: true, sede: { select: { id: true, esExterna: true } } },
+    });
+    if (!equipo) {
+      throw new HttpException(
+        { code: "not_found", message: "No se encontró el equipo." },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    if (responsableId) {
+      const persona = await this.prisma.usuario.findFirst({
+        where: { id: responsableId, ...dondeResponsables(equipo.sede) },
+        select: { id: true },
+      });
+      if (!persona) {
+        throw new HttpException(
+          {
+            code: "validation_error",
+            message: "Esa persona no puede ser responsable de este equipo.",
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+    }
+    return this.prisma.equipo.update({
+      where: { id: equipo.id },
+      data: { responsableId: responsableId ?? null },
+      select: { id: true, responsable: { select: { id: true, nombre: true } } },
+    });
   }
 
   async previsualizarExcel(
@@ -690,6 +1029,13 @@ export class InventarioService {
     }
     const creados: string[] = [];
     const errores: { fila: number; mensaje: string }[] = [];
+    if (!entrada.filas.length) return { creados: 0, errores };
+    const ctx = await this.contexto(esquema);
+    if (entrada.sedeId && !soloSede) this.resolverSede(ctx, "", entrada.sedeId);
+    const columnaResponsable = Object.keys(entrada.filas[0] ?? {}).find(
+      (encabezado) =>
+        esCampoResponsable({ clave: slugify(encabezado), etiqueta: encabezado }),
+    );
     let indice = 1;
     for (const fila of entrada.filas) {
       indice += 1;
@@ -699,10 +1045,16 @@ export class InventarioService {
           if (!claveCampo || claveCampo === "__ignorar") continue;
           valores[claveCampo] = fila[encabezado];
         }
-        const equipo = await this.crearEquipo(
-          { esquemaId: esquema.id, valores },
-          soloSede,
-        );
+        const data = await this.mapearValoresAEquipo(ctx, valores, {
+          sedeId: soloSede,
+          sedeRespaldo: soloSede ? undefined : entrada.sedeId,
+          responsableId: entrada.responsableId,
+          importacion: true,
+          responsableTexto: columnaResponsable
+            ? valorTexto(fila[columnaResponsable])
+            : undefined,
+        });
+        const equipo = await this.prisma.equipo.create({ data });
         creados.push(equipo.id);
       } catch (error) {
         errores.push({
@@ -819,6 +1171,53 @@ export class InventarioController {
     const usuario = peticion.usuario!;
     return this.inventario.crearEquipo(
       cuerpo,
+      usuario.externa ? sedeDeAlcance(usuario) : undefined,
+    );
+  }
+
+  @Get("sedes")
+  @CualquierPermiso("catalogos.editar", "preventivo.ejecutar")
+  async sedes(@Req() peticion: Request) {
+    const usuario = peticion.usuario!;
+    const sedes = await this.inventario.sedes();
+    return usuario.externa
+      ? sedes.filter((sede) => sede.id === sedeDeAlcance(usuario))
+      : sedes;
+  }
+
+  @Put("empresas/:id/sedes")
+  @CualquierPermiso("catalogos.editar")
+  guardarSedes(
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() cuerpo: SedesEmpresaDto,
+  ) {
+    return this.inventario.guardarSedes(id, cuerpo.sedeIds);
+  }
+
+  @Get("responsables")
+  @CualquierPermiso("catalogos.editar", "preventivo.ejecutar")
+  responsables(@Req() peticion: Request, @Query("sede") sede?: string) {
+    const sedeId = sedeDeAlcance(peticion.usuario!, sede);
+    if (!sedeId) {
+      throw new HttpException(
+        { code: "validation_error", message: "Elige la sede." },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return this.inventario.responsables(sedeId);
+  }
+
+  @Patch("equipos/:id/responsable")
+  @CualquierPermiso("catalogos.editar", "preventivo.ejecutar")
+  asignarResponsable(
+    @Req() peticion: Request,
+    @Param("id", ParseUUIDPipe) id: string,
+    @Body() cuerpo: ResponsableEquipoDto,
+  ) {
+    const usuario = peticion.usuario!;
+    return this.inventario.asignarResponsable(
+      id,
+      cuerpo.responsableId,
       usuario.externa ? sedeDeAlcance(usuario) : undefined,
     );
   }

@@ -844,6 +844,8 @@ model Notificacion {
   evento    String
   titulo    String
   cuerpo    String                 @db.Text
+  /// Ruta de la pantalla que abre el aviso.
+  enlace    String?
   fecha     DateTime               @default(now()) @db.Timestamptz(6)
   entregas  NotificacionEntrega[]
   lecturas  LecturaNotificacion[]

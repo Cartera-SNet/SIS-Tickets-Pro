@@ -6,8 +6,21 @@ import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
+import { ResponsableEquipo } from '../components/ResponsableEquipo';
 
-type Empresa = { id: string; codigo: string; nombre: string; _count?: { esquemas: number; equipos: number } };
+type Empresa = {
+  id: string;
+  codigo: string;
+  nombre: string;
+  _count?: { esquemas: number; equipos: number };
+  sedes?: { id: string; nombre: string }[];
+};
+type SedeInventario = {
+  id: string;
+  nombre: string;
+  empresaId: string | null;
+  empresa?: { nombre: string } | null;
+};
 type Campo = {
   id?: string;
   clave: string;
@@ -39,6 +52,7 @@ type Equipo = {
   atributos: Record<string, unknown>;
   sede: { id: string; nombre: string } | null;
   empresa: { codigo: string; nombre: string } | null;
+  responsable?: { id: string; nombre: string } | null;
 };
 
 type Preview = {
@@ -97,6 +111,25 @@ export function InventarioPage() {
   const [equipoSeleccionado, setEquipoSeleccionado] = useState<Equipo | null>(null);
   const [formEquipo] = Form.useForm();
   const [formEmpresa] = Form.useForm();
+  const [sedes, setSedes] = useState<SedeInventario[]>([]);
+  const [sedesDraft, setSedesDraft] = useState<string[]>([]);
+  const [sedeEquipo, setSedeEquipo] = useState<string>();
+  const [responsableEquipo, setResponsableEquipo] = useState<string>();
+  const [sedeImport, setSedeImport] = useState<string>();
+  const [responsableImport, setResponsableImport] = useState<string>();
+  const puedeRegistrar = puedeEditar || Boolean(sesion?.permisos.includes('preventivo.ejecutar'));
+  const empresaActiva = empresas.find((item) => item.id === empresaId) ?? null;
+  const sedesEmpresa = sedes.filter((sede) => !sede.empresaId || sede.empresaId === empresaId);
+  const opcionesSede = [
+    ...sedesEmpresa.filter((sede) => sede.empresaId === empresaId),
+    ...sedesEmpresa.filter((sede) => !sede.empresaId),
+  ].map((sede) => ({ value: sede.id, label: sede.nombre }));
+  const sedePorDefecto =
+    (sedeActiva && sedesEmpresa.some((sede) => sede.id === sedeActiva) ? sedeActiva : undefined) ??
+    (sesion?.externa ? (sesion.sedeId ?? undefined) : undefined) ??
+    (empresaActiva?.sedes?.length === 1 ? empresaActiva.sedes[0].id : undefined);
+  const sedeAlta = sedeEquipo ?? sedePorDefecto;
+  const sedeCarga = sedeImport ?? sedePorDefecto;
 
   const esquemaActivo = useMemo(() => esquemas.find((item) => item.id === esquemaId) ?? null, [esquemas, esquemaId]);
   const camposVisibles = useMemo(
@@ -162,6 +195,56 @@ export function InventarioPage() {
     void cargar();
   }, [sedeActiva]);
 
+  function cargarSedes() {
+    if (!puedeRegistrar) return;
+    api<SedeInventario[]>('/api/inventario/sedes')
+      .then((lista) => setSedes(Array.isArray(lista) ? lista : []))
+      .catch(() => setSedes([]));
+  }
+
+  useEffect(cargarSedes, [puedeRegistrar]);
+
+  useEffect(() => {
+    setSedesDraft((empresaActiva?.sedes ?? []).map((sede) => sede.id));
+  }, [empresaActiva]);
+
+  useEffect(() => {
+    setSedeEquipo(undefined);
+    setResponsableEquipo(undefined);
+    setSedeImport(undefined);
+    setResponsableImport(undefined);
+  }, [empresaId, sedeActiva]);
+
+  async function guardarSedes() {
+    if (!empresaId) return;
+    setGuardando(true);
+    try {
+      await api(`/api/inventario/empresas/${empresaId}/sedes`, { method: 'PUT', body: { sedeIds: sedesDraft } });
+      avisar('Sedes vinculadas.');
+      cargarSedes();
+      await cargar(empresaId);
+    } catch (error) {
+      avisar(error instanceof ErrorHttp ? error.message : 'No se pudieron vincular las sedes.');
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function cambiarResponsable(equipo: Equipo, responsableId?: string) {
+    try {
+      const cuerpo = await api<{ responsable: Equipo['responsable'] }>(
+        `/api/inventario/equipos/${equipo.id}/responsable`,
+        { method: 'PATCH', body: { responsableId: responsableId ?? null } },
+      );
+      const actualizado = { ...equipo, responsable: cuerpo.responsable };
+      setEquipoSeleccionado(actualizado);
+      setEquipos((lista) => lista.map((item) => (item.id === equipo.id ? actualizado : item)));
+      avisar(responsableId ? 'Responsable guardado.' : 'El equipo quedó sin responsable.');
+    } catch (error) {
+      avisar(error instanceof ErrorHttp ? error.message : 'No se pudo guardar el responsable.');
+    }
+  }
+
   useEffect(() => {
     if (!esquemaActivo) return;
     setCamposDraft(
@@ -169,7 +252,7 @@ export function InventarioPage() {
     );
   }, [esquemaActivo]);
 
-  async function crearEmpresa(valores: { codigo: string; nombre: string }) {
+  async function crearEmpresa(valores: { codigo: string; nombre: string; sedeIds?: string[] }) {
     setGuardando(true);
     try {
       const cuerpo = await api<{ empresa: Empresa; esquema: Esquema }>('/api/inventario/empresas', {
@@ -178,6 +261,7 @@ export function InventarioPage() {
       });
       avisar(`Empresa ${cuerpo.empresa.nombre} creada con esquema base.`);
       formEmpresa.resetFields();
+      cargarSedes();
       await cargar(cuerpo.empresa.id);
       setEsquemaId(cuerpo.esquema.id);
     } catch (error) {
@@ -195,7 +279,12 @@ export function InventarioPage() {
         method: 'PUT',
         body: {
           campos: camposDraft.map((campo, indice) => ({
-            ...campo,
+            clave: campo.clave,
+            etiqueta: campo.etiqueta,
+            tipo: campo.tipo,
+            obligatorio: Boolean(campo.obligatorio),
+            rolSistema: campo.rolSistema,
+            activo: campo.activo ?? true,
             orden: indice + 1,
             opciones: campo.tipo === 'LISTA' ? (campo.opciones ?? []) : undefined,
           })),
@@ -215,14 +304,19 @@ export function InventarioPage() {
       avisar('Elige un esquema.');
       return;
     }
+    if (!sedeAlta) {
+      avisar('Elige la sede del equipo.');
+      return;
+    }
     setGuardando(true);
     try {
       await api('/api/inventario/equipos', {
         method: 'POST',
-        body: { esquemaId, valores },
+        body: { esquemaId, valores, sedeId: sedeAlta, responsableId: responsableEquipo },
       });
       avisar('Equipo registrado en el inventario.');
       formEquipo.resetFields();
+      setResponsableEquipo(undefined);
       await cargar(empresaId);
       setVista('equipos');
     } catch (error) {
@@ -291,12 +385,15 @@ export function InventarioPage() {
             mapeo,
             filas: preview.filas,
             guardarMapeo: puedeEditar,
+            sedeId: sedeCarga,
+            responsableId: responsableImport,
           },
         },
       );
+      const primero = resultado.errores[0];
       avisar(
-        resultado.errores.length
-          ? `Importados ${resultado.creados}. Con observaciones: ${resultado.errores.length}.`
+        primero
+          ? `Importados ${resultado.creados}. Con observaciones: ${resultado.errores.length}. Fila ${primero.fila}: ${primero.mensaje}`
           : `Importados ${resultado.creados} equipos.`,
       );
       setPreview(null);
@@ -364,6 +461,19 @@ export function InventarioPage() {
         />
       </div>
 
+      {empresaActiva && empresaActiva.sedes?.length === 0 && (
+        <div className="info-discreta" style={{ marginBottom: 16 }}>
+          Esta empresa de inventario no tiene sedes vinculadas.{' '}
+          {puedeEditar ? (
+            <Button type="link" onClick={() => setVista('esquema')}>
+              Vincular sedes
+            </Button>
+          ) : (
+            'Pide a un administrador que las vincule.'
+          )}
+        </div>
+      )}
+
       <div className="pestanas" style={{ marginBottom: 16 }}>
         <Button type={vista === 'equipos' ? 'primary' : 'default'} onClick={() => setVista('equipos')}>
           Equipos
@@ -402,6 +512,7 @@ export function InventarioPage() {
                         <th>Estado</th>
                       </>
                     )}
+                    <th>Responsable</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -429,6 +540,7 @@ export function InventarioPage() {
                           <td>{equipo.estado}</td>
                         </>
                       )}
+                      <td>{equipo.responsable?.nombre ?? 'Sin responsable'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -515,6 +627,21 @@ export function InventarioPage() {
                       <th style={{ textAlign: 'left' }}>Sede</th>
                       <td>{equipoSeleccionado.sede?.nombre ?? '—'}</td>
                     </tr>
+                    <tr>
+                      <th style={{ textAlign: 'left' }}>Responsable</th>
+                      <td>
+                        {puedeRegistrar ? (
+                          <ResponsableEquipo
+                            sedeId={equipoSeleccionado.sede?.id}
+                            value={equipoSeleccionado.responsable?.id}
+                            onChange={(valor) => void cambiarResponsable(equipoSeleccionado, valor)}
+                          />
+                        ) : (
+                          (equipoSeleccionado.responsable?.nombre ?? 'Sin responsable')
+                        )}
+                        <p className="dona-nota">Esta persona firma el acta del mantenimiento preventivo.</p>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
@@ -527,7 +654,25 @@ export function InventarioPage() {
               <p>Elige o crea un esquema para armar el formulario.</p>
             ) : (
               <Form layout="vertical" form={formEquipo} onFinish={(valores) => void crearEquipo(valores)}>
-                {camposVisibles.map((campo) => (
+                <Form.Item label="Sede" required>
+                  <Select
+                    showSearch
+                    aria-label="Sede del equipo"
+                    optionFilterProp="label"
+                    placeholder="Elige la sede"
+                    value={sedeAlta}
+                    disabled={Boolean(sesion?.externa)}
+                    onChange={(valor) => {
+                      setSedeEquipo(valor);
+                      setResponsableEquipo(undefined);
+                    }}
+                    options={opcionesSede}
+                  />
+                </Form.Item>
+                <Form.Item label="Responsable (opcional)">
+                  <ResponsableEquipo sedeId={sedeAlta} value={responsableEquipo} onChange={setResponsableEquipo} />
+                </Form.Item>
+                {camposVisibles.filter((campo) => campo.rolSistema !== 'SEDE').map((campo) => (
                   <Form.Item
                     key={campo.clave}
                     name={campo.clave}
@@ -562,6 +707,34 @@ export function InventarioPage() {
 
       {vista === 'esquema' && (
         <div className="panel-rejilla">
+          {puedeEditar && empresaActiva && (
+            <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+              <h2>Sedes de {empresaActiva.nombre}</h2>
+              <p>Las personas de estas sedes verán este inventario.</p>
+              <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
+                <Select
+                  mode="multiple"
+                  aria-label="Sedes vinculadas"
+                  style={{ minWidth: 280, flex: 1 }}
+                  placeholder="Elige una o varias sedes"
+                  optionFilterProp="label"
+                  value={sedesDraft}
+                  onChange={setSedesDraft}
+                  options={sedes.map((sede) => ({
+                    value: sede.id,
+                    disabled: Boolean(sede.empresaId && sede.empresaId !== empresaId),
+                    label:
+                      sede.empresaId && sede.empresaId !== empresaId
+                        ? `${sede.nombre} (${sede.empresa?.nombre ?? 'otra empresa'})`
+                        : sede.nombre,
+                  }))}
+                />
+                <Button type="primary" loading={guardando} onClick={() => void guardarSedes()}>
+                  Guardar sedes
+                </Button>
+              </div>
+            </article>
+          )}
           {puedeEditar && (
             <article className="panel-tarjeta">
               <h2>Nueva empresa</h2>
@@ -572,6 +745,20 @@ export function InventarioPage() {
                 </Form.Item>
                 <Form.Item name="nombre" label="Nombre" rules={[{ required: true, min: 2 }]}>
                   <Input placeholder="Clínica Ejemplo" />
+                </Form.Item>
+                <Form.Item
+                  name="sedeIds"
+                  label="Sedes"
+                  rules={[{ required: true, message: 'Elige al menos una sede' }]}
+                >
+                  <Select
+                    mode="multiple"
+                    optionFilterProp="label"
+                    placeholder="Elige una o varias sedes"
+                    options={sedes
+                      .filter((sede) => !sede.empresaId)
+                      .map((sede) => ({ value: sede.id, label: sede.nombre }))}
+                  />
                 </Form.Item>
                 <Button type="primary" htmlType="submit" loading={guardando}>
                   Crear empresa + esquema
@@ -769,6 +956,32 @@ export function InventarioPage() {
                   </table>
                   <h3 style={{ marginTop: 16 }}>Muestra</h3>
                   <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{JSON.stringify(preview.muestra, null, 2)}</pre>
+                  <div className="config-form-grid" style={{ maxWidth: '100%', marginBottom: 16 }}>
+                    <label>
+                      Sede de respaldo
+                      <Select
+                        showSearch
+                        allowClear
+                        optionFilterProp="label"
+                        placeholder="Se usa si el Excel no trae una sede conocida"
+                        value={sedeCarga}
+                        disabled={Boolean(sesion?.externa)}
+                        onChange={(valor?: string) => {
+                          setSedeImport(valor);
+                          setResponsableImport(undefined);
+                        }}
+                        options={opcionesSede}
+                      />
+                    </label>
+                    <label>
+                      Responsable (opcional)
+                      <ResponsableEquipo
+                        sedeId={sedeCarga ?? empresaActiva?.sedes?.[0]?.id}
+                        value={responsableImport}
+                        onChange={setResponsableImport}
+                      />
+                    </label>
+                  </div>
                   <Button type="primary" loading={guardando} onClick={() => void confirmarImportacion()}>
                     Confirmar importación
                   </Button>

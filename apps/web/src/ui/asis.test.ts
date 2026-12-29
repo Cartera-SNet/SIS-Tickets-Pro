@@ -34,7 +34,13 @@ describe('enlaces de avisos', () => {
   it('los avisos de ticket llevan al ticket', () => {
     expect(enlaceDeNotificacion({ evento: `ticket_creado:${id}:solicitante`, titulo: 'x' })).toBe(`/tickets/${id}`);
   });
+  it('los avisos de actas y preventivo no abren un ticket inexistente', () => {
+    expect(enlaceDeNotificacion({ evento: `acta_cerrada:${id}:${id}`, titulo: 'Acta AC-0001 firmada' })).toBeNull();
+    expect(enlaceDeNotificacion({ evento: `preventivo_proximo:${id}`, titulo: 'Preventivo' })).toBeNull();
+    expect(enlaceDeNotificacion({ evento: `acta_cerrada:${id}:${id}`, enlace: `/actas/${id}` })).toBe(`/actas/${id}`);
+  });
   it('la etiqueta dice qué hace el enlace', () => {
+    expect(etiquetaDeEnlace(`/actas/${id}`)).toBe('Abrir acta');
     expect(etiquetaDeEnlace('/configuracion/usuarios')).toBe('Asignar rol');
     expect(etiquetaDeEnlace(`/tickets/${id}?tab=hilo`)).toBe('Abrir conversación');
     expect(etiquetaDeEnlace(`/tickets/${id}`)).toBe('Abrir ticket');

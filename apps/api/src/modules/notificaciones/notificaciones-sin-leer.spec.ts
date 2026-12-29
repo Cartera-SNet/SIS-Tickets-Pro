@@ -14,7 +14,7 @@ describe('GET /api/notificaciones/sin-leer', () => {
     };
     const controlador = new NotificacionesController(prisma as never);
     const resultado = await controlador.sinLeer({ usuario: { id: 'u1' } } as unknown as Request);
-    expect(resultado).toEqual({ total: 3, items: filas });
+    expect(resultado).toEqual({ total: 3, items: filas.map((fila) => ({ ...fila, enlace: null })) });
     const donde = { usuarioId: 'u1', lecturas: { none: { usuarioId: 'u1' } } };
     expect(prisma.notificacion.count).toHaveBeenCalledWith({ where: donde });
     expect(prisma.notificacion.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: donde, take: 20 }));

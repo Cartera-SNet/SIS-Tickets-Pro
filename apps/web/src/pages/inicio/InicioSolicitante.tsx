@@ -37,7 +37,7 @@ export function InicioSolicitante() {
             valor: panel.abiertos,
             tono: 'teal',
             icono: <FileTextOutlined />,
-            alTocar: () => navigate('/tickets'),
+            alTocar: () => navigate('/tickets?ver=abiertos'),
           },
           {
             clave: 'confirmar',
@@ -45,7 +45,7 @@ export function InicioSolicitante() {
             valor: panel.esperanConfirmacion,
             tono: panel.esperanConfirmacion > 0 ? 'ambar' : 'verde',
             icono: <CheckCircleOutlined />,
-            alTocar: () => navigate('/tickets'),
+            alTocar: () => navigate('/tickets?ver=confirmar'),
           },
         ]}
       />

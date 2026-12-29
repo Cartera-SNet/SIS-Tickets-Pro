@@ -15,6 +15,7 @@ const ETIQUETA_EVENTO: Record<string, string> = {
   firma: 'Firma de acta',
   acta_generada: 'Acta generada',
   respuesta_soporte: 'Respuesta al solicitante',
+  equipo: 'Equipo del inventario',
 };
 
 function textoDe(valor: unknown): string {
@@ -45,6 +46,8 @@ export function detalleEventoTrazabilidad(tipo: string, detalle: unknown): strin
       ]
         .filter(Boolean)
         .join(' · ');
+    case 'equipo':
+      return datos.equipoNombre ? `Enlazado a ${textoDe(datos.equipoNombre)}` : 'Se quitó el equipo enlazado';
     case 'asignacion':
       return [
         datos.responsableNombre ? `Asignado a ${textoDe(datos.responsableNombre)}` : '',

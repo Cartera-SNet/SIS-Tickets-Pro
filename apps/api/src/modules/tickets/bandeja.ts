@@ -43,16 +43,43 @@ export function dondeMios(usuarioId: string): Prisma.TicketWhereInput {
   return { OR: [{ responsableId: usuarioId }, { solicitanteId: usuarioId }] };
 }
 
-export type VistaRapida = 'mios' | 'vencidos' | 'sin-asignar';
+export function dondeAsignados(usuarioId: string): Prisma.TicketWhereInput {
+  return { ...dondeAbiertos(), responsableId: usuarioId };
+}
+
+/** Reglas compartidas por los contadores del inicio y la bandeja que abren. */
+const VISTAS = {
+  mios: (id: string) => dondeMios(id),
+  vencidos: (_id: string, ahora: Date) => dondeVencidos(ahora),
+  'sin-asignar': () => dondeSinAsignar(),
+  abiertos: () => dondeAbiertos(),
+  escalados: () => ({ ...dondeAbiertos(), nivel: { in: ['N2', 'N3'] } }),
+  'piden-tecnico': () => ({
+    ...dondeAbiertos(),
+    responsableId: null,
+    asisEstado: { in: ['TECNICO_SOLICITADO', 'DERIVADO'] },
+  }),
+  confirmar: () => ({ estado: { in: ['VALIDACION', 'RESUELTO'] } }),
+  asignados: (id: string) => dondeAsignados(id),
+  'asignados-vencidos': (id: string, ahora: Date) => ({ ...dondeVencidos(ahora), responsableId: id }),
+  'asignados-por-vencer': (id: string, ahora: Date) => ({
+    ...dondeAsignados(id),
+    fechaObjetivoSolucion: { gte: ahora, lte: new Date(ahora.getTime() + 24 * 60 * 60 * 1000) },
+  }),
+  proximos: (_id: string, ahora: Date) => ({
+    ...dondeAbiertos(),
+    fechaObjetivoSolucion: { not: null, lte: new Date(ahora.getTime() + 48 * 60 * 60 * 1000) },
+  }),
+} satisfies Record<string, (id: string, ahora: Date) => Prisma.TicketWhereInput>;
+
+export type VistaRapida = keyof typeof VISTAS;
 
 export function vistaValida(valor?: string): VistaRapida | undefined {
-  return valor === 'mios' || valor === 'vencidos' || valor === 'sin-asignar' ? valor : undefined;
+  return valor && Object.hasOwn(VISTAS, valor) ? (valor as VistaRapida) : undefined;
 }
 
 export function dondeVista(vista: VistaRapida, usuarioId: string, ahora: Date): Prisma.TicketWhereInput {
-  if (vista === 'mios') return dondeMios(usuarioId);
-  if (vista === 'vencidos') return dondeVencidos(ahora);
-  return dondeSinAsignar();
+  return VISTAS[vista](usuarioId, ahora);
 }
 
 export function estadoValido(valor?: string): EstadoTicket | undefined {

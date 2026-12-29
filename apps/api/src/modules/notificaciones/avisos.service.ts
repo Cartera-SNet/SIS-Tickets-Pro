@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ColaService } from '../cola/cola.service';
+import { configCorreo } from '../cola/correo';
+import { enlacePorClave } from './enlace-aviso';
 import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida, type FilaMatriz } from './matriz';
 import { TiempoRealGateway } from './tiempo-real.gateway';
 
@@ -97,10 +99,14 @@ export class AvisosService {
     }
     const personas = await this.prisma.usuario.findMany({
       where: { id: { in: entrada.usuarios }, activo: true, deletedAt: null },
-      select: { id: true, celular: true, celularVerificado: true, correoNotificaciones: true },
+      select: { id: true, celular: true, celularVerificado: true, correoNotificaciones: true, rol: true, externa: true },
     });
     for (const persona of personas) {
       const clave = entrada.clave?.(persona.id);
+      const enlace =
+        entrada.enlace ??
+        enlacePorClave(clave ?? entrada.evento, persona, entrada.ticketId) ??
+        (entrada.ticketId ? `/tickets/${entrada.ticketId}` : null);
       if (clave) {
         const existe = await this.prisma.notificacion.findFirst({ where: { usuarioId: persona.id, evento: clave } });
         if (existe) {
@@ -124,6 +130,7 @@ export class AvisosService {
               titulo: entrada.agrupar.titulo,
               cuerpo: entrada.cuerpo,
               evento: clave ?? entrada.evento,
+              enlace,
               fecha: new Date(),
             },
           });
@@ -144,13 +151,13 @@ export class AvisosService {
           evento: clave ?? entrada.evento,
           titulo: entrada.titulo,
           cuerpo: entrada.cuerpo,
+          enlace,
         },
       });
       if (destino.web) {
         await this.prisma.notificacionEntrega.create({
           data: { notificacionId: aviso.id, canal: 'WEB', estado: 'PENDIENTE' },
         });
-        const enlace = entrada.enlace ?? (entrada.ticketId ? `/tickets/${entrada.ticketId}?tab=hilo` : undefined);
         this.tiempo.emitir(persona.id, 'notificacion', {
           id: aviso.id,
           evento: clave ?? entrada.evento,
@@ -173,18 +180,30 @@ export class AvisosService {
           await this.prisma.notificacionEntrega.create({
             data: { notificacionId: aviso.id, canal: 'WHATSAPP', estado: 'FALLIDO', detalle: 'cola' },
           });
-          await this.compensarFallo(persona.correoNotificaciones, entrada.titulo, entrada.cuerpo, aviso.id);
+          await this.compensarFallo(
+            destino.correo ? null : persona.correoNotificaciones,
+            entrada.titulo,
+            entrada.cuerpo,
+            aviso.id,
+            enlace,
+          );
         }
       }
       if (destino.correo && persona.correoNotificaciones) {
-        await this.enviarCorreo(persona.correoNotificaciones, entrada.titulo, entrada.cuerpo, aviso.id);
+        await this.enviarCorreo(persona.correoNotificaciones, entrada.titulo, entrada.cuerpo, aviso.id, enlace);
       }
     }
   }
 
-  private async compensarFallo(correo: string | null, titulo: string, cuerpo: string, avisoId: string): Promise<void> {
+  private async compensarFallo(
+    correo: string | null,
+    titulo: string,
+    cuerpo: string,
+    avisoId: string,
+    enlace: string | null,
+  ): Promise<void> {
     if (correo) {
-      await this.enviarCorreo(correo, titulo, cuerpo, avisoId);
+      await this.enviarCorreo(correo, titulo, cuerpo, avisoId, enlace);
     }
     // Es un problema del sistema, no de una empresa: solo lo reciben los administradores del grupo.
     await this.avisar({
@@ -195,15 +214,36 @@ export class AvisosService {
     });
   }
 
-  private async enviarCorreo(destino: string, titulo: string, cuerpo: string, avisoId: string): Promise<void> {
-    try {
-      await this.cola.encolar('correo', { destino, texto: `${titulo}. ${cuerpo}`, evento: 'correo' });
+  /** La entrega queda pendiente hasta que la cola envía el correo de verdad. */
+  private async enviarCorreo(
+    destino: string,
+    titulo: string,
+    cuerpo: string,
+    avisoId: string,
+    enlace: string | null,
+  ): Promise<void> {
+    if (!configCorreo()) {
       await this.prisma.notificacionEntrega.create({
-        data: { notificacionId: avisoId, canal: 'CORREO', estado: 'ENVIADO' },
+        data: { notificacionId: avisoId, canal: 'CORREO', estado: 'FALLIDO', detalle: 'El correo no está configurado.' },
+      });
+      return;
+    }
+    const entrega = await this.prisma.notificacionEntrega.create({
+      data: { notificacionId: avisoId, canal: 'CORREO', estado: 'PENDIENTE' },
+    });
+    try {
+      await this.cola.encolar('correo', {
+        destino,
+        asunto: titulo,
+        texto: cuerpo,
+        enlace,
+        entregaId: entrega.id,
+        evento: 'correo',
       });
     } catch {
-      await this.prisma.notificacionEntrega.create({
-        data: { notificacionId: avisoId, canal: 'CORREO', estado: 'FALLIDO', detalle: 'cola' },
+      await this.prisma.notificacionEntrega.update({
+        where: { id: entrega.id },
+        data: { estado: 'FALLIDO', detalle: 'cola' },
       });
     }
   }

@@ -6,7 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { sedeDeAlcance } from '../auth/alcance-empresa';
-import { dondeActas } from './alcance-actas';
+import { dondeActas, dondeVistaActa, vistaActaValida } from './alcance-actas';
 import { dondeTickets, type Principal, type RolAcceso } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import { ConfiguracionModule } from '../configuracion/configuracion.module';
@@ -90,11 +90,13 @@ export class ActasService {
     return this.desdeOrden(actor, entrada.ordenId!, entrada);
   }
 
-  async listar(actor: Principal, texto?: string, empresaElegida?: string) {
+  async listar(actor: Principal, texto?: string, empresaElegida?: string, ver?: string) {
     const horasPlazo = await this.configuracion.numero('plazo_cierre_sin_firma_horas', 48);
     const q = texto?.trim();
-    const alcance = dondeActas(actor, empresaElegida) as Prisma.ActaWhereInput;
-    const filas = await this.prisma.acta.findMany({
+    const vista = vistaActaValida(ver);
+    const base = dondeActas(actor, empresaElegida) as Prisma.ActaWhereInput;
+    const alcance: Prisma.ActaWhereInput = vista ? { AND: [base, dondeVistaActa(vista, actor.id)] } : base;
+    const encontradas = await this.prisma.acta.findMany({
       where: q
         ? {
             AND: [
@@ -110,7 +112,7 @@ export class ActasService {
           }
         : alcance,
       orderBy: { createdAt: 'desc' },
-      take: 40,
+      take: vista ? 500 : 40,
       select: {
         id: true,
         numero: true,
@@ -123,6 +125,16 @@ export class ActasService {
         firmas: { select: { rol: true, resultado: true, fecha: true } },
       },
     });
+    const origenes = new Set<string>();
+    const filas =
+      vista === 'rechazadas'
+        ? encontradas.filter((fila) => {
+            const origen = fila.ticket?.numero ?? fila.orden?.numero ?? fila.id;
+            if (origenes.has(origen)) return false;
+            origenes.add(origen);
+            return true;
+          })
+        : encontradas;
     const ahora = new Date();
     return filas.map((fila) => {
       const tecnico = fila.firmas.find((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO');
@@ -389,6 +401,7 @@ export class ActasController {
       },
       q,
       sede,
+      typeof peticion.query.ver === 'string' ? peticion.query.ver : undefined,
     );
   }
 

@@ -179,7 +179,7 @@ export function AppLayout() {
       evento?: string;
       titulo?: string;
       cuerpo?: string;
-      enlace?: string;
+      enlace?: string | null;
       ticketId?: string;
     }) => {
       setNoLeidas((n) => n + 1);
@@ -189,13 +189,8 @@ export function AppLayout() {
       if (sesionRef.current?.faltaNombre) {
         return;
       }
-      // Los mensajes y evidencias abren el chat del ticket; lo demás abre el ticket.
       const esMensaje = /^(Mensaje|Evidencia) /i.test(payload.titulo ?? '');
-      const href = payload.ticketId
-        ? esMensaje
-          ? `/tickets/${payload.ticketId}?tab=hilo`
-          : `/tickets/${payload.ticketId}`
-        : (payload.enlace ?? '/notificaciones');
+      const href = enlaceDeNotificacion(payload) ?? '/notificaciones';
       // Si ya estás mirando el chat de ese ticket, no hace falta interrumpirte.
       if (
         esMensaje &&
@@ -210,13 +205,7 @@ export function AppLayout() {
         titulo: payload.titulo ?? 'Notificación',
         cuerpo: payload.cuerpo,
         href,
-        accion: esMensaje
-          ? 'Responder'
-          : payload.ticketId
-            ? 'Abrir ticket'
-            : href.startsWith('/configuracion/usuarios') || href.startsWith('/mi-empresa')
-              ? 'Asignar rol'
-              : 'Abrir',
+        accion: esMensaje ? 'Responder' : etiquetaDeEnlace(href),
       });
     }) as (...args: never[]) => void);
     const offPendientes = on('pendientes', ((lista: AvisoPendiente[]) => {

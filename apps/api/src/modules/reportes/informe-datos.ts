@@ -3,9 +3,12 @@
  * Todo lo que el informe muestra sale de aquí; el dibujo está en `informe-excel.ts`.
  */
 
+import { ESTADOS_EN_ATENCION } from '../tickets/bandeja';
+
 export const ESTADOS_FINALES = ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] as const;
 const CERRADOS = new Set<string>(ESTADOS_FINALES);
 const NO_CUENTAN_ANS = new Set<string>(['CANCELADO', 'DESCARTADO']);
+const EN_ATENCION = new Set<string>([...ESTADOS_EN_ATENCION, 'FIRMA_RECHAZADA']);
 
 export type Situacion = 'Cerrada' | 'Resuelta' | 'Abierta' | 'Vencida';
 
@@ -71,10 +74,19 @@ export function aHoraColombia(fecha: Date): Date {
   return new Date(fecha.getTime() - 5 * HORA);
 }
 
-export function enriquecer(entrada: SolicitudEntrada, ahora: Date): Solicitud {
+export type Medible = Pick<
+  SolicitudEntrada,
+  'estado' | 'fechaCreacion' | 'fechaObjetivoSolucion' | 'fechaResolucion' | 'fechaCierre'
+>;
+
+/** Única forma de medir solución y ANS: la usan el resumen de Reportes y el Excel. */
+export function medirSolicitud(
+  entrada: Medible,
+  ahora: Date,
+): Pick<Solicitud, 'situacion' | 'horasSolucion' | 'cumplioAns'> {
   const cerrada = CERRADOS.has(entrada.estado);
-  // Un ticket reabierto conserva las fechas de la primera solución, pero vuelve a estar pendiente.
-  const fin = entrada.estado === 'REABIERTO' ? null : (entrada.fechaResolucion ?? entrada.fechaCierre);
+  // Un ticket que volvió a atención sigue pendiente aunque conserve fechas de una solución anterior.
+  const fin = EN_ATENCION.has(entrada.estado) ? null : (entrada.fechaResolucion ?? entrada.fechaCierre);
   const horas = fin ? Math.max(0, (fin.getTime() - entrada.fechaCreacion.getTime()) / HORA) : null;
   const objetivo = entrada.fechaObjetivoSolucion;
   const vencida = !cerrada && !fin && Boolean(objetivo && objetivo.getTime() < ahora.getTime());
@@ -83,12 +95,19 @@ export function enriquecer(entrada: SolicitudEntrada, ahora: Date): Solicitud {
     if (fin) cumplio = fin.getTime() <= objetivo.getTime();
     else if (objetivo.getTime() < ahora.getTime()) cumplio = false;
   }
-  const local = aHoraColombia(entrada.fechaCreacion);
   return {
-    ...entrada,
     situacion: cerrada ? 'Cerrada' : fin ? 'Resuelta' : vencida ? 'Vencida' : 'Abierta',
     horasSolucion: horas,
     cumplioAns: cumplio,
+  };
+}
+
+export function enriquecer(entrada: SolicitudEntrada, ahora: Date): Solicitud {
+  const local = aHoraColombia(entrada.fechaCreacion);
+  return {
+    ...entrada,
+    ...(EN_ATENCION.has(entrada.estado) ? { fechaResolucion: null } : {}),
+    ...medirSolicitud(entrada, ahora),
     anio: local.getUTCFullYear(),
     mes: local.getUTCMonth() + 1,
     diaSemana: local.getUTCDay(),

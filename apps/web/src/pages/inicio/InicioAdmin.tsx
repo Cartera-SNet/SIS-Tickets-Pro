@@ -60,7 +60,7 @@ function plural(cantidad: number, uno: string, varios: string): string {
   return cantidad === 1 ? uno : varios;
 }
 
-export function InicioAdmin({ sede = '' }: { sede?: string }) {
+export function InicioAdmin({ sede = '', externa = false }: { sede?: string; externa?: boolean }) {
   const navigate = useNavigate();
   const consulta = sede ? `?sede=${encodeURIComponent(sede)}` : '';
   const mesa = usePanel<PanelMesa>(`/api/panel${consulta}`, 'No se pudo cargar el panel.');
@@ -104,7 +104,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       valor: mesa.enN2N3,
       tono: 'ambar',
       icono: <ToolOutlined />,
-      alTocar: () => navigate('/tickets'),
+      alTocar: () => navigate('/tickets?ver=escalados'),
     },
     {
       clave: 'actas',
@@ -112,7 +112,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       valor: mesa.actasPendientes,
       tono: 'azul',
       icono: <FileProtectOutlined />,
-      alTocar: () => navigate('/actas'),
+      alTocar: () => navigate('/actas?ver=pendientes'),
     },
     {
       clave: 'ia',
@@ -137,8 +137,8 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       clave: 'piden-tecnico',
       cifra: mio.pidenTecnico,
       texto: `${plural(mio.pidenTecnico, 'caso espera', 'casos esperan')} un técnico`,
-      ruta: '/tickets/asignacion',
-      accion: 'Asignar',
+      ruta: '/tickets?ver=piden-tecnico',
+      accion: 'Ver tickets',
     });
   }
   if (mio.vencidos > 0) {
@@ -164,7 +164,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       clave: 'firmas',
       cifra: mio.firmasRechazadas,
       texto: plural(mio.firmasRechazadas, 'firma rechazada', 'firmas rechazadas'),
-      ruta: '/actas',
+      ruta: '/actas?ver=rechazadas',
       accion: 'Ver actas',
     });
   }
@@ -173,7 +173,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
       clave: 'niveles',
       cifra: mio.tecnicosSinNivel,
       texto: plural(mio.tecnicosSinNivel, 'técnico sin niveles', 'técnicos sin niveles'),
-      ruta: '/configuracion/usuarios',
+      ruta: externa ? '/mi-empresa' : '/configuracion/usuarios',
       accion: 'Asignar niveles',
     });
   }
@@ -270,7 +270,7 @@ export function InicioAdmin({ sede = '' }: { sede?: string }) {
         <article className="tabla-caja">
           <div className="panel-titulo">
             <h2>Próximos a vencer</h2>
-            <Link to="/tickets">Ver bandeja</Link>
+            <Link to="/tickets?ver=proximos">Ver bandeja</Link>
           </div>
           {mesa.proximos.length === 0 ? (
             <p className="vacio-suave">No hay casos por vencer en las próximas 48 horas.</p>

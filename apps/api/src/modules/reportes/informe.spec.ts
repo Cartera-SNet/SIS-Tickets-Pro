@@ -75,6 +75,7 @@ describe('cuentas del informe', () => {
 
   it('un caso reabierto vuelve a estar pendiente aunque tenga fechas de la primera solución', () => {
     expect(enriquecer(entrada({ estado: 'REABIERTO' }), ahora).situacion).not.toMatch(/Cerrada|Resuelta/);
+    expect(enriquecer(entrada({ estado: 'EN_PROCESO' }), ahora).situacion).not.toMatch(/Cerrada|Resuelta/);
   });
 
   it('la hora de Colombia cambia el día cuando es de madrugada en UTC', () => {
