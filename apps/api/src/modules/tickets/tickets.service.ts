@@ -10,9 +10,22 @@ import { registrar } from '../../common/log/registro';
 import { dondeTickets, type Principal } from '../auth/reglas-acceso';
 import { prioridadPorImpacto, sumarTiempoHabil, type Unidad } from './ans';
 import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from './maquina-estados';
+import {
+  ESTADOS_CERRADOS,
+  dondeAbiertos,
+  dondeMios,
+  dondeSinAsignar,
+  dondeVencidos,
+  dondeVista,
+  estaCerrado,
+  estaEnAtencion,
+  estadoValido,
+  ordenDeBandeja,
+  vistaValida,
+} from './bandeja';
 import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
-import { dondeEmpresaCod, sedeDeAlcance } from '../auth/alcance-empresa';
+import { SEDE_INEXISTENTE, dondeEmpresaCod, sedeDeAlcance, uuidValido } from '../auth/alcance-empresa';
 import {
   type EmpresaParaCrear,
   elegirEmpresa,
@@ -91,40 +104,72 @@ export class TicketsService {
       empresaCod?: string;
       canal?: string;
       q?: string;
+      ver?: string;
+      /** Si llega, la lista va por páginas y trae los totales. */
+      pagina?: number;
+      orden?: string;
+      sentido?: string;
     } = {},
   ) {
     const take = Math.min(Math.max(limite, 1), 50);
     const alcance = dondeTickets(principal) as Prisma.TicketWhereInput;
-    const texto = filtros.q?.trim();
+    const texto = filtros.q?.trim().slice(0, 100);
     // El filtro de empresa solo puede achicar lo que la persona ve, nunca ampliarlo.
     const sede = sedeDeAlcance(principal, filtros.sedeId);
-    const where: Prisma.TicketWhereInput = {
+    const estado = estadoValido(filtros.estado);
+    const categoriaId = uuidValido(filtros.categoriaId);
+    const nivel = ['N1', 'N2', 'N3'].includes(filtros.nivel ?? '') ? (filtros.nivel as Nivel) : undefined;
+    const canal =
+      filtros.canal === 'WEB' || filtros.canal === 'WHATSAPP' || filtros.canal === 'CORREO' ? filtros.canal : undefined;
+    const empresa = dondeEmpresaCod(filtros.empresaCod);
+    const base: Prisma.TicketWhereInput = {
       ...alcance,
-      ...(filtros.categoriaId ? { categoriaId: filtros.categoriaId } : {}),
-      ...(filtros.nivel ? { nivel: filtros.nivel as Prisma.TicketWhereInput['nivel'] } : {}),
-      ...(filtros.estado ? { estado: filtros.estado as Prisma.TicketWhereInput['estado'] } : {}),
+      ...(categoriaId ? { categoriaId } : {}),
+      ...(nivel ? { nivel } : {}),
+      ...(estado ? { estado } : {}),
       ...(sede ? { sedeId: sede } : {}),
-      ...(dondeEmpresaCod(filtros.empresaCod)
-        ? { AND: [...(Array.isArray(alcance.AND) ? alcance.AND : []), dondeEmpresaCod(filtros.empresaCod)!] }
-        : {}),
-      ...(filtros.canal ? { canalOrigen: filtros.canal as Prisma.TicketWhereInput['canalOrigen'] } : {}),
+      ...(empresa ? { AND: [...(Array.isArray(alcance.AND) ? alcance.AND : []), empresa] } : {}),
+      ...(canal ? { canalOrigen: canal } : {}),
       ...(texto
         ? {
             OR: [
               { numero: { contains: texto, mode: 'insensitive' } },
               { titulo: { contains: texto, mode: 'insensitive' } },
+              { categoria: { nombre: { contains: texto, mode: 'insensitive' } } },
+              { responsable: { nombre: { contains: texto, mode: 'insensitive' } } },
               { actas: { some: { numero: { contains: texto, mode: 'insensitive' } } } },
             ],
           }
         : {}),
     };
+    const ahora = new Date();
+    const vista = vistaValida(filtros.ver);
+    const con = (extra: Prisma.TicketWhereInput): Prisma.TicketWhereInput => ({ AND: [base, extra] });
+    const where = vista ? con(dondeVista(vista, principal.id, ahora)) : base;
+    const porPaginas = filtros.pagina !== undefined;
+    const desde = porPaginas ? undefined : uuidValido(cursor);
     try {
+      let resumen: { total: number; pagina: number; conteos: Record<string, number> } | undefined;
+      if (porPaginas) {
+        const contar = (filtro: Prisma.TicketWhereInput) => this.prisma.ticket.count({ where: filtro });
+        const [todos, mios, vencidos, sinAsignar, abiertos] = await Promise.all([
+          contar(base),
+          contar(con(dondeMios(principal.id))),
+          contar(con(dondeVencidos(ahora))),
+          contar(con(dondeSinAsignar())),
+          contar(con(dondeAbiertos())),
+        ]);
+        const conteos = { todos, mios, vencidos, 'sin-asignar': sinAsignar, abiertos };
+        const total = vista ? conteos[vista] : todos;
+        const ultima = Math.max(1, Math.ceil(total / take));
+        resumen = { total, pagina: Math.min(Math.max(filtros.pagina ?? 1, 1), ultima), conteos };
+      }
       const filas = await this.prisma.ticket.findMany({
         where,
-        take: take + 1,
-        skip: cursor ? 1 : 0,
-        cursor: cursor ? { id: cursor } : undefined,
-        orderBy: { fechaCreacion: 'desc' },
+        take: resumen ? take : take + 1,
+        skip: resumen ? (resumen.pagina - 1) * take : desde ? 1 : 0,
+        cursor: desde ? { id: desde } : undefined,
+        orderBy: ordenDeBandeja(filtros.orden, filtros.sentido),
         select: {
           id: true,
           numero: true,
@@ -170,7 +215,7 @@ export class TicketsService {
         fechaObjetivoSolucion: item.fechaObjetivoSolucion,
         actas: item.actas.map((acta) => acta.numero),
       }));
-      return { items, nextCursor: hayMas ? (items.at(-1)?.id ?? null) : null, limit: take };
+      return { items, nextCursor: hayMas ? (items.at(-1)?.id ?? null) : null, limit: take, ...resumen };
     } catch (error) {
       const texto = error instanceof Error ? error.message : '';
       if (/Can't reach database|ECONNREFUSED|P1001|P2021/.test(texto)) {
@@ -548,6 +593,13 @@ export class TicketsService {
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    // Cerrar, reabrir y firmar tienen su propio camino: aquí solo se gestiona un caso en atención.
+    if (!estaEnAtencion(ticket.estado) && ticket.estado !== 'FIRMA_RECHAZADA') {
+      throw new HttpException(
+        { code: 'conflict', message: 'Este ticket ya no se puede gestionar en su estado actual.' },
+        HttpStatus.CONFLICT,
+      );
     }
     const estuvoEnSitio =
       ticket.estado === 'EN_SITIO' ||
@@ -1200,13 +1252,7 @@ export class TicketsService {
     const horas = await this.configuracion.numero('horas_sin_asignar', 4);
     const limite = new Date(ahora.getTime() - horas * 3_600_000);
     const olvidados = await this.prisma.ticket.findMany({
-      where: {
-        deletedAt: null,
-        responsableId: null,
-        fechaCreacion: { lte: limite },
-        estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
-        OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }],
-      },
+      where: { deletedAt: null, ...dondeSinAsignar(), fechaCreacion: { lte: limite } },
       select: { id: true, numero: true, titulo: true, sedeId: true },
       take: 20,
     });
@@ -1268,6 +1314,18 @@ export class TicketsService {
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    if (!estaEnAtencion(ticket.estado)) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Solo se puede escalar un ticket que está en atención.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (!['N1', 'N2', 'N3'].includes(entrada.nivelDestino) || !uuidValido(entrada.responsableId)) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Elige el nivel y el técnico para escalar.' },
+        HttpStatus.BAD_REQUEST,
+      );
     }
     const observacion = entrada.observacion?.trim() || entrada.motivo?.trim() || entrada.acciones?.trim() || '';
     const decision = validarEscalamiento({
@@ -1380,6 +1438,7 @@ export class TicketsService {
     this.tiempo.emitirTicket(ticketId, 'ticket:estado', {
       ticketId,
       estado,
+      estadoNombre: ESTADO_TICKET[estado],
       nivel: entrada.nivelDestino,
       responsableId: responsable.id,
       responsableNombre: responsable.nombre,
@@ -1415,18 +1474,18 @@ export class TicketsService {
     };
   }
 
-  async carga(actor: Principal) {
+  async carga(actor: Principal, sedeElegida?: string) {
     // El administrador del grupo ve todo; el de una empresa externa, solo lo de su empresa.
-    const sede = actor.rol === 'ADMINISTRADOR' && !actor.externa ? undefined : actor.sedeId;
+    const sede =
+      actor.rol === 'ADMINISTRADOR' && !actor.externa
+        ? undefined
+        : actor.externa
+          ? actor.sedeId || SEDE_INEXISTENTE
+          : actor.sedeId;
+    const sedePendientes = sede ?? uuidValido(sedeElegida);
     const pendientes = await this.prisma.ticket.findMany({
-      where: {
-        deletedAt: null,
-        responsableId: null,
-        // Mientras ASIS atiende el caso no hace falta asignarlo.
-        OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' } }],
-        estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
-        ...(sede ? { sedeId: sede } : {}),
-      },
+      where: { deletedAt: null, ...dondeSinAsignar(), ...(sedePendientes ? { sedeId: sedePendientes } : {}) },
+      orderBy: { fechaCreacion: 'asc' },
       select: {
         id: true,
         numero: true,
@@ -1439,7 +1498,7 @@ export class TicketsService {
         empresaNombre: true,
         sede: { select: { nombre: true, codigoEsculapio: true } },
       },
-      take: 50,
+      take: 500,
     });
     // Primero los casos donde la persona ya espera a un técnico.
     const espera = (asisEstado: string | null) =>
@@ -1463,7 +1522,7 @@ export class TicketsService {
         empresasAsignadas: { select: { servidor: true, empresaCod: true } },
         niveles: true,
         ticketsAsignados: {
-          where: { deletedAt: null, estado: { notIn: ['CERRADO', 'CANCELADO', 'DESCARTADO'] } },
+          where: { deletedAt: null, estado: { notIn: [...ESTADOS_CERRADOS] } },
           select: { id: true, nivel: true },
         },
       },
@@ -1632,6 +1691,12 @@ export class TicketsService {
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
     }
+    if (estaCerrado(ticket.estado)) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Un ticket cerrado no se puede asignar.' },
+        HttpStatus.CONFLICT,
+      );
+    }
     const responsable = await this.prisma.usuario.findFirst({
       where: {
         id: responsableId,
@@ -1742,6 +1807,7 @@ export class TicketsService {
     this.tiempo.emitirTicket(ticketId, 'ticket:estado', {
       ticketId,
       estado,
+      estadoNombre: ESTADO_TICKET[estado],
       responsableId,
       responsableNombre: responsable.nombre,
       asisEstado: veniaDeAsis ? null : ticket.asisEstado,

@@ -1,4 +1,5 @@
-import { dondeEmpresaCod } from '../auth/alcance-empresa';
+import { SEDE_INEXISTENTE, dondeEmpresaCod } from '../auth/alcance-empresa';
+import { dondeSinAsignar, dondeVencidos } from '../tickets/bandeja';
 import { inicioDelDia, inicioDelMes } from '../../config/zona-horaria';
 import { Controller, Get, Injectable, Module, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
@@ -197,11 +198,7 @@ export class PanelService {
     // El administrador de una empresa externa solo ve a los técnicos de su empresa.
     const deSusTecnicos = externa && sedeId ? { externa: true, sedeId } : {};
     const abiertos = { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: { notIn: [...CERRADOS_PANEL] } };
-    // Sin asignar = sin responsable y que ASIS no esté atendiendo todavía.
-    const sinAtendedor = {
-      responsableId: null,
-      OR: [{ asisEstado: null }, { asisEstado: { not: 'ATENDIENDO' as const } }],
-    };
+    const sinAtendedor = dondeSinAsignar();
     const [sinAsignar, sinAsignarLista, pidenTecnico, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] =
       await Promise.all([
         this.prisma.ticket.count({ where: { ...abiertos, ...sinAtendedor } }),
@@ -223,7 +220,7 @@ export class PanelService {
         this.prisma.ticket.count({
           where: { ...abiertos, responsableId: null, asisEstado: { in: ['TECNICO_SOLICITADO', 'DERIVADO'] } },
         }),
-        this.prisma.ticket.count({ where: { ...abiertos, fechaObjetivoSolucion: { lt: ahora } } }),
+        this.prisma.ticket.count({ where: { ...abiertos, ...dondeVencidos(ahora) } }),
         this.prisma.ticket.count({
           where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: 'FIRMA_RECHAZADA' },
         }),
@@ -290,8 +287,8 @@ export class PanelController {
         niveles: usuario.niveles,
         externa: usuario.externa,
       },
-      usuario.rol === 'ADMINISTRADOR' && usuario.externa && usuario.sedeId
-        ? usuario.sedeId
+      usuario.rol === 'ADMINISTRADOR' && usuario.externa
+        ? usuario.sedeId || SEDE_INEXISTENTE
         : usuario.rol === 'SOLICITANTE'
           ? undefined
           : sedeValida(sede),

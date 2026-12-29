@@ -418,3 +418,11 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Plazo de ASIS:** si ASIS no responde en 10 minutos o la persona deja de contestar por 2 horas, el caso pasa a Asignación. La revisión corre cada 10 minutos. Si ASIS falla, el caso pasa de inmediato.
 - **Prioridad:** «Nuevo ticket» pide «¿Cómo te afecta?». «Puedo seguir trabajando» = baja; «Afecta a varias personas, pero pueden trabajar» = media; «No puedo trabajar» = alta; «Toda el área está detenida» = crítica.
 - **Despliegue:** no hay migraciones ni variables nuevas en Railway. Los casos que ya estaban esperando con ASIS pasan a Asignación en la primera revisión.
+
+## 38. Bandeja por páginas, sin asignar y acciones según el estado
+
+- **Bandeja:** muestra 20 tickets por página. La búsqueda (número, asunto, acta, categoría o responsable), «Mis tickets», «Vencidos», «Sin asignar» y el orden por columna se calculan en el servidor sobre todos los casos. Descartes también va por páginas.
+- **Sin asignar:** es un caso abierto, sin responsable y que ASIS no está atendiendo. Inicio, la bandeja y Asignación usan esa misma regla, así que los casos liberados en proceso vuelven a aparecer en Asignación.
+- **Técnico desactivado:** desde Usuarios, Mi empresa o Empresas externas, sus casos abiertos quedan sin responsable y se avisa a los administradores.
+- **Acciones según el estado:** solo se escala un ticket en atención; un ticket cerrado no se asigna; «Gestión de la solución» solo ofrece los cambios permitidos. Las listas de técnicos del detalle muestran solo los del nivel y la empresa del caso.
+- **Despliegue:** no hay migraciones ni variables nuevas en Railway.

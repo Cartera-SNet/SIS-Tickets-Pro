@@ -3,26 +3,40 @@ import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { ErrorHttp, api } from '../api/http';
 import { PantallaVacia } from '../components/PantallaVacia';
+import { PiePaginas } from '../components/PiePaginas';
 
 type Descarte = { id: string; numero: string; titulo: string; estadoNombre?: string };
+const POR_PAGINA = 20;
 
 export function DescartesPage() {
   const [casos, setCasos] = useState<Descarte[]>([]);
+  const [pagina, setPagina] = useState(1);
+  const [total, setTotal] = useState(0);
   const alertar = useAlerta();
 
   function cargar() {
-    api<{ items: Descarte[] }>('/api/tickets?estado=DESCARTADO')
-      .then((cuerpo) => setCasos(cuerpo.items))
+    api<{ items: Descarte[]; total?: number; pagina?: number }>(
+      `/api/tickets?estado=DESCARTADO&pagina=${pagina}&limit=${POR_PAGINA}`,
+    )
+      .then((cuerpo) => {
+        setCasos(cuerpo.items);
+        setTotal(cuerpo.total ?? cuerpo.items.length);
+        if (cuerpo.pagina && cuerpo.pagina !== pagina) setPagina(cuerpo.pagina);
+      })
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron los descartes.'));
   }
 
   useEffect(() => {
     cargar();
-  }, []);
+  }, [pagina]);
 
   async function reabrir(id: string) {
-    await api(`/api/tickets/${id}/reabrir-descarte`, { method: 'POST' });
-    cargar();
+    try {
+      await api(`/api/tickets/${id}/reabrir-descarte`, { method: 'POST' });
+      cargar();
+    } catch (error) {
+      alertar(error instanceof ErrorHttp ? error.message : 'No se pudo reabrir.');
+    }
   }
 
   return (
@@ -45,6 +59,7 @@ export function DescartesPage() {
             ))}
           </ul>
         )}
+        <PiePaginas pagina={pagina} porPagina={POR_PAGINA} total={total} alCambiar={setPagina} />
       </article>
     </section>
   );

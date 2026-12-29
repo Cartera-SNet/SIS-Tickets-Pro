@@ -273,8 +273,8 @@ export class ExternasController {
 
   @Patch('cuentas/:id/estado')
   @CualquierPermiso('usuarios.administrar')
-  estado(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EstadoDto) {
-    return this.externas.cambiarEstado(id, cuerpo.activo);
+  estado(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EstadoDto, @Req() peticion: Request) {
+    return this.externas.cambiarEstado(id, cuerpo.activo, peticion.usuario!.id);
   }
 }
 

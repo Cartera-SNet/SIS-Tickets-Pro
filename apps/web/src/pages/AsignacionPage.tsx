@@ -9,6 +9,7 @@ import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
 import { useOrdenTabla } from '../ui/orden';
 import { useEmpresaActiva } from '../ui/empresa-activa';
+import { tecnicosValidos } from '../ui/gestion-ticket';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { type EmpresaOpcion, useElegirEmpresa } from '../components/EmpresaAsignarModal';
 
@@ -43,10 +44,7 @@ type Carga = {
  */
 function tecnicosParaTicket(tecnicos: Carga['tecnicos'], ticket: Carga['pendientes'][number]) {
   // Un técnico de empresa externa solo atiende los casos de su empresa.
-  const delNivel = tecnicos.filter(
-    (tecnico) =>
-      tecnico.niveles.includes(ticket.nivel) && (!tecnico.externa || tecnico.sedeId === (ticket.sedeId ?? null)),
-  );
+  const delNivel = tecnicosValidos(tecnicos, ticket.nivel, ticket.sedeId);
   if (!ticket.sedeCodigo) return delNivel;
   const queLaAtienden = delNivel.filter(
     (tecnico) =>
@@ -77,7 +75,8 @@ export function AsignacionPage() {
   });
 
   function cargar() {
-    api<Carga>('/api/tickets/asignacion/carga')
+    const qs = sedeActiva ? `?sedeId=${encodeURIComponent(sedeActiva)}` : '';
+    api<Carga>(`/api/tickets/asignacion/carga${qs}`)
       .then((nueva) => {
         setCarga(nueva);
         // Solo siguen marcados los que todavía están en la lista.
@@ -88,7 +87,7 @@ export function AsignacionPage() {
 
   useEffect(() => {
     cargar();
-  }, []);
+  }, [sedeActiva]);
 
   async function asignar(ticketId: string, responsableId: string) {
     if (!responsableId) {

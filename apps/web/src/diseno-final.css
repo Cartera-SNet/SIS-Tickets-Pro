@@ -719,6 +719,8 @@ th[aria-sort='descending'] .th-flecha { opacity: 1; }
 .chip-boton:hover,
 .chip-boton:focus-visible { text-decoration: underline; }
 
+.pie-paginas { flex-wrap: wrap; gap: 0.6rem; }
+
 .c-nowrap { white-space: nowrap; }
 
 /* Botones de la barra de filtros: «Filtrar» y «Limpiar» miden lo mismo. */

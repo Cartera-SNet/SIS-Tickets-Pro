@@ -1,8 +1,10 @@
-import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, HttpException, HttpStatus, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { esNombrePersonaValido, nombreCompleto, normalizarNombre } from '@sis/shared';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AuthService } from '../auth/auth.service';
 import { hashToken, tokenOpaco } from '../auth/cripto';
+import { liberarCasosDe } from '../auth/liberar-casos';
 import { claveTemporal, correoValido, hashClave, nombreEmpresaExterna, usuarioLocalValido } from './clave';
 
 export const HORAS_INVITACION = 48;
@@ -19,7 +21,10 @@ function malPedido(message: string): HttpException {
 
 @Injectable()
 export class ExternasService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly auth?: AuthService,
+  ) {}
 
   async listarEmpresas() {
     const filas = await this.prisma.sede.findMany({
@@ -223,18 +228,30 @@ export class ExternasService {
     return { modo: 'ENLACE', token, vence };
   }
 
-  async cambiarEstado(usuarioId: string, activo: boolean) {
+  async cambiarEstado(usuarioId: string, activo: boolean, actorId: string) {
     const cuenta = await this.prisma.usuario.findFirst({
       where: { id: usuarioId, externa: true, deletedAt: null },
-      select: { id: true },
+      select: { id: true, nombre: true, rol: true, sedeId: true, activo: true },
     });
     if (!cuenta) throw new NotFoundException({ code: 'not_found', message: 'No se encontró la cuenta.' });
     if (!activo) await this.prisma.sesion.deleteMany({ where: { usuarioId } });
-    return this.prisma.usuario.update({
+    const actualizada = await this.prisma.usuario.update({
       where: { id: usuarioId },
       data: { activo },
       select: { id: true, activo: true },
     });
+    await this.prisma.historial.create({
+      data: {
+        usuarioId: actorId,
+        tipo: 'usuario',
+        datosPrevios: { activo: cuenta.activo },
+        datosNuevos: { usuarioId, activo },
+      },
+    });
+    if (!activo && cuenta.rol === 'TECNICO') {
+      await liberarCasosDe(this.prisma, this.auth?.alLiberarCasos, cuenta, actorId);
+    }
+    return actualizada;
   }
 
   private async exigirNombreLibre(nombre: string): Promise<void> {

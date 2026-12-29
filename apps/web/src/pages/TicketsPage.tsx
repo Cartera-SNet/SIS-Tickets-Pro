@@ -1,5 +1,5 @@
 import { Button, Checkbox, Input, Select } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -11,6 +11,7 @@ import { useBorrarTickets } from '../components/BorrarTicketsModal';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { TablaCargando } from '../components/TablaCargando';
+import { PiePaginas } from '../components/PiePaginas';
 
 type Ticket = {
   id: string;
@@ -62,7 +63,12 @@ const RAPIDOS = [
   { valor: 'sin-asignar', texto: 'Sin asignar' },
 ] as const;
 
-const CERRADOS = new Set(['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'DESCARTADO', 'CANCELADO']);
+const POR_PAGINA = 20;
+
+type Filtros = { estado?: string; nivel?: string; canal?: string; q: string };
+type Conteos = { todos: number; mios: number; vencidos: number; 'sin-asignar': number; abiertos: number };
+type Pagina = { items: Ticket[]; total?: number; pagina?: number; conteos?: Conteos };
+const SIN_CONTEOS: Conteos = { todos: 0, mios: 0, vencidos: 0, 'sin-asignar': 0, abiertos: 0 };
 
 export function TicketsPage() {
   const sesion = useOutletContext<Sesion | null>();
@@ -73,12 +79,27 @@ export function TicketsPage() {
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const alertar = useAlerta();
   const guardado = useMemo(() => leerGuardado(sesion?.id), [sesion?.id]);
-  const [estado, setEstado] = useState<string | undefined>(guardado.estado);
-  const [nivel, setNivel] = useState<string | undefined>(guardado.nivel);
-  const [canal, setCanal] = useState<string | undefined>(guardado.canal);
+  // Acceso directo desde el inicio: «?ver=vencidos» o «?ver=sin-asignar».
+  const verParam = params.get('ver');
+  const ver = verParam === 'vencidos' || verParam === 'sin-asignar' || verParam === 'mios' ? verParam : null;
+  // Al llegar desde el inicio se ven todos los casos de ese aviso, sin filtros guardados.
+  const [inicial] = useState<Filtros>(() =>
+    ver || params.get('q')
+      ? { q: params.get('q') ?? '' }
+      : { estado: guardado.estado, nivel: guardado.nivel, canal: guardado.canal, q: '' },
+  );
+  const [estado, setEstado] = useState<string | undefined>(inicial.estado);
+  const [nivel, setNivel] = useState<string | undefined>(inicial.nivel);
+  const [canal, setCanal] = useState<string | undefined>(inicial.canal);
   const [orden, setOrden] = useState<Orden>(guardado.orden ?? null);
   const [cargando, setCargando] = useState(true);
-  const [busqueda, setBusqueda] = useState(() => params.get('q') ?? '');
+  const [busqueda, setBusqueda] = useState(inicial.q);
+  const [aplicados, setAplicados] = useState<Filtros>(inicial);
+  const [pagina, setPagina] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [conteos, setConteos] = useState<Conteos>(SIN_CONTEOS);
+  const [recarga, setRecarga] = useState(0);
+  const ultimaConsulta = useRef(0);
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
   // El personal del grupo ve de qué empresa es cada caso (las empresas externas incluidas).
   const veEmpresa = veBandejaMesa && !sesion?.externa;
@@ -87,42 +108,77 @@ export function TicketsPage() {
   const { sedeId: sedeActiva, empresaCod } = useEmpresaActiva();
   const { pedirBorrar, ventana } = useBorrarTickets(() => {
     setMarcados([]);
-    cargar({ estado, nivel, canal, q: busqueda });
+    setRecarga((n) => n + 1);
   });
 
-  function cargar(filtros: { estado?: string; nivel?: string; canal?: string; q?: string } = {}) {
-    const consulta = new URLSearchParams();
-    if (filtros.estado) consulta.set('estado', filtros.estado);
-    if (filtros.nivel) consulta.set('nivel', filtros.nivel);
-    if (filtros.canal) consulta.set('canal', filtros.canal);
+  const qUrl = params.get('q');
+  useEffect(() => {
+    if (qUrl === null) return;
+    setBusqueda(qUrl);
+    setAplicados((actual) => (actual.q === qUrl ? actual : { ...actual, q: qUrl }));
+  }, [qUrl]);
+
+  // La búsqueda se hace en el servidor un momento después de escribir.
+  useEffect(() => {
+    const texto = busqueda.trim();
+    if (texto === aplicados.q.trim()) return;
+    const espera = window.setTimeout(() => setAplicados((actual) => ({ ...actual, q: texto })), 400);
+    return () => window.clearTimeout(espera);
+  }, [busqueda, aplicados.q]);
+
+  // Cada cambio de filtros vuelve a la primera página.
+  const clave = JSON.stringify([aplicados, ver, orden, sedeActiva, empresaCod]);
+  const claveAnterior = useRef(clave);
+  useEffect(() => {
+    if (claveAnterior.current !== clave) {
+      claveAnterior.current = clave;
+      if (pagina !== 1) {
+        setPagina(1);
+        return;
+      }
+    }
+    const consulta = new URLSearchParams({ pagina: String(pagina), limit: String(POR_PAGINA) });
+    if (aplicados.estado) consulta.set('estado', aplicados.estado);
+    if (aplicados.nivel) consulta.set('nivel', aplicados.nivel);
+    if (aplicados.canal) consulta.set('canal', aplicados.canal);
+    if (aplicados.q.trim()) consulta.set('q', aplicados.q.trim());
+    if (ver) consulta.set('ver', ver);
+    if (orden) {
+      consulta.set('orden', orden.columna);
+      consulta.set('sentido', orden.sentido);
+    }
     if (sedeActiva) consulta.set('sedeId', sedeActiva);
     if (empresaCod) consulta.set('empresaCod', empresaCod);
-    const texto = (filtros.q ?? busqueda).trim();
-    if (texto) consulta.set('q', texto);
-    if (texto) consulta.set('limit', '50');
-    const qs = consulta.toString();
-    guardar(sesion?.id, { estado: filtros.estado, nivel: filtros.nivel, canal: filtros.canal, orden });
+    const numero = ++ultimaConsulta.current;
     setCargando(true);
-    api<{ items: Ticket[] }>(`/api/tickets${qs ? `?${qs}` : ''}`)
+    api<Pagina>(`/api/tickets?${consulta.toString()}`)
       .then((cuerpo) => {
+        if (numero !== ultimaConsulta.current) return;
         setTickets(cuerpo.items);
+        setTotal(cuerpo.total ?? cuerpo.items.length);
+        setConteos(cuerpo.conteos ?? SIN_CONTEOS);
+        if (cuerpo.pagina && cuerpo.pagina !== pagina) setPagina(cuerpo.pagina);
         setMarcados((actual) => actual.filter((id) => cuerpo.items.some((ticket) => ticket.id === id)));
       })
-      .catch((error: unknown) =>
-        alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.'),
-      )
-      .finally(() => setCargando(false));
+      .catch((error: unknown) => {
+        if (numero !== ultimaConsulta.current) return;
+        alertar(error instanceof ErrorHttp ? error.message : 'No se pudieron cargar los casos.');
+      })
+      .finally(() => {
+        if (numero === ultimaConsulta.current) setCargando(false);
+      });
+  }, [clave, pagina, recarga]);
+
+  function recordar(filtros: Filtros, nuevoOrden: Orden) {
+    guardar(sesion?.id, { estado: filtros.estado, nivel: filtros.nivel, canal: filtros.canal, orden: nuevoOrden });
   }
 
-  useEffect(() => {
-    const q = params.get('q');
-    if (q !== null) {
-      setBusqueda(q);
-      cargar({ estado, nivel, canal, q });
-      return;
-    }
-    cargar({ estado, nivel, canal });
-  }, [params, sedeActiva, empresaCod]);
+  function filtrar() {
+    const nuevos = { estado, nivel, canal, q: busqueda.trim() };
+    recordar(nuevos, orden);
+    setAplicados(nuevos);
+    setRecarga((n) => n + 1);
+  }
 
   function ordenarPor(columna: Columna) {
     const siguiente: Orden =
@@ -132,7 +188,7 @@ export function TicketsPage() {
           ? { columna, sentido: 'desc' }
           : null;
     setOrden(siguiente);
-    guardar(sesion?.id, { estado, nivel, canal, orden: siguiente });
+    recordar(aplicados, siguiente);
   }
 
   function limpiarFiltros() {
@@ -140,9 +196,9 @@ export function TicketsPage() {
     setNivel(undefined);
     setCanal(undefined);
     setBusqueda('');
+    setAplicados({ q: '' });
     guardar(sesion?.id, { orden });
     setParams({});
-    cargar({});
   }
 
   function elegirRapido(valor: string) {
@@ -157,27 +213,7 @@ export function TicketsPage() {
       return;
     }
     return on('ticket:creado', ((payload: Ticket & { id: string; numero: string; titulo?: string }) => {
-      setTickets((actual) => {
-        if (actual.some((item) => item.id === payload.id)) {
-          return actual;
-        }
-        return [
-          {
-            id: payload.id,
-            numero: payload.numero,
-            titulo: payload.titulo ?? 'Nuevo caso',
-            estado: payload.estado ?? 'NUEVO',
-            estadoNombre: payload.estadoNombre,
-            nivel: payload.nivel ?? 'N1',
-            canal: payload.canal ?? 'WEB',
-            categoria: payload.categoria ?? '',
-            responsableNombre: payload.responsableNombre ?? null,
-            asisEstado: payload.asisEstado ?? null,
-            fechaObjetivoSolucion: payload.fechaObjetivoSolucion ?? null,
-          },
-          ...actual,
-        ];
-      });
+      setRecarga((n) => n + 1);
       mostrar({
         titulo: `Nuevo ticket ${payload.numero}`,
         cuerpo: payload.titulo ?? 'Caso creado',
@@ -186,70 +222,7 @@ export function TicketsPage() {
     }) as (...args: never[]) => void);
   }, [veBandejaMesa, mostrar, on]);
 
-  // Acceso directo desde el inicio: «?ver=vencidos» o «?ver=sin-asignar».
-  const verParam = params.get('ver');
-  const ver = verParam === 'vencidos' || verParam === 'sin-asignar' || verParam === 'mios' ? verParam : null;
-  const esMio = (ticket: Ticket) =>
-    Boolean(sesion?.id) && (ticket.responsableId === sesion?.id || ticket.solicitanteId === sesion?.id);
-  const esVencido = (ticket: Ticket) =>
-    !CERRADOS.has(ticket.estado) &&
-    ticket.fechaObjetivoSolucion !== null &&
-    new Date(ticket.fechaObjetivoSolucion).getTime() <= Date.now();
-  const esSinAsignar = (ticket: Ticket) => !CERRADOS.has(ticket.estado) && !ticket.responsableNombre;
-  const cuenta = {
-    mios: tickets.filter(esMio).length,
-    vencidos: tickets.filter(esVencido).length,
-    'sin-asignar': tickets.filter(esSinAsignar).length,
-  };
-  const visibles = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
-    const base =
-      ver === 'vencidos'
-        ? tickets.filter(esVencido)
-        : ver === 'sin-asignar'
-          ? tickets.filter(esSinAsignar)
-          : ver === 'mios'
-            ? tickets.filter(esMio)
-            : tickets;
-    const filtrados = !q
-      ? base
-      : base.filter(
-          (ticket) =>
-            ticket.numero.toLowerCase().includes(q) ||
-            ticket.titulo.toLowerCase().includes(q) ||
-            (ticket.categoria ?? '').toLowerCase().includes(q) ||
-            quienAtiende({ responsable: ticket.responsableNombre, asisEstado: ticket.asisEstado })
-              .toLowerCase()
-              .includes(q) ||
-            (ticket.responsableNombre ?? '').toLowerCase().includes(q) ||
-            (ticket.actas ?? []).some((acta) => acta.toLowerCase().includes(q)),
-        );
-    if (!orden) return filtrados;
-    const valor = (ticket: Ticket): string | number => {
-      switch (orden.columna) {
-        case 'numero':
-          return ticket.numero;
-        case 'titulo':
-          return ticket.titulo.toLowerCase();
-        case 'categoria':
-          return (ticket.categoria ?? '').toLowerCase();
-        case 'nivel':
-          return ticket.nivel;
-        case 'responsable':
-          return (ticket.responsableNombre ?? '').toLowerCase();
-        case 'ans':
-          return ticket.fechaObjetivoSolucion ? new Date(ticket.fechaObjetivoSolucion).getTime() : Infinity;
-        default:
-          return etiquetaEstado(ticket.estado, ticket.estadoNombre).toLowerCase();
-      }
-    };
-    const factor = orden.sentido === 'asc' ? 1 : -1;
-    return [...filtrados].sort((a, b) => {
-      const x = valor(a);
-      const y = valor(b);
-      return (x < y ? -1 : x > y ? 1 : 0) * factor;
-    });
-  }, [tickets, busqueda, ver, orden, sesion?.id]);
+  const visibles = tickets;
 
   const hayFiltros = Boolean(estado || nivel || canal || busqueda.trim());
 
@@ -267,7 +240,7 @@ export function TicketsPage() {
     );
   }
 
-  const abiertos = tickets.filter((ticket) => !CERRADOS.has(ticket.estado)).length;
+  const abiertos = conteos.abiertos;
   const puedeCrear = sesion?.permisos.includes('tickets.crear');
   const puedeAsignar = sesion?.permisos.includes('tickets.asignar');
   const puedeDescartes = sesion?.permisos.includes('descartes.revisar');
@@ -300,7 +273,7 @@ export function TicketsPage() {
           className="filtros-buscar"
           value={busqueda}
           onChange={(evento) => setBusqueda(evento.target.value)}
-          onPressEnter={() => cargar({ estado, nivel, canal, q: busqueda })}
+          onPressEnter={filtrar}
         />
         <Select
           allowClear
@@ -329,7 +302,7 @@ export function TicketsPage() {
             { value: 'WHATSAPP', label: 'WhatsApp' },
           ]}
         />
-        <Button type="primary" onClick={() => cargar({ estado, nivel, canal, q: busqueda })}>
+        <Button type="primary" onClick={filtrar}>
           Filtrar
         </Button>
         {hayFiltros && <Button onClick={limpiarFiltros}>Limpiar</Button>}
@@ -338,7 +311,7 @@ export function TicketsPage() {
       <div className="filtros-rapidos" role="group" aria-label="Ver rápido">
         {RAPIDOS.map((opcion) => {
           const activo = (ver ?? '') === opcion.valor;
-          const numero = opcion.valor ? cuenta[opcion.valor] : tickets.length;
+          const numero = conteos[opcion.valor || 'todos'];
           return (
             <button
               key={opcion.valor || 'todos'}
@@ -362,13 +335,7 @@ export function TicketsPage() {
             texto={hayFiltros || ver ? 'Prueba limpiar la búsqueda y los filtros.' : undefined}
             accion={
               hayFiltros || ver
-                ? {
-                    texto: 'Limpiar filtros',
-                    alPulsar: () => {
-                      limpiarFiltros();
-                      elegirRapido('');
-                    },
-                  }
+                ? { texto: 'Limpiar filtros', alPulsar: limpiarFiltros }
                 : puedeCrear
                   ? { texto: '+ Nuevo ticket', alPulsar: () => navigate('/tickets/nuevo') }
                   : undefined
@@ -381,7 +348,7 @@ export function TicketsPage() {
               Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
             </Button>
             <Button danger onClick={() => pedirBorrar(visibles.map((ticket) => ticket.id))}>
-              Borrar todo
+              {total > visibles.length ? 'Borrar esta página' : 'Borrar todo'}
             </Button>
           </div>
         )}
@@ -485,11 +452,7 @@ export function TicketsPage() {
           </div>
         )}
         {visibles.length > 0 && (
-          <footer className="tabla-pie">
-            <span>
-              Mostrando {visibles.length} de {tickets.length}
-            </span>
-          </footer>
+          <PiePaginas pagina={pagina} porPagina={POR_PAGINA} total={total} alCambiar={setPagina} />
         )}
       </article>
       {ventana}

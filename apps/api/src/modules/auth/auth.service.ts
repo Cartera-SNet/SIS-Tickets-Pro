@@ -17,6 +17,7 @@ import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
 import { describirError, registrar } from '../../common/log/registro';
 import { esNombrePersonaValido, nombreCompleto, normalizarNombre, permisosSegunOrigen } from '@sis/shared';
+import { liberarCasosDe } from './liberar-casos';
 import { normalizarNombresExistentes } from './nombres-existentes';
 import { sincronizarPermisos } from './sincronizar-permisos';
 import { ColaService } from '../cola/cola.service';
@@ -981,7 +982,7 @@ export class AuthService implements OnApplicationBootstrap {
     return this.enBase(async () => {
       const previo = await this.prisma.usuario.findUnique({
         where: { id: usuarioId },
-        select: { estadoAprobacion: true },
+        select: { estadoAprobacion: true, rol: true, nombre: true, sedeId: true },
       });
       if (!previo) {
         throw new HttpException({ code: 'not_found', message: 'No se encontró a la persona.' }, HttpStatus.NOT_FOUND);
@@ -1000,6 +1001,14 @@ export class AuthService implements OnApplicationBootstrap {
             datosNuevos: { usuarioId, estadoAprobacion: estado },
           },
         });
+        if (estado === 'RECHAZADO' && previo.rol === 'TECNICO') {
+          await liberarCasosDe(
+            this.prisma,
+            this.alLiberarCasos,
+            { id: usuarioId, nombre: previo.nombre, sedeId: previo.sedeId },
+            actorId,
+          );
+        }
       }
       return actualizado;
     });

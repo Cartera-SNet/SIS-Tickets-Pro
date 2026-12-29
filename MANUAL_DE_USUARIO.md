@@ -129,6 +129,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - Use la barra de arriba para buscar por número de ticket, acta, asunto, categoría o responsable, y los filtros de estado, nivel y canal.
 - En la columna ANS ve cuánto tiempo le queda a cada caso; en rojo, los vencidos.
 - Arriba de la lista están los botones «Todos», «Mis tickets», «Vencidos» y «Sin asignar», cada uno con su cifra. Toque el título de una columna para ordenar la lista; toque otra vez para invertirla y una tercera para volver al orden normal. La pantalla recuerda sus filtros y su orden; «Limpiar» los quita.
+- La lista muestra 20 casos por página. Use los números de abajo para pasar a la siguiente. La búsqueda, los botones y el orden cubren todos los casos.
 
 ![Diagrama del ciclo de vida del ticket](docs/manual/ciclo-ticket.svg) 
 *Nuevo → atención → escalamiento opcional → solucionado → cerrado*
@@ -137,6 +138,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 
 - Abra el ticket y converse con el solicitante en el chat: puede enviar texto, fotos o archivos.
 - En «Gestión de la solución» deje el caso «En atención» mientras trabaja. Cuando termine, elija «Validación (avisar al solicitante)», escriba qué hizo y toque «Registrar gestión».
+- Solo aparecen los cambios que el caso permite en ese momento.
 - El solicitante confirma o dice que aún no está solucionado. Si no responde en 24 horas, el caso se cierra solo.
 
 ![Chat del ticket con burbujas](docs/manual/chat-whatsapp.svg) 
@@ -148,6 +150,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 ### Escalar un caso
 
 - Si el caso necesita a alguien con más experiencia, use «Escalar»: solo se sube de nivel (N1 a N2, N2 a N3).
+- «Escalar» solo aparece mientras el caso está en atención.
 - Al escalar debe elegir a quién se lo pasa. Verá solo a las personas del nivel que corresponde, con cuántos casos abiertos tiene cada una. La observación es opcional.
 
 ![Escalamiento N1 a N2 a N3](docs/manual/escalamiento.svg) 
@@ -237,6 +240,9 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 ### Tickets, escalamiento y ciclo del caso
 
 - Usted ve todos los tickets de la mesa. Puede atenderlos, escalarlos (solo hacia arriba y con responsable) y reasignarlos.
+- La bandeja va por páginas de 20. «Sin asignar» cuenta lo mismo en Inicio, en la bandeja y en Asignación.
+- Si desactiva a un técnico desde Usuarios, Empresas externas o Mi empresa, sus casos abiertos vuelven a Asignación.
+- Un caso cerrado no se puede asignar, escalar ni gestionar.
 - El técnico pasa el caso a validación, el solicitante confirma o rechaza, y sin respuesta en 24 horas el caso se cierra solo.
 - Cuando llega un caso de un software que la mesa no atiende, el sistema lo descarta y lo envía a «Descartes».
 - «Resueltos por IA hoy» (en el inicio) cuenta los casos que ASIS cerró hoy porque la persona confirmó que le quedó. «Hoy» y el horario de atención se cuentan en hora de Colombia.

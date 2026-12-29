@@ -13,6 +13,23 @@ import { useToasts } from '../ui/Toasts';
 import { ZonaArchivos } from '../ui/ZonaArchivos';
 import { Cargando, CargandoOError } from '../ui/Cargando';
 import { type EmpresaOpcion, etiquetaEmpresa, useElegirEmpresa } from '../components/EmpresaAsignarModal';
+import {
+  type Gestion,
+  estaCerrado,
+  estaEnAtencion,
+  gestionesPosibles,
+  pasosDeGestion,
+  tecnicosValidos,
+} from '../ui/gestion-ticket';
+
+type Tecnico = {
+  id: string;
+  nombre: string;
+  niveles: string[];
+  empresas?: EmpresaOpcion[];
+  externa?: boolean;
+  sedeId?: string | null;
+};
 
 type Adjunto = {
   id: string;
@@ -50,7 +67,8 @@ type Detalle = {
   fechaCierre?: string | null;
   solucionAplicada: string | null;
   solicitante: { id: string; nombre: string };
-  prioridad: { nombre: string } | null;
+  prioridad: { nombre: string; codigo?: string } | null;
+  sedeId?: string | null;
   sede: { nombre: string; codigoEsculapio?: string | null } | null;
   empresaAtencionServidor?: string | null;
   empresaAtencionCod?: string | null;
@@ -96,9 +114,7 @@ export function TicketDetallePage() {
   const [enviandoChat, setEnviandoChat] = useState(false);
   const [calificacion, setCalificacion] = useState<number>(5);
   const [comentarioRechazo, setComentarioRechazo] = useState('');
-  const [tecnicos, setTecnicos] = useState<
-    { id: string; nombre: string; niveles: string[]; empresas?: EmpresaOpcion[] }[]
-  >([]);
+  const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const { elegir: elegirEmpresa, ventana: ventanaEmpresa } = useElegirEmpresa();
   const hiloRef = useRef<HTMLDivElement | null>(null);
   const actaRef = useRef<HTMLElement | null>(null);
@@ -122,7 +138,7 @@ export function TicketDetallePage() {
   const [actaEstadoFinal, setActaEstadoFinal] = useState('Operativo');
   const [generandoActa, setGenerandoActa] = useState(false);
   const [asignarResponsableId, setAsignarResponsableId] = useState('');
-  const [gestionEstado, setGestionEstado] = useState<'EN_PROCESO' | 'VALIDACION'>('VALIDACION');
+  const [gestionEstado, setGestionEstado] = useState<Gestion>('VALIDACION');
   const [gestionObservacion, setGestionObservacion] = useState('');
   const [guardandoGestion, setGuardandoGestion] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
@@ -159,13 +175,8 @@ export function TicketDetallePage() {
   useEffect(() => {
     cargar();
     if (sesion?.permisos.includes('tickets.escalar') || sesion?.permisos.includes('tickets.asignar')) {
-      api<{ tecnicos: { id: string; nombre: string; niveles: string[]; empresas?: EmpresaOpcion[] }[] }>(
-        '/api/tickets/asignacion/carga',
-      )
-        .then((cuerpo) => {
-          setTecnicos(cuerpo.tecnicos);
-          setEscalaResponsable((actual) => actual || cuerpo.tecnicos[0]?.id || '');
-        })
+      api<{ tecnicos: Tecnico[] }>('/api/tickets/asignacion/carga')
+        .then((cuerpo) => setTecnicos(cuerpo.tecnicos))
         .catch(() => setTecnicos([]));
     }
   }, [id]);
@@ -608,7 +619,7 @@ export function TicketDetallePage() {
       ticket: ticket?.numero ?? 'este ticket',
       tecnico: tecnico?.nombre ?? 'El técnico',
       empresas: tecnico?.empresas ?? [],
-      sugerida: ticket?.sede?.codigoEsculapio ?? null,
+      sugerida: ticket?.empresaCod ?? ticket?.sede?.codigoEsculapio ?? null,
     });
     if (!empresa) return;
     try {
@@ -633,30 +644,17 @@ export function TicketDetallePage() {
     if (!origen) {
       return;
     }
+    const pasos = pasosDeGestion(origen, gestionEstado);
+    const destino = pasos.at(-1);
+    if (!destino) {
+      avisarEnVista('Ese cambio no está disponible para este ticket.');
+      return;
+    }
     const observacion = gestionObservacion.trim();
     setGuardandoGestion(true);
     try {
-      let destino: 'EN_ATENCION_N1' | 'EN_PROCESO' | 'VALIDACION' = gestionEstado;
-      if (gestionEstado === 'EN_PROCESO') {
-        if (origen === 'NUEVO') {
-          destino = 'EN_ATENCION_N1';
-        } else if (origen === 'EN_ATENCION_N1') {
-          avisarEnVista('El caso ya está en atención. Cuando termines, márcalo como Validación.');
-          setGuardandoGestion(false);
-          return;
-        } else {
-          destino = 'EN_PROCESO';
-        }
-      } else {
-        if (origen === 'NUEVO') {
-          await api(`/api/tickets/${id}/estado`, { method: 'POST', body: { estado: 'EN_ATENCION_N1' } });
-        } else if (['ASIGNADO', 'REABIERTO', 'ESCALADO'].includes(origen)) {
-          await api(`/api/tickets/${id}/estado`, {
-            method: 'POST',
-            body: { estado: origen === 'ESCALADO' ? 'ASIGNADO' : 'EN_PROCESO' },
-          }).catch(() => undefined);
-        }
-        destino = 'VALIDACION';
+      for (const paso of pasos.slice(0, -1)) {
+        await api(`/api/tickets/${id}/estado`, { method: 'POST', body: { estado: paso } });
       }
       await api(`/api/tickets/${id}/estado`, {
         method: 'POST',
@@ -678,24 +676,24 @@ export function TicketDetallePage() {
       cargar();
     } catch (error) {
       avisarEnVista(error instanceof ErrorHttp ? error.message : 'No se pudo registrar la gestión.');
+      cargar();
     } finally {
       setGuardandoGestion(false);
     }
   }
 
-  async function registrarEscala() {
-    if (!escalaResponsable) {
+  async function registrarEscala(nivelDestino: string, responsableId: string) {
+    if (!responsableId) {
       avisarEnVista('Asigna un técnico para escalar.', 'escala-responsable');
       return;
     }
     const observacion = escalaObservacion.trim();
-    const nivelDestino = ticket?.nivel === 'N2' ? 'N3' : escalaNivel;
-    const tecnicoEscala = tecnicos.find((fila) => fila.id === escalaResponsable);
+    const tecnicoEscala = tecnicos.find((fila) => fila.id === responsableId);
     const empresaEscala = await elegirEmpresa({
       ticket: ticket?.numero ?? 'este ticket',
       tecnico: tecnicoEscala?.nombre ?? 'El técnico',
       empresas: tecnicoEscala?.empresas ?? [],
-      sugerida: ticket?.sede?.codigoEsculapio ?? null,
+      sugerida: ticket?.empresaCod ?? ticket?.sede?.codigoEsculapio ?? null,
     });
     if (!empresaEscala) return;
     try {
@@ -704,7 +702,7 @@ export function TicketDetallePage() {
         body: {
           nivelDestino,
           observacion: observacion || undefined,
-          responsableId: escalaResponsable,
+          responsableId,
           ...empresaEscala,
         },
       });
@@ -771,7 +769,13 @@ export function TicketDetallePage() {
   const nivelesSesion = sesion?.niveles ?? [];
   const puedeVerDatosGenerales =
     sesion?.rol === 'ADMINISTRADOR' || nivelesSesion.includes('N2') || nivelesSesion.includes('N3');
-  const puedeEscalar = Boolean(sesion?.permisos.includes('tickets.escalar')) && ticket.nivel !== 'N3';
+  const puedeEscalar =
+    Boolean(sesion?.permisos.includes('tickets.escalar')) && ticket.nivel !== 'N3' && estaEnAtencion(ticket.estado);
+  const gestiones = gestionesPosibles(ticket.estado);
+  const puedeAsignar =
+    Boolean(sesion?.permisos.includes('tickets.asignar')) &&
+    !estaCerrado(ticket.estado) &&
+    (estaEnAtencion(ticket.estado) || !ticket.responsable);
   const puedeActa = Boolean(sesion?.permisos.includes('actas.firmar')) && ticket.nivel !== 'N1';
   const nombreEquipo = ticket.equipoNombre || ticket.equipo?.placa || ticket.equipo?.nombre || '';
   const serialEquipo = ticket.equipoSerial || ticket.equipo?.serial || '';
@@ -783,16 +787,22 @@ export function TicketDetallePage() {
     ticket.nivel === 'N1'
       ? [
           { value: 'N2', label: 'N2' },
-          { value: 'N3', label: 'N3 (solo si el área está detenida)' },
+          ...(ticket.prioridad?.codigo === 'CRITICA' ? [{ value: 'N3', label: 'N3' }] : []),
         ]
       : ticket.nivel === 'N2'
         ? [{ value: 'N3', label: 'N3' }]
         : [];
-  const nivelEscalaEfectivo = ticket.nivel === 'N2' ? 'N3' : escalaNivel;
-  const tecnicosFiltrados = tecnicos.filter((tecnico) => tecnico.niveles.includes(nivelEscalaEfectivo));
+  const nivelEscalaEfectivo = nivelesEscala.some((opcion) => opcion.value === escalaNivel)
+    ? escalaNivel
+    : (nivelesEscala[0]?.value ?? '');
+  const tecnicosFiltrados = tecnicosValidos(tecnicos, nivelEscalaEfectivo, ticket.sedeId);
+  const responsableEscala = tecnicosFiltrados.some((tecnico) => tecnico.id === escalaResponsable)
+    ? escalaResponsable
+    : (tecnicosFiltrados[0]?.id ?? '');
+  const asignables = tecnicosValidos(tecnicos, ticket.nivel, ticket.sedeId);
   // Quien administra o atiende también puede tomar el caso: se muestra aparte de la lista de otras personas.
-  const puedeTomar = tecnicos.some((tecnico) => tecnico.id === sesion?.id) && ticket.responsable?.id !== sesion?.id;
-  const otrosTecnicos = tecnicos.filter((tecnico) => tecnico.id !== sesion?.id);
+  const puedeTomar = asignables.some((tecnico) => tecnico.id === sesion?.id) && ticket.responsable?.id !== sesion?.id;
+  const otrosTecnicos = asignables.filter((tecnico) => tecnico.id !== sesion?.id);
   // «Pedir un técnico» aparece cuando ASIS ya respondió dos veces: primero se intenta resolver con ASIS.
   const respuestasDeAsis = ticket.mensajes.filter((mensaje) => mensaje.autorTipo === 'AGENTE_IA').length;
   const prioridadAlta =
@@ -1045,12 +1055,9 @@ export function TicketDetallePage() {
           </div>
         </div>
         <div className="detalle-acciones">
-          {sesion?.permisos.includes('tickets.asignar') && <Button onClick={() => setPestana('info')}>Asignar</Button>}
-          {sesion?.permisos.includes('tickets.escalar') && <Button onClick={() => setPestana('info')}>Escalar</Button>}
-          {sesion?.permisos.includes('tickets.resolver') &&
-            ticket.estado !== 'VALIDACION' &&
-            ticket.estado !== 'RESUELTO' &&
-            ticket.estado !== 'CERRADO' && (
+          {puedeAsignar && <Button onClick={() => setPestana('info')}>Asignar</Button>}
+          {puedeEscalar && <Button onClick={() => setPestana('info')}>Escalar</Button>}
+          {sesion?.permisos.includes('tickets.resolver') && gestiones.length > 0 && (
               <Button type="primary" onClick={() => setPestana('info')}>
                 Gestión de solución
               </Button>
@@ -1146,10 +1153,7 @@ export function TicketDetallePage() {
             </article>
           )}
 
-          {Boolean(sesion?.permisos.includes('tickets.asignar')) &&
-            ticket.estado !== 'VALIDACION' &&
-            ticket.estado !== 'RESUELTO' &&
-            ticket.estado !== 'CERRADO' && (
+          {puedeAsignar && (
               <article className="panel-tarjeta asignar-tarjeta" style={{ gridColumn: '1 / -1' }}>
                 <h2>Asignar responsable</h2>
                 <div className="asignar-fila">
@@ -1164,7 +1168,13 @@ export function TicketDetallePage() {
                     className="asignar-select"
                     value={asignarResponsableId || undefined}
                     onChange={setAsignarResponsableId}
-                    placeholder={puedeTomar ? 'O asígnalo a otra persona' : 'Elige un técnico'}
+                    placeholder={
+                      otrosTecnicos.length === 0
+                        ? `No hay técnicos de ${ticket.nivel} disponibles`
+                        : puedeTomar
+                          ? 'O asígnalo a otra persona'
+                          : 'Elige un técnico'
+                    }
                     options={otrosTecnicos.map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
                   />
                   <Button type={puedeTomar ? 'default' : 'primary'} onClick={() => void asignarResponsable()}>
@@ -1174,11 +1184,7 @@ export function TicketDetallePage() {
               </article>
             )}
 
-          {Boolean(sesion?.permisos.includes('tickets.resolver')) &&
-            ticket.estado !== 'VALIDACION' &&
-            ticket.estado !== 'RESUELTO' &&
-            ticket.estado !== 'CERRADO' &&
-            !String(ticket.estado).startsWith('CERRADO') && (
+          {Boolean(sesion?.permisos.includes('tickets.resolver')) && gestiones.length > 0 && (
               <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
                 <h2>Gestión de la solución</h2>
                 <p>
@@ -1191,10 +1197,10 @@ export function TicketDetallePage() {
                     <Select
                       value={gestionEstado}
                       onChange={setGestionEstado}
-                      options={[
-                        { value: 'EN_PROCESO', label: 'En atención' },
-                        { value: 'VALIDACION', label: 'Validación (avisar al solicitante)' },
-                      ]}
+                      options={gestiones.map((value) => ({
+                        value,
+                        label: value === 'EN_PROCESO' ? 'En atención' : 'Validación (avisar al solicitante)',
+                      }))}
                     />
                   </label>
                   <div />
@@ -1231,18 +1237,20 @@ export function TicketDetallePage() {
                   value={nivelEscalaEfectivo}
                   onChange={setEscalaNivel}
                   options={nivelesEscala}
-                  disabled={ticket.nivel === 'N2'}
+                  disabled={nivelesEscala.length === 1}
                 />
                 <Select
                   id="escala-responsable"
                   aria-label="Asignar a"
                   style={{ minWidth: 220, flex: 1 }}
-                  value={escalaResponsable || undefined}
+                  value={responsableEscala || undefined}
                   onChange={setEscalaResponsable}
-                  placeholder="Elige un técnico"
+                  placeholder={
+                    tecnicosFiltrados.length === 0 ? `No hay técnicos de ${nivelEscalaEfectivo}` : 'Elige un técnico'
+                  }
                   options={tecnicosFiltrados.map((tecnico) => ({ value: tecnico.id, label: tecnico.nombre }))}
                 />
-                <Button type="primary" onClick={() => void registrarEscala()}>
+                <Button type="primary" onClick={() => void registrarEscala(nivelEscalaEfectivo, responsableEscala)}>
                   Escalar y asignar
                 </Button>
               </div>

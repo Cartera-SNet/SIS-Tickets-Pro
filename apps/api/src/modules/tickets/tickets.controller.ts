@@ -20,6 +20,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -34,7 +35,7 @@ import { memoryStorage } from 'multer';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import type { RolAcceso } from '../auth/reglas-acceso';
-import type { EstadoTicket } from './maquina-estados';
+import { ESTADOS_TICKET, type EstadoTicket } from './maquina-estados';
 import { AsisTicketService } from './asis-ticket.service';
 import { TicketsService } from './tickets.service';
 
@@ -161,7 +162,7 @@ class MensajeDto {
 }
 
 class EstadoDto {
-  @IsString()
+  @IsIn(ESTADOS_TICKET)
   estado!: EstadoTicket;
 
   @IsOptional()
@@ -189,14 +190,20 @@ export class TicketsController {
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
   listar(@Req() peticion: Request, @Query('limit') limite?: string, @Query('cursor') cursor?: string) {
     const pedido = Number(limite ?? 20);
+    const texto = (clave: string) => (typeof peticion.query[clave] === 'string' ? (peticion.query[clave] as string) : undefined);
+    const pagina = Number(texto('pagina'));
     return this.tickets.listar(principalDe(peticion), Number.isInteger(pedido) ? pedido : 20, cursor, {
-      categoriaId: peticion.query.categoriaId as string | undefined,
-      nivel: peticion.query.nivel as string | undefined,
-      estado: peticion.query.estado as string | undefined,
-      sedeId: peticion.query.sedeId as string | undefined,
-      empresaCod: peticion.query.empresaCod as string | undefined,
-      canal: peticion.query.canal as string | undefined,
-      q: typeof peticion.query.q === 'string' ? peticion.query.q : undefined,
+      categoriaId: texto('categoriaId'),
+      nivel: texto('nivel'),
+      estado: texto('estado'),
+      sedeId: texto('sedeId'),
+      empresaCod: texto('empresaCod'),
+      canal: texto('canal'),
+      q: texto('q'),
+      ver: texto('ver'),
+      pagina: Number.isInteger(pagina) && pagina > 0 ? pagina : undefined,
+      orden: texto('orden'),
+      sentido: texto('sentido'),
     });
   }
 
@@ -233,8 +240,8 @@ export class TicketsController {
 
   @Get('asignacion/carga')
   @CualquierPermiso('tickets.asignar', 'tickets.escalar')
-  carga(@Req() peticion: Request) {
-    return this.tickets.carga(principalDe(peticion));
+  carga(@Req() peticion: Request, @Query('sedeId') sedeId?: string) {
+    return this.tickets.carga(principalDe(peticion), typeof sedeId === 'string' ? sedeId : undefined);
   }
 
   @Get(':id')
