@@ -39,6 +39,30 @@ export function gestionesPosibles(estado: string): Gestion[] {
   return (['EN_PROCESO', 'VALIDACION'] as Gestion[]).filter((gestion) => pasosDeGestion(estado, gestion).length > 0);
 }
 
+export type ActaDelTicket = {
+  id: string;
+  numero: string;
+  version: number;
+  estado: string;
+  motivoRechazo?: string | null;
+  trabajo?: { diagnostico?: string; actividades?: string; repuestos?: string; estadoFinal?: string } | null;
+};
+
+/** Qué puede hacer la persona con el acta del caso (misma regla que `ciclo-acta.ts` en la API). */
+export function accionDeActa(
+  sesion: { id: string; rol: string } | null | undefined,
+  ticket: { estado: string; nivel: string; responsable?: { id?: string } | null; acta?: ActaDelTicket | null },
+): 'generar' | 'nueva-version' | null {
+  const responsableId = ticket.responsable?.id;
+  if (!sesion || ticket.nivel === 'N1' || !responsableId) return null;
+  const autorizado = sesion.rol === 'ADMINISTRADOR' || (sesion.rol === 'TECNICO' && sesion.id === responsableId);
+  const momento =
+    EN_ATENCION.has(ticket.estado) || ['VALIDACION', 'RESUELTO', 'FIRMA_RECHAZADA'].includes(ticket.estado);
+  if (!autorizado || !momento) return null;
+  if (!ticket.acta) return 'generar';
+  return ticket.acta.estado === 'FIRMA_RECHAZADA' || ticket.acta.estado === 'CERRADO_SIN_FIRMA' ? 'nueva-version' : null;
+}
+
 type Tecnico = { id: string; niveles: string[]; externa?: boolean; sedeId?: string | null };
 
 /** Técnicos que la API acepta: atienden ese nivel y, si son externos, son de la empresa del ticket. */

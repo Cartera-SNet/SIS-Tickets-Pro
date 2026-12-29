@@ -42,6 +42,7 @@ import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
 import { AsisTicketService } from './asis-ticket.service';
 import { descripcionDePersona, tituloEnMayusculas } from './asis-ticket';
+import { invalidarFirmas } from '../actas/ciclo-acta';
 
 const EXTENSIONES = new Set(['.png', '.jpg', '.jpeg', '.pdf', '.txt', '.webp']);
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -589,7 +590,10 @@ export class TicketsService {
   ) {
     const ticket = await this.prisma.ticket.findFirst({
       where: { id: ticketId, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
-      include: { historial: { select: { datosNuevos: true } } },
+      include: {
+        historial: { select: { datosNuevos: true } },
+        actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true } },
+      },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
@@ -618,10 +622,14 @@ export class TicketsService {
     if (!decision.ok) {
       throw new HttpException({ code: 'conflict', message: decision.mensaje }, HttpStatus.CONFLICT);
     }
+    // Actas antiguas creadas antes de tiempo: al validar, el caso pasa directo a esperar la firma.
+    const pendientes = ticket.actas ?? [];
+    const final: EstadoTicket =
+      pendientes.length > 0 && ESTADOS_EN_VALIDACION.has(destino) ? 'PENDIENTE_DE_FIRMA' : destino;
     const actualizado = await this.prisma.ticket.update({
       where: { id: ticket.id },
       data: {
-        estado: destino,
+        estado: final,
         solucionAplicada: solucionAplicada || ticket.solucionAplicada,
         motivoDescarte: destino === 'DESCARTADO' ? entrada.motivo?.trim() : ticket.motivoDescarte,
         fechaResolucion: ESTADOS_EN_VALIDACION.has(destino) ? new Date() : ticket.fechaResolucion,
@@ -636,22 +644,31 @@ export class TicketsService {
         tipo: ESTADOS_EN_VALIDACION.has(destino) ? 'validacion' : 'cambio_estado',
         datosPrevios: { estado: ticket.estado },
         datosNuevos: {
-          estado: destino,
+          estado: final,
           causa: causa || null,
           solucionAplicada: solucionBase || solucionAplicada || null,
           nivel: ticket.nivel,
         },
       },
     });
+    if (estaCerrado(final)) {
+      for (const acta of pendientes) {
+        await this.prisma.acta.updateMany({
+          where: { id: acta.id, estado: 'PENDIENTE_DE_FIRMA' },
+          data: { estado: 'CERRADO_SIN_FIRMA' },
+        });
+        await invalidarFirmas(this.prisma, acta.id);
+      }
+    }
     const payload = {
       id: actualizado.id,
       numero: actualizado.numero,
       estado: actualizado.estado,
-      estadoNombre: ESTADO_TICKET[destino],
+      estadoNombre: ESTADO_TICKET[final],
       ticketId: ticket.id,
     };
     this.tiempo.emitirTicket(ticket.id, 'ticket:estado', payload);
-    if (ESTADOS_EN_VALIDACION.has(destino)) {
+    if (ESTADOS_EN_VALIDACION.has(final)) {
       await this.avisos
         .avisar({
           evento: 'ticket_resuelto',
@@ -704,14 +721,39 @@ export class TicketsService {
         },
         adjuntos: { orderBy: { createdAt: 'asc' } },
         historial: { orderBy: { fecha: 'asc' } },
+        actas: {
+          orderBy: { version: 'desc' },
+          take: 1,
+          select: {
+            id: true,
+            numero: true,
+            version: true,
+            estado: true,
+            contenido: true,
+            firmas: { where: { resultado: 'RECHAZO' }, select: { motivoRechazo: true }, take: 1 },
+          },
+        },
       },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
     }
     const ahora = new Date();
+    const { actas, ...datos } = ticket;
+    const ultima = actas?.[0];
+    const trabajo = (ultima?.contenido as { trabajo?: Record<string, string> } | undefined)?.trabajo;
     return {
-      ...ticket,
+      ...datos,
+      acta: ultima
+        ? {
+            id: ultima.id,
+            numero: ultima.numero,
+            version: ultima.version,
+            estado: ultima.estado,
+            motivoRechazo: ultima.firmas[0]?.motivoRechazo ?? null,
+            trabajo: trabajo ?? null,
+          }
+        : null,
       estadoNombre: ESTADO_TICKET[ticket.estado],
       porVencer: ticket.fechaObjetivoSolucion
         ? estaPorVencer(ticket.fechaObjetivoSolucion, ahora, 30, ticket.estado)
@@ -1080,11 +1122,17 @@ export class TicketsService {
       where: { id: ticketId, solicitanteId: actor.id, deletedAt: null },
       include: {
         historial: { select: { datosNuevos: true } },
-        actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
+        actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true } },
       },
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    if (ticket.estado === 'PENDIENTE_DE_FIRMA') {
+      throw new HttpException(
+        { code: 'conflict', message: 'Este caso tiene un acta. Se cierra cuando firmes el acta.' },
+        HttpStatus.CONFLICT,
+      );
     }
     if (!ESTADOS_EN_VALIDACION.has(ticket.estado as EstadoTicket)) {
       throw new HttpException(
@@ -1107,10 +1155,11 @@ export class TicketsService {
     const estuvoEnSitio =
       ticket.estado === 'EN_SITIO' ||
       ticket.historial.some((fila) => JSON.stringify(fila.datosNuevos).includes('EN_SITIO'));
-    // Confirmar cierra el ticket; el acta/firma es opcional y la gestiona el técnico por separado.
-    const destino: EstadoTicket = entrada.confirmar ? 'CERRADO' : 'REABIERTO';
+    // Confirmar cierra el ticket sin exigir acta. Si ya hay un acta pendiente, el caso espera su firma.
+    const conActa = ticket.actas.length > 0;
+    const destino: EstadoTicket = !entrada.confirmar ? 'REABIERTO' : conActa ? 'PENDIENTE_DE_FIRMA' : 'CERRADO';
     const decision = puedeTransicionar(ticket.estado as EstadoTicket, destino, {
-      estuvoEnSitio,
+      estuvoEnSitio: estuvoEnSitio || conActa,
       actaFirmada: false,
       plazoFirmaVencido: false,
       solucionAplicada: ticket.solucionAplicada,
@@ -1119,14 +1168,39 @@ export class TicketsService {
     if (!decision.ok) {
       throw new HttpException({ code: 'conflict', message: decision.mensaje }, HttpStatus.CONFLICT);
     }
-    await this.prisma.ticket.update({
-      where: { id: ticket.id },
+    const movido = await this.prisma.ticket.updateMany({
+      where: { id: ticket.id, estado: ticket.estado },
       data: {
         estado: destino,
         calificacion: entrada.confirmar ? entrada.calificacion : null,
         fechaCierre: destino === 'CERRADO' ? new Date() : null,
       },
     });
+    if (movido.count === 0) {
+      throw new HttpException(
+        { code: 'conflict', message: 'El caso cambió mientras confirmabas. Vuelve a abrirlo.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    if (!entrada.confirmar) {
+      for (const acta of ticket.actas) {
+        await this.prisma.acta.updateMany({
+          where: { id: acta.id, estado: 'PENDIENTE_DE_FIRMA' },
+          data: { estado: 'FIRMA_RECHAZADA' },
+        });
+        await this.prisma.firma.create({
+          data: {
+            actaId: acta.id,
+            firmanteId: actor.id,
+            rol: 'SOLICITANTE',
+            metodo: 'SESION_WEB',
+            resultado: 'RECHAZO',
+            motivoRechazo: entrada.comentario?.trim(),
+          },
+        });
+        await invalidarFirmas(this.prisma, acta.id);
+      }
+    }
     await this.prisma.historial.create({
       data: {
         ticketId: ticket.id,
@@ -1198,10 +1272,11 @@ export class TicketsService {
         !estuvoEnSitio &&
         ticket.actas.length === 0;
       if (cierraPorConfirmacion) {
-        await this.prisma.ticket.update({
-          where: { id: ticket.id },
+        const cerrado = await this.prisma.ticket.updateMany({
+          where: { id: ticket.id, estado: ticket.estado, actas: { none: { estado: 'PENDIENTE_DE_FIRMA' } } },
           data: { estado: 'CERRADO', fechaCierre: ahora },
         });
+        if (cerrado.count === 0) continue;
         await this.prisma.historial.create({
           data: {
             ticketId: ticket.id,

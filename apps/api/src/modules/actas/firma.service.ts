@@ -14,7 +14,9 @@ import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { puedeTransicionar, type EstadoTicket } from '../tickets/maquina-estados';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
+import { estaCerrado } from '../tickets/bandeja';
 import type { BloquesActa } from './bloques';
+import { actaAdmiteFirma, esEquipoDeActas, invalidarFirmas, motivoSinActa, puedeGenerarActa } from './ciclo-acta';
 import {
   HORAS_ENLACE,
   MAX_INTENTOS_CODIGO,
@@ -79,25 +81,19 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (actor.rol === 'SOLICITANTE') {
       throw new HttpException({ code: 'forbidden', message: 'El técnico firma primero con su sesión.' }, HttpStatus.FORBIDDEN);
     }
-    if (
-      acta.ticket &&
-      acta.ticket.estado !== 'RESUELTO' &&
-      acta.ticket.estado !== 'VALIDACION' &&
-      acta.ticket.estado !== 'PENDIENTE_DE_FIRMA'
-    ) {
+    if (!actaAdmiteFirma(acta)) {
       throw new HttpException(
-        { code: 'conflict', message: 'Primero marca el caso resuelto en sitio.' },
+        {
+          code: 'conflict',
+          message:
+            acta.ticket?.deletedAt || (acta.ticket && estaCerrado(acta.ticket.estado))
+              ? 'El caso de esta acta ya está cerrado.'
+              : 'Primero pasa el caso a validación.',
+        },
         HttpStatus.CONFLICT,
       );
     }
-    if (acta.ticket && acta.ticket.estado !== 'PENDIENTE_DE_FIRMA') {
-      await this.mover(acta.ticket.id, acta.ticket.estado, 'PENDIENTE_DE_FIRMA', {
-        estuvoEnSitio: true,
-        actaFirmada: false,
-        plazoFirmaVencido: false,
-        solucionAplicada: acta.ticket.solucionAplicada,
-      });
-    }
+    await this.esperarFirma(acta);
     await this.prisma.firma.create({
       data: {
         actaId,
@@ -175,6 +171,8 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     const destino = this.solicitante(acta);
     const token = tokenOpaco();
     const horasEnlace = await this.configuracion.numero('plazo_enlace_firma_horas', HORAS_ENLACE);
+    // Solo vale el último enlace creado.
+    await this.prisma.tokenFirma.updateMany({ where: { actaId, usado: false }, data: { usado: true } });
     await this.prisma.tokenFirma.create({
       data: {
         actaId,
@@ -212,15 +210,26 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (!fila.acta.firmas.some((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO')) {
       throw new HttpException({ code: 'conflict', message: 'El técnico firma primero.' }, HttpStatus.CONFLICT);
     }
-    await this.prisma.tokenFirma.update({ where: { id: fila.id }, data: { usado: true } });
+    this.imagen(imagen);
+    await this.usarToken(fila.id);
     return this.cerrarSegundaFirma(fila.acta, 'ENLACE', imagen, peticion);
   }
 
   async rechazarPublico(token: string, motivo: string, peticion: Request) {
     this.motivo(motivo);
     const fila = await this.token(token);
-    await this.prisma.tokenFirma.update({ where: { id: fila.id }, data: { usado: true } });
+    if (!fila.acta.firmas.some((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO')) {
+      throw new HttpException({ code: 'conflict', message: 'El técnico firma primero.' }, HttpStatus.CONFLICT);
+    }
+    await this.usarToken(fila.id);
     return this.rechazar(fila.acta, motivo, 'ENLACE', peticion);
+  }
+
+  private async usarToken(id: string) {
+    const usado = await this.prisma.tokenFirma.updateMany({ where: { id, usado: false }, data: { usado: true } });
+    if (usado.count === 0) {
+      throw new HttpException({ code: 'not_found', message: 'El enlace ya no sirve.' }, HttpStatus.NOT_FOUND);
+    }
   }
 
   async verificar(codigo: string) {
@@ -269,6 +278,15 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         throw new HttpException({ code: 'forbidden', message: 'No tienes permiso para esta acta.' }, HttpStatus.FORBIDDEN);
       }
     }
+    const siguiente =
+      acta.estado === 'PENDIENTE_DE_FIRMA'
+        ? null
+        : await this.prisma.acta.findFirst({
+            where: { numero: acta.numero, version: { gt: acta.version } },
+            orderBy: { version: 'desc' },
+            select: { id: true, version: true },
+          });
+    const rechazo = acta.firmas.find((firma) => firma.resultado === 'RECHAZO');
     return {
       id: acta.id,
       numero: acta.numero,
@@ -277,6 +295,10 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       contenido: acta.contenido,
       codigoVerificacion: acta.codigoVerificacion,
       tienePdf: Boolean(acta.pdfRuta),
+      admiteFirma: actaAdmiteFirma(acta),
+      motivoRechazo: rechazo?.motivoRechazo ?? null,
+      versionSiguiente: siguiente,
+      puedeNuevaVersion: !siguiente && this.admiteNuevaVersion(actor, acta),
       ticket: acta.ticket ? { id: acta.ticket.id, numero: acta.ticket.numero } : null,
       orden: acta.orden ? { id: acta.orden.id, numero: acta.orden.numero } : null,
       tecnicoFirmo: acta.firmas.some((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO'),
@@ -290,6 +312,23 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         imagen: firma.imagen ? `data:image/png;base64,${quitarFondoBlanco(Buffer.from(firma.imagen)).toString('base64')}` : null,
       })),
     };
+  }
+
+  private admiteNuevaVersion(actor: Principal, acta: ActaCargada): boolean {
+    if (!['FIRMA_RECHAZADA', 'CERRADO_SIN_FIRMA'].includes(acta.estado) || !esEquipoDeActas(actor.rol)) return false;
+    if (acta.ticket) {
+      return (
+        !acta.ticket.deletedAt &&
+        puedeGenerarActa(actor, acta.ticket.responsableId) &&
+        !motivoSinActa({
+          estado: acta.ticket.estado,
+          responsableId: acta.ticket.responsableId,
+          previa: acta,
+          nuevaVersion: true,
+        })
+      );
+    }
+    return Boolean(acta.orden && acta.orden.estado !== 'CERRADA_CON_ACTA');
   }
 
   async leerPdf(actor: Principal, actaId: string): Promise<Buffer> {
@@ -314,16 +353,35 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       where: { estado: 'PENDIENTE_DE_FIRMA' },
       include: {
         firmas: true,
-        ticket: { select: { id: true, estado: true, solicitanteId: true, solucionAplicada: true } },
+        ticket: { select: { id: true, estado: true, solicitanteId: true, solucionAplicada: true, deletedAt: true } },
         orden: { include: { equipo: { select: { responsableId: true } } } },
       },
     });
     let enviados = 0;
     let cerradas = 0;
     for (const acta of actas) {
+      // Un acta pendiente de un caso cerrado o borrado ya no tiene a quién esperar.
+      if (acta.ticket && (acta.ticket.deletedAt || estaCerrado(acta.ticket.estado))) {
+        await this.prisma.acta.updateMany({
+          where: { id: acta.id, estado: 'PENDIENTE_DE_FIRMA' },
+          data: { estado: 'CERRADO_SIN_FIRMA' },
+        });
+        await invalidarFirmas(this.prisma, acta.id);
+        cerradas += 1;
+        continue;
+      }
+      if (acta.ticket && (acta.ticket.estado === 'VALIDACION' || acta.ticket.estado === 'RESUELTO')) {
+        await this.mover(acta.ticket.id, acta.ticket.estado, 'PENDIENTE_DE_FIRMA', {
+          estuvoEnSitio: true,
+          actaFirmada: false,
+          plazoFirmaVencido: false,
+          solucionAplicada: acta.ticket.solucionAplicada,
+        });
+        acta.ticket.estado = 'PENDIENTE_DE_FIRMA';
+      }
       const tecnico = acta.firmas.find((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO');
       const destino = acta.ticket?.solicitanteId ?? acta.orden?.equipo.responsableId;
-      if (tecnico && destino) {
+      if (tecnico && destino && actaAdmiteFirma(acta)) {
         const marcas = await this.prisma.historial.findMany({
           where: { tipo: { in: [`recordatorio_firma_4h:${acta.id}`, `recordatorio_firma_24h:${acta.id}`] } },
           select: { tipo: true },
@@ -368,7 +426,12 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       take: 20,
       select: { titulo: true, evento: true, entregas: { select: { canal: true, estado: true } } },
     });
-    await this.prisma.acta.update({ where: { id: acta.id }, data: { estado: 'CERRADO_SIN_FIRMA' } });
+    const cerrada = await this.prisma.acta.updateMany({
+      where: { id: acta.id, estado: 'PENDIENTE_DE_FIRMA' },
+      data: { estado: 'CERRADO_SIN_FIRMA' },
+    });
+    if (cerrada.count === 0) return;
+    await invalidarFirmas(this.prisma, acta.id);
     if (acta.ticket) {
       let origen = acta.ticket.estado as EstadoTicket;
       if (origen === 'VALIDACION' || origen === 'RESUELTO') {
@@ -417,14 +480,17 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         HttpStatus.CONFLICT,
       );
     }
+    this.exigirFirmable(acta);
     const destino = this.solicitante(acta);
+    const trazo = this.imagen(imagen);
+    await this.esperarFirma(acta);
     await this.prisma.firma.create({
       data: {
         actaId: acta.id,
         firmanteId: destino.id,
         rol: 'SOLICITANTE',
         metodo,
-        imagen: this.imagen(imagen),
+        imagen: trazo,
         numeroVerificado: destino.celularVerificado ? destino.celular : destino.correoNotificaciones,
         dispositivo: peticion.header('user-agent')?.slice(0, 240) ?? null,
         ip: peticion.ip,
@@ -465,18 +531,9 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       where: { id: acta.id },
       data: { estado: 'CERRADO_CON_ACTA', codigoVerificacion: codigo, hash, pdfRuta: ruta },
     });
+    await invalidarFirmas(this.prisma, acta.id);
     if (acta.ticket) {
-      let origen = acta.ticket.estado as EstadoTicket;
-      if (origen === 'VALIDACION' || origen === 'RESUELTO') {
-        await this.mover(acta.ticket.id, origen, 'PENDIENTE_DE_FIRMA', {
-          estuvoEnSitio: true,
-          actaFirmada: false,
-          plazoFirmaVencido: false,
-          solucionAplicada: acta.ticket.solucionAplicada,
-        });
-        origen = 'PENDIENTE_DE_FIRMA';
-      }
-      await this.mover(acta.ticket.id, origen, 'CERRADO_CON_ACTA', {
+      await this.mover(acta.ticket.id, 'PENDIENTE_DE_FIRMA', 'CERRADO_CON_ACTA', {
         estuvoEnSitio: true,
         actaFirmada: true,
         plazoFirmaVencido: false,
@@ -503,7 +560,17 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async rechazar(acta: ActaCargada, motivo: string, metodo: 'DISPOSITIVO_TECNICO' | 'ENLACE', peticion: Request) {
+    this.exigirFirmable(acta);
     const destino = this.solicitante(acta);
+    await this.esperarFirma(acta);
+    const rechazada = await this.prisma.acta.updateMany({
+      where: { id: acta.id, estado: 'PENDIENTE_DE_FIRMA' },
+      data: { estado: 'FIRMA_RECHAZADA' },
+    });
+    if (rechazada.count === 0) {
+      throw new HttpException({ code: 'conflict', message: 'Esta acta ya no admite firma.' }, HttpStatus.CONFLICT);
+    }
+    await invalidarFirmas(this.prisma, acta.id);
     await this.prisma.firma.create({
       data: {
         actaId: acta.id,
@@ -516,9 +583,8 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         resultado: 'RECHAZO',
       },
     });
-    await this.prisma.acta.update({ where: { id: acta.id }, data: { estado: 'FIRMA_RECHAZADA' } });
     if (acta.ticket) {
-      await this.mover(acta.ticket.id, acta.ticket.estado, 'FIRMA_RECHAZADA', {
+      await this.mover(acta.ticket.id, 'PENDIENTE_DE_FIRMA', 'FIRMA_RECHAZADA', {
         estuvoEnSitio: true,
         actaFirmada: false,
         plazoFirmaVencido: false,
@@ -532,17 +598,22 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
         solucionAplicada: acta.ticket.solucionAplicada,
       });
     }
+    if (acta.ordenId) {
+      await this.prisma.ordenPreventiva.update({ where: { id: acta.ordenId }, data: { estado: 'EN_EJECUCION' } });
+    }
     await this.historial(acta, destino.id, 'firma_rechazada', { motivo: motivo.trim() });
     // Antes nadie se enteraba: el técnico y los administradores reciben el aviso al instante.
     const tecnicos = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
-    const admins = await this.avisos.idsAdministradores([destino.id], acta.ticket?.sedeId);
+    if (acta.ticket?.responsableId) tecnicos.push(acta.ticket.responsableId);
+    const admins = await this.avisos.idsAdministradores([destino.id], acta.ticket?.sedeId ?? acta.orden?.equipo.sedeId);
     await this.avisos
       .avisar({
         evento: 'firma_rechazada',
         usuarios: [...new Set([...tecnicos, ...admins])],
         titulo: `Firma rechazada en el acta ${acta.numero}`,
-        cuerpo: `El solicitante no aceptó la firma. Motivo: ${motivo.trim().slice(0, 140)}. El caso volvió a «En sitio».`,
-        ...(acta.ticket ? { ticketId: acta.ticket.id } : { enlace: `/actas/${acta.id}` }),
+        cuerpo: `El solicitante no aceptó la firma. Motivo: ${motivo.trim().slice(0, 140)}. Corrige y crea una versión nueva del acta.`,
+        ...(acta.ticket ? { ticketId: acta.ticket.id } : {}),
+        enlace: `/actas/${acta.id}`,
         clave: (usuarioId) => `firma_rechazada:${acta.id}:${usuarioId}:${Date.now()}`,
       })
       .catch(() => undefined);
@@ -581,10 +652,26 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     if (!acta.firmas.some((firma) => firma.rol === 'TECNICO' && firma.resultado === 'FIRMO')) {
       throw new HttpException({ code: 'conflict', message: 'El técnico firma primero.' }, HttpStatus.CONFLICT);
     }
-    if (acta.estado !== 'PENDIENTE_DE_FIRMA') {
+    this.exigirFirmable(acta);
+    return acta;
+  }
+
+  private exigirFirmable(acta: ActaCargada) {
+    if (!actaAdmiteFirma(acta)) {
       throw new HttpException({ code: 'conflict', message: 'Esta acta ya no admite firma.' }, HttpStatus.CONFLICT);
     }
-    return acta;
+  }
+
+  /** Actas antiguas: si el caso seguía en validación, pasa a esperar la firma. */
+  private async esperarFirma(acta: ActaCargada) {
+    if (!acta.ticket || acta.ticket.estado === 'PENDIENTE_DE_FIRMA') return;
+    await this.mover(acta.ticket.id, acta.ticket.estado, 'PENDIENTE_DE_FIRMA', {
+      estuvoEnSitio: true,
+      actaFirmada: false,
+      plazoFirmaVencido: false,
+      solucionAplicada: acta.ticket.solucionAplicada,
+    });
+    acta.ticket.estado = 'PENDIENTE_DE_FIRMA';
   }
 
   private async token(valor: string) {
@@ -601,6 +688,10 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (!fila || !enlaceSirve(fila.vence, fila.usado, new Date())) {
+      throw new HttpException({ code: 'not_found', message: 'El enlace ya no sirve.' }, HttpStatus.NOT_FOUND);
+    }
+    if (!actaAdmiteFirma(fila.acta)) {
+      await invalidarFirmas(this.prisma, fila.acta.id);
       throw new HttpException({ code: 'not_found', message: 'El enlace ya no sirve.' }, HttpStatus.NOT_FOUND);
     }
     return fila;

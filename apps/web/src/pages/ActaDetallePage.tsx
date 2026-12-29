@@ -1,4 +1,4 @@
-import { Button, Input } from 'antd';
+import { Button, Input, Modal } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ErrorHttp, api } from '../api/http';
@@ -17,6 +17,10 @@ type ActaDetalle = {
   contenido: ContenidoActa;
   codigoVerificacion: string | null;
   tienePdf: boolean;
+  admiteFirma?: boolean;
+  motivoRechazo?: string | null;
+  versionSiguiente?: { id: string; version: number } | null;
+  puedeNuevaVersion?: boolean;
   ticket: { id: string; numero: string } | null;
   orden: { id: string; numero: string } | null;
   tecnicoFirmo: boolean;
@@ -39,6 +43,10 @@ export function ActaDetallePage() {
   const [codigo, setCodigo] = useState('');
   const [motivo, setMotivo] = useState('');
   const [enlace, setEnlace] = useState('');
+  const [nueva, setNueva] = useState<{ diagnostico: string; actividades: string; repuestos: string; estadoFinal: string } | null>(
+    null,
+  );
+  const [creando, setCreando] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -52,10 +60,46 @@ export function ActaDetallePage() {
   }, [id]);
 
   useEffect(() => {
+    setCodigo('');
+    setMotivo('');
+    setEnlace('');
     void cargar();
   }, [cargar]);
 
-  const admiteFirma = acta?.estado === 'PENDIENTE_DE_FIRMA';
+  async function crearVersion() {
+    if (!acta || !nueva) return;
+    const trabajo = {
+      diagnostico: nueva.diagnostico.trim(),
+      actividades: nueva.actividades.trim(),
+      repuestos: nueva.repuestos.trim(),
+      estadoFinal: nueva.estadoFinal.trim(),
+    };
+    if (trabajo.diagnostico.length < 4 || trabajo.actividades.length < 4 || trabajo.estadoFinal.length < 3) {
+      void mostrarAlerta('Completa el diagnóstico, las acciones y el estado final.', 'warning');
+      return;
+    }
+    setCreando(true);
+    try {
+      const creada = await api<{ id: string }>('/api/actas', {
+        method: 'POST',
+        body: {
+          ...(acta.ticket ? { ticketId: acta.ticket.id } : { ordenId: acta.orden?.id }),
+          ...trabajo,
+          observaciones: acta.contenido.observaciones || undefined,
+          nuevaVersion: true,
+        },
+      });
+      setNueva(null);
+      navigate(`/actas/${creada.id}`);
+      void mostrarAlerta('Versión nueva creada. Firma como técnico para continuar.', 'success');
+    } catch (error) {
+      void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se pudo crear la versión nueva.', 'warning');
+    } finally {
+      setCreando(false);
+    }
+  }
+
+  const admiteFirma = acta?.estado === 'PENDIENTE_DE_FIRMA' && acta.admiteFirma !== false;
   const tecnicoFirmo = Boolean(acta?.tecnicoFirmo);
   const puedeFirmarTecnico = Boolean(admiteFirma && !tecnicoFirmo);
   const puedeFirmarSolicitante = Boolean(admiteFirma && tecnicoFirmo);
@@ -244,7 +288,7 @@ export function ActaDetallePage() {
           <p>
             {acta && (
               <>
-                Estado: <strong>{ESTADO_ACTA[acta.estado] ?? acta.estado}</strong>
+                Estado: <strong>{ESTADO_ACTA[acta.estado] ?? acta.estado}</strong> · Versión {acta.version}
                 {acta.ticket && (
                   <>
                     {' '}
@@ -268,6 +312,79 @@ export function ActaDetallePage() {
       </div>
 
       {cargando && <Cargando texto="Cargando el acta…" />}
+      {acta && (acta.estado === 'FIRMA_RECHAZADA' || acta.versionSiguiente || acta.puedeNuevaVersion) && (
+        <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
+          <h2>{acta.estado === 'FIRMA_RECHAZADA' ? 'Firma rechazada' : 'Versión del acta'}</h2>
+          {acta.motivoRechazo && <p>Motivo: {acta.motivoRechazo}</p>}
+          {acta.versionSiguiente ? (
+            <p>
+              Ya existe una versión más reciente:{' '}
+              <Link to={`/actas/${acta.versionSiguiente.id}`}>ver versión {acta.versionSiguiente.version}</Link>.
+            </p>
+          ) : acta.puedeNuevaVersion ? (
+            <>
+              <p>Cuando corrijas lo pedido, crea una versión nueva para volver a firmar.</p>
+              <Button
+                type="primary"
+                onClick={() =>
+                  setNueva({
+                    diagnostico: acta.contenido.trabajo.diagnostico,
+                    actividades: acta.contenido.trabajo.actividades,
+                    repuestos: acta.contenido.trabajo.repuestos ?? '',
+                    estadoFinal: acta.contenido.trabajo.estadoFinal,
+                  })
+                }
+              >
+                Crear versión nueva
+              </Button>
+            </>
+          ) : (
+            <p>El técnico del caso o un administrador puede crear una versión nueva mientras el caso siga abierto.</p>
+          )}
+        </article>
+      )}
+      {acta?.estado === 'PENDIENTE_DE_FIRMA' && acta.admiteFirma === false && (
+        <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
+          <p>Esta acta todavía no se puede firmar. Pasa el caso a validación para continuar.</p>
+        </article>
+      )}
+      <Modal
+        open={Boolean(nueva)}
+        centered
+        title="Versión nueva del acta"
+        onCancel={() => setNueva(null)}
+        footer={[
+          <Button key="no" onClick={() => setNueva(null)}>
+            Cancelar
+          </Button>,
+          <Button key="si" type="primary" loading={creando} onClick={() => void crearVersion()}>
+            Crear versión
+          </Button>,
+        ]}
+      >
+        {nueva && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            {(
+              [
+                ['diagnostico', 'Motivo / diagnóstico', 2000],
+                ['actividades', 'Acciones / solución aplicada', 2000],
+                ['estadoFinal', 'Estado final', 200],
+                ['repuestos', 'Repuestos (opcional)', 500],
+              ] as const
+            ).map(([campo, etiqueta, maximo]) => (
+              <label key={campo} style={{ display: 'grid', gap: 6 }}>
+                {etiqueta}
+                <Input.TextArea
+                  autoSize={{ minRows: maximo > 500 ? 2 : 1, maxRows: 6 }}
+                  maxLength={maximo}
+                  value={nueva[campo]}
+                  onChange={(evento) => setNueva({ ...nueva, [campo]: evento.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+        )}
+      </Modal>
       {acta && (
         <HojaActa contenido={acta.contenido} firmaTecnico={cuadroTecnico} firmaSolicitante={cuadroSolicitante} />
       )}

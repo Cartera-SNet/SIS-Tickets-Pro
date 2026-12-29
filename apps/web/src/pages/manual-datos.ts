@@ -146,6 +146,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
         'En algunos casos el técnico deja un acta de cierre. Primero firma el técnico y luego usted.',
         'Usted firma dibujando en el recuadro: ahí mismo, en el equipo del técnico con el código que le llega, o desde un enlace que recibe en su propio equipo.',
         'Si no está de acuerdo, puede rechazar la firma y escribir el motivo; el técnico y el administrador reciben el aviso.',
+        'Cuando el caso tiene acta, se cierra con su firma. El enlace deja de servir apenas el acta se firma, se rechaza o vence.',
       ],
     },
     AVISOS,
@@ -212,11 +213,13 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Actas de cierre y firmas',
       pasos: [
-        'Los casos de nivel 2 y 3 se cierran con acta. Genérela desde la pestaña «Seguimiento» del ticket: lleva el número, el equipo, las fechas, la solución y las evidencias.',
+        'En los casos de nivel 2 y 3 que usted atiende, toque «Acta de cierre» al terminar el trabajo. Revise los datos y toque «Generar acta»: el caso queda esperando la firma.',
         'La hoja lleva el logo de la empresa con la que ingresó. Si esa empresa todavía no tiene logo propio, sale el de SIS.',
         'Firma primero usted, dentro del recuadro. Después firma el solicitante (o el jefe de área, en un preventivo): ahí mismo con el código que le llega, o desde un enlace en su equipo.',
         'Las dos firmas se ven en la pantalla del acta, sin fondo blanco, y salen igual en el PDF. El PDF se descarga cuando las dos personas firmaron.',
-        'Si el solicitante rechaza la firma, le llega un aviso con el motivo. En «Actas de cierre» ve todas las actas y su estado.',
+        'Solo sirve el último enlace que envíe. Cuando el acta termina, sus enlaces dejan de funcionar.',
+        'Si el solicitante rechaza la firma, le llega un aviso con el motivo. Corrija lo pedido y toque «Crear versión nueva» en el acta o en el ticket.',
+        'En «Actas de cierre» ve todas las actas y su estado.',
         'Cualquier persona puede comprobar que un acta es auténtica en la página «Verificar» con su código.',
       ],
     },
@@ -295,6 +298,8 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Actas de cierre',
       pasos: [
         'En «Actas de cierre» ve todas las actas, su estado (pendiente de firma, cerrada, firma rechazada) y puede abrirlas y descargar el PDF.',
+        'El acta se genera desde el ticket. Solo pueden hacerlo el técnico del caso o un administrador.',
+        'Si una firma fue rechazada, abra el acta y toque «Crear versión nueva» para volver a firmarla.',
         'Cada acta lleva el logo de la empresa con la que ingresó la persona. Mientras una empresa no tenga logo propio, sale el de SIS; la guía para agregarlos está en la carpeta de logos (LEEME.md).',
         'Cuando un solicitante rechaza una firma, usted y el técnico reciben el aviso con el motivo.',
       ],

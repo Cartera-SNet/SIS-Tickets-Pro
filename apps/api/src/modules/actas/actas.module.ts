@@ -14,7 +14,8 @@ import { ConfiguracionService } from '../configuracion/configuracion.service';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
-import { ESTADOS_EN_VALIDACION, puedeTransicionar, type EstadoTicket } from '../tickets/maquina-estados';
+import { ESTADOS_EN_VALIDACION, type EstadoTicket } from '../tickets/maquina-estados';
+import { esEquipoDeActas, motivoSinActa, motivoSinVersion, puedeGenerarActa } from './ciclo-acta';
 import { Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { FirmaController, PublicoController } from './firma.controller';
@@ -71,6 +72,12 @@ export class ActasService {
   ) {}
 
   async generar(actor: Principal, entrada: GenerarActaDto) {
+    if (!esEquipoDeActas(actor.rol)) {
+      throw new HttpException(
+        { code: 'forbidden', message: 'El acta la genera el técnico o un administrador.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
     if (Boolean(entrada.ticketId) === Boolean(entrada.ordenId)) {
       throw new HttpException(
         { code: 'validation_error', message: 'Indica el ticket o la orden, solo uno.' },
@@ -159,15 +166,29 @@ export class ActasService {
       );
     }
     const previa = ticket.actas[0];
-    if (previa && !entrada.nuevaVersion) {
+    const impedimento = motivoSinActa({
+      estado: ticket.estado,
+      responsableId: ticket.responsableId,
+      previa,
+      nuevaVersion: entrada.nuevaVersion,
+    });
+    if (impedimento) {
+      throw new HttpException({ code: 'conflict', message: impedimento }, HttpStatus.CONFLICT);
+    }
+    if (!puedeGenerarActa(actor, ticket.responsableId)) {
       throw new HttpException(
-        { code: 'conflict', message: 'Ya hay un acta. Pide una versión nueva si hay que corregirla.' },
-        HttpStatus.CONFLICT,
+        { code: 'forbidden', message: 'El acta la genera el técnico del caso o un administrador.' },
+        HttpStatus.FORBIDDEN,
       );
     }
     const version = previa ? previa.version + 1 : 1;
     const numero = previa?.numero ?? (await this.siguiente('AC'));
     const confirmacion = ticket.historial[0];
+    const origen = ticket.estado as EstadoTicket;
+    const yaValidado = ESTADOS_EN_VALIDACION.has(origen);
+    const fechaResolucion = yaValidado && ticket.fechaResolucion ? ticket.fechaResolucion : new Date();
+    const solucionAplicada =
+      yaValidado && ticket.solucionAplicada?.trim() ? ticket.solucionAplicada : entrada.actividades.trim();
     const contenido = armarBloques({
       numero,
       version,
@@ -183,7 +204,7 @@ export class ActasService {
       nombreEquipo: ticket.equipoNombre ?? ticket.equipo?.tipo ?? null,
       apertura: ticket.fechaCreacion,
       atencion: ticket.responsableId ? ticket.updatedAt : null,
-      solucion: ticket.fechaResolucion,
+      solucion: fechaResolucion,
       cierre: ticket.fechaCierre,
       diagnostico: entrada.diagnostico || ticket.descripcion,
       actividades: entrada.actividades || ticket.solucionAplicada || '',
@@ -192,66 +213,65 @@ export class ActasService {
       checklist: [],
       observaciones: entrada.observaciones ?? '',
       evidencias: ticket.adjuntos.map((item) => item.nombre),
-      confirmacionSolicitante: confirmacion
-        ? `Confirmado el ${confirmacion.fecha.toISOString()}`
-        : ticket.estado === 'RESUELTO' || ticket.estado === 'VALIDACION'
-          ? 'Pendiente de confirmación del solicitante'
-          : null,
+      confirmacionSolicitante:
+        confirmacion && !previa
+          ? `Confirmado el ${confirmacion.fecha.toISOString()}`
+          : 'Pendiente de confirmación del solicitante',
     });
-    const acta = await this.prisma.acta.create({
-      data: {
-        numero,
-        version,
-        ticketId: ticket.id,
-        contenido: contenido as unknown as Prisma.InputJsonValue,
-        estado: 'PENDIENTE_DE_FIRMA',
-      },
-    });
-    await this.prisma.historial.create({
-      data: {
-        ticketId: ticket.id,
-        usuarioId: actor.id,
-        tipo: 'acta_generada',
-        datosNuevos: { numero, version, ticketId: ticket.id },
-      },
-    });
-
-    let estadoTicket = ticket.estado as EstadoTicket;
-    if (ESTADOS_EN_VALIDACION.has(estadoTicket)) {
-      const decision = puedeTransicionar(estadoTicket, 'PENDIENTE_DE_FIRMA', {
-        estuvoEnSitio: true,
-        actaFirmada: false,
-        plazoFirmaVencido: false,
-        solucionAplicada: ticket.solucionAplicada ?? entrada.actividades,
+    const estadoTicket: EstadoTicket = 'PENDIENTE_DE_FIRMA';
+    // El acta y el cambio de estado van juntos: el caso queda esperando la firma.
+    const acta = await this.prisma.$transaction(async (tx) => {
+      const movido = await tx.ticket.updateMany({
+        where: { id: ticket.id, estado: origen, deletedAt: null },
+        data: {
+          estado: estadoTicket,
+          solucionAplicada,
+          fechaResolucion,
+          asisEstado: ticket.asisEstado && ticket.asisEstado !== 'RESUELTO' ? null : undefined,
+        },
       });
-      if (decision.ok) {
-        await this.prisma.ticket.update({
-          where: { id: ticket.id },
-          data: {
-            estado: 'PENDIENTE_DE_FIRMA',
-            solucionAplicada: ticket.solucionAplicada?.trim()
-              ? ticket.solucionAplicada
-              : entrada.actividades.trim(),
-          },
-        });
-        await this.prisma.historial.create({
-          data: {
-            ticketId: ticket.id,
-            usuarioId: actor.id,
-            tipo: 'cambio_estado',
-            datosPrevios: { estado: estadoTicket },
-            datosNuevos: { estado: 'PENDIENTE_DE_FIRMA', origen: 'acta_generada' },
-          },
-        });
-        estadoTicket = 'PENDIENTE_DE_FIRMA';
+      if (movido.count === 0) {
+        throw new HttpException(
+          { code: 'conflict', message: 'El caso cambió mientras generabas el acta. Vuelve a abrirlo.' },
+          HttpStatus.CONFLICT,
+        );
       }
-    }
+      const creada = await tx.acta.create({
+        data: {
+          numero,
+          version,
+          ticketId: ticket.id,
+          contenido: contenido as unknown as Prisma.InputJsonValue,
+          estado: 'PENDIENTE_DE_FIRMA',
+        },
+      });
+      await tx.historial.create({
+        data: {
+          ticketId: ticket.id,
+          usuarioId: actor.id,
+          tipo: 'acta_generada',
+          datosNuevos: { numero, version, ticketId: ticket.id },
+        },
+      });
+      await tx.historial.create({
+        data: {
+          ticketId: ticket.id,
+          usuarioId: actor.id,
+          tipo: 'cambio_estado',
+          datosPrevios: { estado: origen },
+          datosNuevos: { estado: estadoTicket, origen: 'acta_generada', solucionAplicada },
+        },
+      });
+      return creada;
+    });
 
     await this.avisos.avisar({
       evento: 'acta_pendiente',
       usuarios: [ticket.solicitante.id],
       titulo: `Acta ${numero} pendiente de firma`,
       cuerpo: 'El documento está listo. La firma llega en el siguiente paso.',
+      ticketId: ticket.id,
+      enlace: `/tickets/${ticket.id}`,
       clave: () => `acta_pendiente:${acta.id}`,
     });
     const payload = {
@@ -282,11 +302,12 @@ export class ActasService {
       throw new HttpException({ code: 'not_found', message: 'No se encontró la orden.' }, HttpStatus.NOT_FOUND);
     }
     const previa = orden.actas[0];
-    if (previa && !entrada.nuevaVersion) {
-      throw new HttpException(
-        { code: 'conflict', message: 'Ya hay un acta. Pide una versión nueva si hay que corregirla.' },
-        HttpStatus.CONFLICT,
-      );
+    const impedimento = motivoSinVersion(previa, entrada.nuevaVersion);
+    if (impedimento) {
+      throw new HttpException({ code: 'conflict', message: impedimento }, HttpStatus.CONFLICT);
+    }
+    if (orden.estado === 'CERRADA_CON_ACTA') {
+      throw new HttpException({ code: 'conflict', message: 'Esta orden ya está cerrada.' }, HttpStatus.CONFLICT);
     }
     const version = previa ? previa.version + 1 : 1;
     const numero = previa?.numero ?? (await this.siguiente('AC-P'));
@@ -320,7 +341,7 @@ export class ActasService {
         estado: 'PENDIENTE_DE_FIRMA',
       },
     });
-    if (orden.estado !== 'PENDIENTE_DE_FIRMA' && orden.estado !== 'CERRADA_CON_ACTA') {
+    if (orden.estado !== 'PENDIENTE_DE_FIRMA') {
       await this.prisma.ordenPreventiva.update({
         where: { id: orden.id },
         data: { estado: 'PENDIENTE_DE_FIRMA' },
@@ -372,7 +393,7 @@ export class ActasController {
   }
 
   @Post()
-  @CualquierPermiso('actas.firmar')
+  @CualquierPermiso('tickets.resolver', 'preventivo.ejecutar')
   generar(@Req() peticion: Request, @Body() cuerpo: GenerarActaDto) {
     const usuario = peticion.usuario!;
     return this.actas.generar(

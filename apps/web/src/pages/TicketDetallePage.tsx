@@ -1,6 +1,7 @@
 import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
+import { ESTADO_ACTA } from '../ui/acta';
 import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAlerta } from '../ui/alerta';
@@ -14,7 +15,9 @@ import { ZonaArchivos } from '../ui/ZonaArchivos';
 import { Cargando, CargandoOError } from '../ui/Cargando';
 import { type EmpresaOpcion, etiquetaEmpresa, useElegirEmpresa } from '../components/EmpresaAsignarModal';
 import {
+  type ActaDelTicket,
   type Gestion,
+  accionDeActa,
   estaCerrado,
   estaEnAtencion,
   gestionesPosibles,
@@ -87,6 +90,7 @@ type Detalle = {
   mensajes: Mensaje[];
   adjuntos: Adjunto[];
   historial: { id: string; tipo: string; fecha: string; datosNuevos: unknown }[];
+  acta?: ActaDelTicket | null;
 };
 
 function esImagenArchivo(adjunto: Pick<Adjunto, 'nombre' | 'mime'>) {
@@ -136,6 +140,7 @@ export function TicketDetallePage() {
   const [actaDiagnostico, setActaDiagnostico] = useState('');
   const [actaActividades, setActaActividades] = useState('');
   const [actaEstadoFinal, setActaEstadoFinal] = useState('Operativo');
+  const [actaRepuestos, setActaRepuestos] = useState('');
   const [generandoActa, setGenerandoActa] = useState(false);
   const [asignarResponsableId, setAsignarResponsableId] = useState('');
   const [gestionEstado, setGestionEstado] = useState<Gestion>('VALIDACION');
@@ -152,11 +157,15 @@ export function TicketDetallePage() {
     api<Detalle>(`/api/tickets/${id}`)
       .then((detalle) => {
         setTicket(detalle);
+        const anterior = detalle.acta?.trabajo;
         if (!actaDiagnostico) {
-          setActaDiagnostico(detalle.descripcion);
+          setActaDiagnostico(anterior?.diagnostico || detalle.descripcion);
+          if (anterior?.estadoFinal) setActaEstadoFinal(anterior.estadoFinal);
+          if (anterior?.repuestos) setActaRepuestos(anterior.repuestos);
         }
-        if (!actaActividades && detalle.solucionAplicada) {
-          setActaActividades(detalle.solucionAplicada);
+        const actividades = anterior?.actividades || detalle.solucionAplicada;
+        if (!actaActividades && actividades) {
+          setActaActividades(actividades);
         }
       })
       .catch((error: unknown) => {
@@ -282,6 +291,12 @@ export function TicketDetallePage() {
                 : null,
         };
       });
+      // El acta cambia junto con estos estados: se vuelve a leer.
+      if (['PENDIENTE_DE_FIRMA', 'FIRMA_RECHAZADA', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'EN_SITIO'].includes(evento.estado ?? '')) {
+        api<Detalle>(`/api/tickets/${id}`)
+          .then((detalle) => setTicket((actual) => (actual ? { ...actual, acta: detalle.acta } : actual)))
+          .catch(() => undefined);
+      }
     }) as (...args: never[]) => void);
     return () => {
       offEscribiendo();
@@ -589,7 +604,7 @@ export function TicketDetallePage() {
         avisarEnVista('Indica por qué la solicitud aún no está solucionada.', 'comentario-rechazo');
         return;
       }
-      await api(`/api/tickets/${id}/confirmacion`, {
+      const resultado = await api<{ estado?: string }>(`/api/tickets/${id}/confirmacion`, {
         method: 'POST',
         body: {
           confirmar: acepta,
@@ -598,7 +613,9 @@ export function TicketDetallePage() {
         },
       });
       setComentarioRechazo('');
-      if (acepta) {
+      if (resultado?.estado === 'PENDIENTE_DE_FIRMA') {
+        mostrar({ titulo: 'Falta tu firma', cuerpo: 'El caso se cierra cuando firmes el acta.' });
+      } else if (acepta) {
         navigate('/');
         return;
       }
@@ -720,11 +737,11 @@ export function TicketDetallePage() {
     if (!ticket) {
       return;
     }
-    const diagnostico = (actaDiagnostico || escalaObservacion || ticket.descripcion).trim();
-    const actividades = (actaActividades || ticket.solucionAplicada || '').trim();
+    const diagnostico = (actaDiagnostico || escalaObservacion || ticket.descripcion).trim().slice(0, 2000);
+    const actividades = (actaActividades || ticket.solucionAplicada || '').trim().slice(0, 2000);
     if (diagnostico.length < 4 || actividades.length < 4) {
       const ancla = diagnostico.length < 4 ? 'acta-diagnostico' : 'acta-acciones';
-      setPestana('seguimiento');
+      setPestana('info');
       window.setTimeout(() => {
         avisarEnVista('Completa motivo/diagnóstico y acciones realizadas antes de generar el acta.', ancla);
       }, 40);
@@ -738,8 +755,13 @@ export function TicketDetallePage() {
           ticketId: ticket.id,
           diagnostico,
           actividades,
+          repuestos: actaRepuestos.trim() || undefined,
           estadoFinal: actaEstadoFinal.trim() || 'Operativo',
-          observaciones: `Evidencias: ${ticket.adjuntos.map((item) => item.nombre).join(', ') || 'ninguna'}`,
+          observaciones: `Evidencias: ${ticket.adjuntos.map((item) => item.nombre).join(', ') || 'ninguna'}`.slice(
+            0,
+            2000,
+          ),
+          nuevaVersion: ticket.acta ? true : undefined,
         },
       });
       mostrar({
@@ -776,7 +798,9 @@ export function TicketDetallePage() {
     Boolean(sesion?.permisos.includes('tickets.asignar')) &&
     !estaCerrado(ticket.estado) &&
     (estaEnAtencion(ticket.estado) || !ticket.responsable);
-  const puedeActa = Boolean(sesion?.permisos.includes('actas.firmar')) && ticket.nivel !== 'N1';
+  const accionActa = accionDeActa(sesion, ticket);
+  const acta = ticket.acta ?? null;
+  const verActa = Boolean(acta) && esEquipo;
   const nombreEquipo = ticket.equipoNombre || ticket.equipo?.placa || ticket.equipo?.nombre || '';
   const serialEquipo = ticket.equipoSerial || ticket.equipo?.serial || '';
   const etiquetaEquipo =
@@ -1057,6 +1081,21 @@ export function TicketDetallePage() {
         <div className="detalle-acciones">
           {puedeAsignar && <Button onClick={() => setPestana('info')}>Asignar</Button>}
           {puedeEscalar && <Button onClick={() => setPestana('info')}>Escalar</Button>}
+          {accionActa && (
+            <Button
+              onClick={() => {
+                setPestana('info');
+                window.setTimeout(() => actaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 40);
+              }}
+            >
+              {accionActa === 'nueva-version' ? 'Nueva versión del acta' : 'Acta de cierre'}
+            </Button>
+          )}
+          {verActa && acta?.estado === 'PENDIENTE_DE_FIRMA' && (
+            <Button type="primary" onClick={() => navigate(`/actas/${acta.id}`)}>
+              Ver acta
+            </Button>
+          )}
           {sesion?.permisos.includes('tickets.resolver') && gestiones.length > 0 && (
               <Button type="primary" onClick={() => setPestana('info')}>
                 Gestión de solución
@@ -1223,6 +1262,76 @@ export function TicketDetallePage() {
               </article>
             )}
 
+          {(accionActa || acta) && (
+            <article ref={actaRef} id="acta-formulario" className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
+              <h2>Acta de cierre</h2>
+              {acta && (
+                <p>
+                  {verActa ? <Link to={`/actas/${acta.id}`}>{acta.numero}</Link> : acta.numero} · versión {acta.version}{' '}
+                  · {ESTADO_ACTA[acta.estado] ?? acta.estado}
+                </p>
+              )}
+              {acta?.estado === 'FIRMA_RECHAZADA' && acta.motivoRechazo && (
+                <p>Motivo del rechazo: {acta.motivoRechazo}</p>
+              )}
+              {acta?.estado === 'PENDIENTE_DE_FIRMA' && !esEquipo && (
+                <p>El caso se cierra cuando firmes el acta con el técnico o desde el enlace que te envíe.</p>
+              )}
+              {accionActa && (
+                <>
+                  <p>
+                    {accionActa === 'nueva-version'
+                      ? 'Corrige lo necesario y crea una versión nueva. El caso volverá a esperar la firma.'
+                      : 'Genérala al terminar la atención. El caso quedará esperando la firma.'}
+                  </p>
+                  <div className="config-form-grid" style={{ maxWidth: '100%' }}>
+                    <label style={{ gridColumn: '1 / -1' }}>
+                      Motivo / diagnóstico
+                      <Input.TextArea
+                        id="acta-diagnostico"
+                        rows={2}
+                        maxLength={2000}
+                        value={actaDiagnostico}
+                        onChange={(evento) => setActaDiagnostico(evento.target.value)}
+                      />
+                    </label>
+                    <label style={{ gridColumn: '1 / -1' }}>
+                      Acciones / solución aplicada
+                      <Input.TextArea
+                        id="acta-acciones"
+                        rows={2}
+                        maxLength={2000}
+                        value={actaActividades}
+                        onChange={(evento) => setActaActividades(evento.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Estado final
+                      <Input
+                        maxLength={200}
+                        value={actaEstadoFinal}
+                        onChange={(evento) => setActaEstadoFinal(evento.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Repuestos (opcional)
+                      <Input
+                        maxLength={500}
+                        value={actaRepuestos}
+                        onChange={(evento) => setActaRepuestos(evento.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div className="config-acciones">
+                    <Button type="primary" loading={generandoActa} onClick={() => void generarActaDesdeSeguimiento()}>
+                      {accionActa === 'nueva-version' ? 'Crear versión nueva' : 'Generar acta'}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </article>
+          )}
+
           {puedeEscalar && nivelesEscala.length > 0 && (
             <article className="panel-tarjeta" style={{ gridColumn: '1 / -1' }}>
               <h2>Escalar</h2>
@@ -1272,8 +1381,7 @@ export function TicketDetallePage() {
               <h2>Validación de la solución</h2>
               <p>
                 El técnico dejó tu caso en validación. Confirma para cerrarlo, o indica si aún tienes inconvenientes (se
-                reabre con tu comentario). Si no respondes a tiempo, el caso se cierra automáticamente. El acta de
-                firma, si aplica, la gestiona el soporte por separado.
+                reabre con tu comentario). Si no respondes a tiempo, el caso se cierra automáticamente.
               </p>
               <div className="filtros-fila" style={{ flexWrap: 'wrap' }}>
                 <InputNumber
@@ -1500,64 +1608,6 @@ export function TicketDetallePage() {
               </ol>
             </div>
           </article>
-          {puedeActa && (
-            <article
-              ref={actaRef}
-              id="acta-formulario"
-              className="panel-tarjeta panel-scroll"
-              style={{ gridColumn: '1 / -1' }}
-            >
-              <h2>Acta de cierre</h2>
-              <p>
-                Se precarga con el seguimiento del ticket {ticket.numero} (ID {ticket.id}). No reescribas datos ya
-                registrados.
-              </p>
-              <div className="panel-scroll-cuerpo">
-                <div className="dato-fila">
-                  <span>Equipo</span>
-                  <span>{etiquetaEquipo}</span>
-                </div>
-                <div className="dato-fila">
-                  <span>Solicitante</span>
-                  <span>{ticket.solicitante.nombre}</span>
-                </div>
-                <div className="dato-fila">
-                  <span>Técnico</span>
-                  <span>{ticket.responsable?.nombre ?? 'Sin asignar'}</span>
-                </div>
-                <label>
-                  Motivo / diagnóstico
-                  <Input.TextArea
-                    id="acta-diagnostico"
-                    rows={2}
-                    value={actaDiagnostico}
-                    onChange={(evento) => setActaDiagnostico(evento.target.value)}
-                  />
-                </label>
-                <label>
-                  Acciones / solución aplicada
-                  <Input.TextArea
-                    id="acta-acciones"
-                    rows={2}
-                    value={actaActividades}
-                    onChange={(evento) => setActaActividades(evento.target.value)}
-                  />
-                </label>
-                <label>
-                  Estado final
-                  <Input value={actaEstadoFinal} onChange={(evento) => setActaEstadoFinal(evento.target.value)} />
-                </label>
-              </div>
-              <Button
-                type="primary"
-                loading={generandoActa}
-                style={{ marginTop: 12 }}
-                onClick={() => void generarActaDesdeSeguimiento()}
-              >
-                Generar acta desde seguimiento
-              </Button>
-            </article>
-          )}
         </div>
       )}
 

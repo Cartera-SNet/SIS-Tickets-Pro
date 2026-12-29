@@ -391,11 +391,16 @@ export class PreventivoService {
       where: { id },
       data: { resultados: resultados as unknown as Prisma.InputJsonValue, estado: 'PENDIENTE_DE_FIRMA' },
     });
-    if (!orden.actas.length) {
+    const ultima = [...orden.actas].sort((a, b) => b.version - a.version)[0];
+    if (!ultima || ultima.estado === 'FIRMA_RECHAZADA') {
       await this.actas.generar(actor, {
         ordenId: id,
+        nuevaVersion: Boolean(ultima),
         diagnostico: 'Mantenimiento preventivo ejecutado',
-        actividades: resultados.map((fila) => `${fila.itemId}: ${fila.valor ?? 'foto'}`).join('. '),
+        actividades: resultados
+          .map((fila) => `${fila.itemId}: ${fila.valor ?? 'foto'}`)
+          .join('. ')
+          .slice(0, 2000),
         estadoFinal: 'Revisado',
       });
     }

@@ -426,3 +426,11 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Técnico desactivado:** desde Usuarios, Mi empresa o Empresas externas, sus casos abiertos quedan sin responsable y se avisa a los administradores.
 - **Acciones según el estado:** solo se escala un ticket en atención; un ticket cerrado no se asigna; «Gestión de la solución» solo ofrece los cambios permitidos. Las listas de técnicos del detalle muestran solo los del nivel y la empresa del caso.
 - **Despliegue:** no hay migraciones ni variables nuevas en Railway.
+
+## 39. Cierre, actas y firmas
+
+- **Cuándo se genera el acta:** al terminar la atención de un caso N2 o N3 con técnico asignado, desde el detalle del ticket. La genera el técnico del caso o un administrador. El caso pasa a «Pendiente de firma». La pantalla «Actas de cierre» queda solo para consultar.
+- **Confirmación:** un caso sin acta se cierra con la confirmación del solicitante, igual que antes. Si ya hay un acta pendiente, el caso espera la firma; si el solicitante lo reabre, esa acta queda rechazada.
+- **Enlaces de firma:** solo sirve el último enlace creado. Al firmar, rechazar o vencer el acta, todos sus enlaces y códigos dejan de funcionar.
+- **Versión nueva:** tras un rechazo, el técnico o un administrador usa «Crear versión nueva» en el acta o en el ticket. Conserva el número y sube la versión. En un preventivo rechazado, la orden vuelve a «En ejecución» y al ejecutarla de nuevo se crea la versión nueva.
+- **Despliegue:** no hay migraciones ni variables nuevas en Railway. En la primera revisión, las actas pendientes antiguas se alinean con su caso: si el caso estaba en validación pasa a esperar la firma, y si ya estaba cerrado o borrado el acta se cierra sin firma.

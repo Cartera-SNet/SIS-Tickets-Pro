@@ -1,4 +1,4 @@
-import { Button, Form, Input, Select } from 'antd';
+import { Button, Input, Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { Link } from 'react-router-dom';
@@ -54,23 +54,6 @@ export function ActasPage() {
     cargar();
   }, [sedeActiva]);
 
-  async function generar(valores: {
-    ticketId: string;
-    diagnostico: string;
-    actividades: string;
-    estadoFinal: string;
-    repuestos?: string;
-    observaciones?: string;
-  }) {
-    try {
-      await api('/api/actas', { method: 'POST', body: valores });
-      void mostrarAlerta('Acta generada. Aún no tiene PDF ni firma.', 'success');
-      cargar();
-    } catch (error) {
-      void mostrarAlerta(error instanceof ErrorHttp ? error.message : 'No se generó el acta.', 'warning');
-    }
-  }
-
   const visibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
     return actas.filter((acta) => {
@@ -94,7 +77,7 @@ export function ActasPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Actas de cierre</h1>
-          <p>Correctivos N2/N3 en sitio y mantenimientos preventivos.</p>
+          <p>Las actas se generan desde cada ticket N2 o N3, o al terminar un mantenimiento preventivo.</p>
         </div>
       </div>
 
@@ -176,34 +159,6 @@ export function ActasPage() {
         {visibles.length === 0 && <PantallaVacia titulo="No hay actas con este filtro." />}
       </article>
 
-      <Form className="panel-tarjeta" layout="vertical" onFinish={generar} style={{ maxWidth: 640 }}>
-        <h2>Generar acta</h2>
-        <Form.Item
-          name="ticketId"
-          label="Ticket N2 o N3"
-          rules={[{ required: true, message: 'Pega el identificador del ticket' }]}
-        >
-          <Input />
-        </Form.Item>
-        <Form.Item name="diagnostico" label="Diagnóstico" rules={[{ required: true, min: 4 }]}>
-          <Input.TextArea rows={2} />
-        </Form.Item>
-        <Form.Item name="actividades" label="Actividades" rules={[{ required: true, min: 4 }]}>
-          <Input.TextArea rows={2} />
-        </Form.Item>
-        <Form.Item name="repuestos" label="Repuestos">
-          <Input />
-        </Form.Item>
-        <Form.Item name="estadoFinal" label="Estado final" rules={[{ required: true, min: 3 }]}>
-          <Input />
-        </Form.Item>
-        <Form.Item name="observaciones" label="Observaciones del solicitante">
-          <Input.TextArea rows={2} />
-        </Form.Item>
-        <Button type="primary" htmlType="submit">
-          Generar acta
-        </Button>
-      </Form>
     </section>
   );
 }
