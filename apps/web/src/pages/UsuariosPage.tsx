@@ -4,10 +4,12 @@ import {
   FilterOutlined,
   SearchOutlined,
   TeamOutlined,
+  UserAddOutlined,
 } from '@ant-design/icons';
 import { Button, Input, Modal, Pagination, Popover, Radio, Select, Switch } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { etiquetaEmpresa } from '../ui/empresa';
+import { useOutletContext } from 'react-router-dom';
+import { etiquetaEmpresaConSede } from '../ui/empresa';
 import { useAlerta } from '../ui/alerta';
 import { useOrdenTabla } from '../ui/orden';
 import {
@@ -19,13 +21,16 @@ import {
 } from '../components/AprobacionIngreso';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { ConfigSubnav } from '../components/ConfigSubnav';
-import { ErrorHttp, api } from '../api/http';
+import { NuevaPersonaModal } from '../components/NuevaPersonaModal';
+import { ErrorHttp, type Sesion, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
 
 type Usuario = {
   id: string;
   nombre: string;
   rol: string;
+  /** Su cuenta no se cambia desde esta pantalla. */
+  superAdmin?: boolean;
   activo: boolean;
   esJefeArea: boolean;
   celular: string | null;
@@ -54,7 +59,7 @@ const porAprobar = (usuario: Usuario): PersonaPorAprobar => ({
 
 type CatalogoEsculapio = {
   servidores: string[];
-  empresas: { servidor: string; cod: string; nombre: string }[];
+  empresas: { servidor: string; cod: string; nombre: string; sede?: string | null }[];
 };
 
 type OpcionEmpresa = { value: string; label: string; corto: string; title: string };
@@ -71,6 +76,11 @@ const ROLES = [
 
 export function UsuariosPage() {
   const avisar = useAvisarEnVista();
+  const sesion = useOutletContext<Sesion | null>();
+  // Solo el super administrador nombra administradores y da servidores completos.
+  const esSuper = Boolean(sesion?.superAdmin);
+  const roles = esSuper ? ROLES : ROLES.filter((rol) => rol.value !== 'ADMINISTRADOR');
+  const [creando, setCreando] = useState(false);
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const alertar = useAlerta();
   const [busqueda, setBusqueda] = useState('');
@@ -178,13 +188,18 @@ export function UsuariosPage() {
     }
   }
 
-  /** Servidor y empresa solo se definen para quien no es administrador ni de una empresa externa. */
+  /** Servidor y empresa no se definen para un super administrador ni para una empresa externa. */
   function aplicaAccesos(usuario: Usuario): boolean {
-    return !usuario.externa && usuario.rol !== 'ADMINISTRADOR';
+    return !usuario.externa && !usuario.superAdmin;
   }
 
   function celdaServidor(usuario: Usuario) {
-    if (!aplicaAccesos(usuario)) return <span className="chip-suave">—</span>;
+    if (!aplicaAccesos(usuario)) return <span className="chip-suave">{usuario.superAdmin ? 'Todos' : '—'}</span>;
+    // Quien maneja algunas sedes elige empresas; el servidor sale de ellas.
+    if (!esSuper) {
+      const suyos = (usuario.servidoresAsignados ?? []).map((fila) => fila.servidor);
+      return <span className="chip-suave">{suyos.join(', ') || 'Todos'}</span>;
+    }
     return (
       <Select
         mode="multiple"
@@ -192,7 +207,7 @@ export function UsuariosPage() {
         aria-label={`Servidores de ${usuario.nombre}`}
         size="small"
         className="usuarios-select-acceso"
-        placeholder="Todos"
+        placeholder={usuario.rol === 'ADMINISTRADOR' ? 'Elegir' : 'Todos'}
         maxTagCount={1}
         maxTagTextLength={9}
         maxTagPlaceholder={(omitidos) => `+${omitidos.length}`}
@@ -205,14 +220,16 @@ export function UsuariosPage() {
   }
 
   function celdaEmpresa(usuario: Usuario) {
-    if (!aplicaAccesos(usuario)) return <span className="chip-suave">—</span>;
-    const servidores = (usuario.servidoresAsignados ?? []).map((fila) => fila.servidor);
+    if (!aplicaAccesos(usuario)) return <span className="chip-suave">{usuario.superAdmin ? 'Todas' : '—'}</span>;
+    const servidores = esSuper
+      ? (usuario.servidoresAsignados ?? []).map((fila) => fila.servidor)
+      : catalogo.servidores;
     const variosServidores = servidores.length > 1;
     const disponibles = catalogo.empresas.filter((empresa) => servidores.includes(empresa.servidor));
     // En la lista sale completo («C30 - Fundacion Campbell»); ya elegida, la etiqueta corta es el código.
-    const completa = (empresa: { nombre: string; cod: string }) =>
-      etiquetaEmpresa({ sedeNombre: empresa.nombre, sedeCodigo: empresa.cod });
-    const opcion = (empresa: { servidor: string; nombre: string; cod: string }): OpcionEmpresa => ({
+    const completa = (empresa: { nombre: string; cod: string; sede?: string | null }) =>
+      etiquetaEmpresaConSede({ nombre: empresa.nombre, codigoEsculapio: empresa.cod, sedeComercial: empresa.sede });
+    const opcion = (empresa: CatalogoEsculapio['empresas'][number]): OpcionEmpresa => ({
       value: `${empresa.servidor}|${empresa.cod}`,
       label: completa(empresa),
       corto: empresa.cod,
@@ -233,7 +250,7 @@ export function UsuariosPage() {
         aria-label={`Empresas de ${usuario.nombre}`}
         size="small"
         className="usuarios-select-acceso"
-        placeholder="Todas"
+        placeholder={usuario.rol === 'ADMINISTRADOR' && servidores.length === 0 ? 'Con la que entra' : 'Todas'}
         maxTagCount={1}
         maxTagPlaceholder={(omitidos) => `+${omitidos.length}`}
         popupMatchSelectWidth={false}
@@ -243,7 +260,9 @@ export function UsuariosPage() {
         optionLabelProp="corto"
         disabled={!usuario.activo || servidores.length === 0}
         title={servidores.length === 0 ? 'Primero elige el servidor' : undefined}
-        value={(usuario.empresasAsignadas ?? []).map((fila) => `${fila.servidor}|${fila.empresaCod}`)}
+        value={(usuario.empresasAsignadas ?? [])
+          .filter((fila) => esSuper || disponibles.some((e) => e.servidor === fila.servidor && e.cod === fila.empresaCod))
+          .map((fila) => `${fila.servidor}|${fila.empresaCod}`)}
         options={opciones}
         notFoundContent="Sin empresas en este servidor"
         onChange={(valores) =>
@@ -305,11 +324,16 @@ export function UsuariosPage() {
           value={busqueda}
           onChange={(evento) => setBusqueda(evento.target.value)}
         />
-        <Popover trigger="click" placement="bottomRight" content={panelFiltros}>
-          <Button className="usuarios-boton-filtros" icon={<FilterOutlined />} aria-label="Filtros">
-            Filtros{filtrosActivos > 0 ? ` (${filtrosActivos})` : ''} <DownOutlined />
+        <div className="usuarios-botones">
+          <Popover trigger="click" placement="bottomRight" content={panelFiltros}>
+            <Button className="usuarios-boton-filtros" icon={<FilterOutlined />} aria-label="Filtros">
+              Filtros{filtrosActivos > 0 ? ` (${filtrosActivos})` : ''} <DownOutlined />
+            </Button>
+          </Popover>
+          <Button type="primary" icon={<UserAddOutlined />} onClick={() => setCreando(true)}>
+            Nueva persona
           </Button>
-        </Popover>
+        </div>
       </div>
       <FranjaPendientes pendientes={pendientes} alRevisar={aprobacion.revisar} />
       <article className="tabla-caja">
@@ -367,17 +391,21 @@ export function UsuariosPage() {
                         )}
                       </td>
                       <td data-etiqueta="Rol">
-                        <Select
-                          aria-label={`Rol de ${usuario.nombre}`}
-                          size="small"
-                          className="usuarios-select-rol"
-                          disabled={!usuario.activo}
-                          status={usuario.rolAsignadoEn ? undefined : 'warning'}
-                          placeholder="Asignar rol"
-                          value={usuario.rolAsignadoEn ? usuario.rol : undefined}
-                          options={ROLES}
-                          onChange={(valor) => void cambiarRol(usuario.id, valor)}
-                        />
+                        {usuario.superAdmin ? (
+                          <span className="chip chip-info">Super administrador</span>
+                        ) : (
+                          <Select
+                            aria-label={`Rol de ${usuario.nombre}`}
+                            size="small"
+                            className="usuarios-select-rol"
+                            disabled={!usuario.activo}
+                            status={usuario.rolAsignadoEn ? undefined : 'warning'}
+                            placeholder="Asignar rol"
+                            value={usuario.rolAsignadoEn ? usuario.rol : undefined}
+                            options={roles}
+                            onChange={(valor) => void cambiarRol(usuario.id, valor)}
+                          />
+                        )}
                       </td>
                       <td
                         data-etiqueta="Niveles"
@@ -416,15 +444,17 @@ export function UsuariosPage() {
                         {celdaEmpresa(usuario)}
                       </td>
                       <td className="celda-lapiz">
-                        <Button
-                          className="boton-lapiz"
-                          icon={<EditOutlined />}
-                          aria-label={`Editar a ${usuario.nombre}`}
-                          title="Editar"
-                          onClick={() =>
-                            setEdicion({ usuario, activo: usuario.activo, esJefeArea: usuario.esJefeArea })
-                          }
-                        />
+                        {!usuario.superAdmin && (
+                          <Button
+                            className="boton-lapiz"
+                            icon={<EditOutlined />}
+                            aria-label={`Editar a ${usuario.nombre}`}
+                            title="Editar"
+                            onClick={() =>
+                              setEdicion({ usuario, activo: usuario.activo, esJefeArea: usuario.esJefeArea })
+                            }
+                          />
+                        )}
                       </td>
                     </tr>
                   ))}
@@ -450,6 +480,17 @@ export function UsuariosPage() {
       </article>
 
       {aprobacion.modal}
+
+      <NuevaPersonaModal
+        abierto={creando}
+        roles={esSuper ? ['SOLICITANTE', 'TECNICO', 'ADMINISTRADOR'] : ['SOLICITANTE', 'TECNICO']}
+        empresas={catalogo.empresas}
+        alCerrar={() => setCreando(false)}
+        alCrear={() => {
+          setCreando(false);
+          cargar();
+        }}
+      />
 
       <Modal
         open={edicion !== null}

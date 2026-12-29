@@ -18,9 +18,9 @@ describe('sincronizar permisos de los roles', () => {
     expect(recibido!.data).toHaveLength(total);
   });
 
-  it('solo el administrador puede borrar tickets', () => {
-    expect(PERMISOS_POR_ROL.ADMINISTRADOR).toContain('tickets.borrar');
-    expect(PERMISOS_POR_ROL.TECNICO).not.toContain('tickets.borrar');
-    expect(PERMISOS_POR_ROL.SOLICITANTE).not.toContain('tickets.borrar');
+  it('solo el administrador puede cancelar tickets', () => {
+    expect(PERMISOS_POR_ROL.ADMINISTRADOR).toContain('tickets.cancelar');
+    expect(PERMISOS_POR_ROL.TECNICO).not.toContain('tickets.cancelar');
+    expect(PERMISOS_POR_ROL.SOLICITANTE).not.toContain('tickets.cancelar');
   });
 });

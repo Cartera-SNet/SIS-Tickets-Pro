@@ -6,8 +6,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
-import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { sedeDeAlcance, type Ambito } from '../auth/alcance-empresa';
+import { deOrden, deTicket } from '../auth/ambito';
 import { registrar } from '../../common/log/registro';
+import { nombreDeSede } from '../inventario/coincidencias';
 import { leerLogoEmpresa } from '../actas/logo-empresa';
 import { construirInformeExcel } from './informe-excel';
 import { type OrdenEntrada, enriquecer, medirSolicitud } from './informe-datos';
@@ -26,6 +28,7 @@ const ETIQUETA_EVENTO: Record<string, string> = {
   confirmacion: 'Confirmación del solicitante',
   reapertura: 'Reapertura',
   cierre_automatico: 'Cierre automático (24 h)',
+  cancelacion: 'Cancelación del ticket',
   mensaje: 'Mensaje',
   decision_agente: 'Decisión del agente IA',
   entrega_whatsapp: 'Entrega WhatsApp',
@@ -98,6 +101,13 @@ function narrarEvento(tipo: string, detalle: unknown): string {
       return ['Solicitante reportó inconvenientes', datos.comentario ? `comentario: ${texto(datos.comentario)}` : '']
         .filter(Boolean)
         .join(', ');
+    case 'cancelacion':
+      return [
+        datos.canceladoPorNombre ? `Cancelado por ${texto(datos.canceladoPorNombre)}` : 'Ticket cancelado',
+        datos.motivo ? `motivo: ${texto(datos.motivo)}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
     case 'cierre_automatico':
       return texto(datos.motivo) || 'Cierre automático sin confirmación en 24 h';
     case 'mensaje':
@@ -113,8 +123,9 @@ function narrarEvento(tipo: string, detalle: unknown): string {
 export class ReportesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resumen(sedeId?: string) {
-    const deEmpresa = sedeId ? { sedeId } : {};
+  async resumen(ambito?: Ambito) {
+    // Los cancelados no se cuentan en ninguna cifra.
+    const deEmpresa = { ...deTicket(ambito), estado: { not: 'CANCELADO' as const } };
     const porNivel = await this.prisma.ticket.groupBy({
       by: ['nivel'],
       where: { deletedAt: null, ...deEmpresa },
@@ -146,7 +157,7 @@ export class ReportesService {
     const aTiempo = conMeta.filter((medida) => medida.cumplioAns).length;
     const cumplimientoAns = conMeta.length ? Math.round((aTiempo / conMeta.length) * 1000) / 10 : 0;
     const atencionesAgente = await this.prisma.conversacionIa.count({
-      where: sedeId ? { ticket: { sedeId } } : {},
+      where: ambito ? { ticket: deTicket(ambito) } : {},
     });
     // Casos que la persona dio por resueltos con la guía de ASIS (quedan con asisEstado RESUELTO).
     const resueltosPorIa = await this.prisma.ticket.count({
@@ -191,7 +202,7 @@ export class ReportesService {
     };
   }
 
-  async trazabilidadPorNumero(numeroRaw: string, sedeId?: string) {
+  async trazabilidadPorNumero(numeroRaw: string, ambito?: Ambito) {
     const numero = numeroRaw.trim().toUpperCase();
     if (!numero) {
       throw new HttpException(
@@ -202,7 +213,7 @@ export class ReportesService {
     const ticket = await this.prisma.ticket.findFirst({
       where: {
         deletedAt: null,
-        ...(sedeId ? { sedeId } : {}),
+        ...deTicket(ambito),
         OR: [{ numero }, { numero: { equals: numero, mode: 'insensitive' } }],
       },
       include: {
@@ -298,13 +309,13 @@ export class ReportesService {
     desdeTexto: string | undefined,
     hastaTexto: string | undefined,
     generadoPor: string,
-    sedeId?: string,
+    ambito?: Ambito,
   ) {
     const { desde, hasta } = rangoDeFechas(desdeTexto, hastaTexto);
     const rangoCreacion = { ...(desde ? { gte: desde } : {}), ...(hasta ? { lte: hasta } : {}) };
     const filtroFecha = desde || hasta ? rangoCreacion : undefined;
     const tickets = await this.prisma.ticket.findMany({
-      where: { deletedAt: null, ...(sedeId ? { sedeId } : {}), ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
+      where: { deletedAt: null, ...deTicket(ambito), ...(filtroFecha ? { fechaCreacion: filtroFecha } : {}) },
       orderBy: { fechaCreacion: 'desc' },
       take: LIMITE_INFORME,
       select: {
@@ -329,6 +340,7 @@ export class ReportesService {
         prioridad: { select: { nombre: true } },
         solicitante: { select: { nombre: true, area: { select: { nombre: true } } } },
         responsable: { select: { nombre: true } },
+        empresaCod: true,
         sede: { select: { nombre: true } },
         ubicacion: { select: { nombre: true } },
         equipo: { select: { placa: true, serial: true, tipo: true, marca: true, modelo: true } },
@@ -338,7 +350,7 @@ export class ReportesService {
     const ordenesBd = await this.prisma.ordenPreventiva.findMany({
       where: {
         ...(filtroFecha ? { fechaProgramada: filtroFecha } : {}),
-        ...(sedeId ? { equipo: { sedeId } } : {}),
+        ...deOrden(ambito),
       },
       orderBy: { fechaProgramada: 'desc' },
       take: 20000,
@@ -354,6 +366,7 @@ export class ReportesService {
             tipo: true,
             marca: true,
             modelo: true,
+            empresaCod: true,
             sede: { select: { nombre: true } },
           },
         },
@@ -384,7 +397,7 @@ export class ReportesService {
           estado: ticket.estado,
           solicitante: ticket.solicitante.nombre,
           area: ticket.solicitante.area?.nombre ?? null,
-          sede: ticket.sede?.nombre ?? null,
+          sede: nombreDeSede(ticket) || null,
           ubicacion: ticket.ubicacion?.nombre ?? null,
           equipoId: ticket.equipoId,
           equipo: equipoFicha || ticket.equipoNombre,
@@ -413,7 +426,7 @@ export class ReportesService {
         ]
           .filter(Boolean)
           .join(' · ') || 'Sin identificar',
-      sede: orden.equipo.sede?.nombre ?? null,
+      sede: nombreDeSede(orden.equipo) || null,
       tecnico: orden.tecnico?.nombre ?? null,
       fechaProgramada: orden.fechaProgramada,
       estado: orden.estado,
@@ -443,7 +456,7 @@ export class ReportesService {
     return archivo;
   }
 
-  async atencionesPorTecnico(tecnicoId?: string, sedeId?: string) {
+  async atencionesPorTecnico(tecnicoId?: string, ambito?: Ambito) {
     const tecnicos = await this.prisma.usuario.findMany({
       where: {
         deletedAt: null,
@@ -451,7 +464,7 @@ export class ReportesService {
         rol: 'TECNICO',
         ...(tecnicoId ? { id: tecnicoId } : {}),
         // Mirando una empresa solo salen los técnicos que atendieron casos de esa empresa.
-        ...(sedeId ? { ticketsAsignados: { some: { sedeId, deletedAt: null } } } : {}),
+        ...(ambito ? { ticketsAsignados: { some: { ...deTicket(ambito), deletedAt: null } } } : {}),
       },
       select: {
         id: true,
@@ -468,8 +481,8 @@ export class ReportesService {
         where: {
           deletedAt: null,
           responsableId: tecnico.id,
-          ...(sedeId ? { sedeId } : {}),
-          estado: { notIn: [...ESTADOS_EN_ATENCION, 'FIRMA_RECHAZADA'] },
+          ...deTicket(ambito),
+          estado: { notIn: [...ESTADOS_EN_ATENCION, 'FIRMA_RECHAZADA', 'CANCELADO'] },
           OR: [
             { estado: { in: ['VALIDACION', 'RESUELTO', 'CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA'] } },
             { fechaResolucion: { not: null } },

@@ -7,7 +7,8 @@ import { useTiempoReal } from '../api/tiempo-real';
 import { ETIQUETA_ESTADO, claseAns, claseEstado, claseNivel, etiquetaEstado, restanteAns } from '../ui/etiquetas';
 import { marcaTecnicoPedido, quienAtiende } from '../ui/asis';
 import { useToasts } from '../ui/Toasts';
-import { useBorrarTickets } from '../components/BorrarTicketsModal';
+import { useCancelarTickets } from '../components/CancelarTicketsModal';
+import { estaEnAtencion } from '../ui/gestion-ticket';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { TablaCargando } from '../components/TablaCargando';
@@ -117,10 +118,10 @@ export function TicketsPage() {
   const veBandejaMesa = Boolean(sesion?.permisos.includes('tickets.ver_sede'));
   // El personal del grupo ve de qué empresa es cada caso (las empresas externas incluidas).
   const veEmpresa = veBandejaMesa && !sesion?.externa;
-  const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
+  const puedeCancelar = Boolean(sesion?.permisos.includes('tickets.cancelar'));
   const [marcados, setMarcados] = useState<string[]>([]);
   const { sedeId: sedeActiva, empresaCod } = useEmpresaActiva();
-  const { pedirBorrar, ventana } = useBorrarTickets(() => {
+  const { pedirCancelar, ventana } = useCancelarTickets(() => {
     setMarcados([]);
     setRecarga((n) => n + 1);
   });
@@ -172,7 +173,9 @@ export function TicketsPage() {
         setTotal(cuerpo.total ?? cuerpo.items.length);
         setConteos(cuerpo.conteos ?? SIN_CONTEOS);
         if (cuerpo.pagina && cuerpo.pagina !== pagina) setPagina(cuerpo.pagina);
-        setMarcados((actual) => actual.filter((id) => cuerpo.items.some((ticket) => ticket.id === id)));
+        setMarcados((actual) =>
+          actual.filter((id) => cuerpo.items.some((ticket) => ticket.id === id && estaEnAtencion(ticket.estado))),
+        );
       })
       .catch((error: unknown) => {
         if (numero !== ultimaConsulta.current) return;
@@ -237,6 +240,9 @@ export function TicketsPage() {
   }, [veBandejaMesa, mostrar, on]);
 
   const visibles = tickets;
+  // Solo se cancela lo que sigue en curso.
+  const cancelables = puedeCancelar ? tickets.filter((ticket) => estaEnAtencion(ticket.estado)) : [];
+  const conMarca = cancelables.length > 0;
 
   const hayFiltros = Boolean(estado || nivel || canal || busqueda.trim());
 
@@ -295,7 +301,9 @@ export function TicketsPage() {
           style={{ width: 170 }}
           value={estado}
           onChange={setEstado}
-          options={Object.entries(ETIQUETA_ESTADO).map(([value, label]) => ({ value, label }))}
+          options={Object.entries(ETIQUETA_ESTADO)
+            .filter(([value]) => value !== 'CANCELADO' || puedeCancelar)
+            .map(([value, label]) => ({ value, label }))}
         />
         <Select
           allowClear
@@ -362,13 +370,10 @@ export function TicketsPage() {
             }
           />
         )}
-        {puedeBorrar && visibles.length > 0 && (
-          <div className="borrar-barra">
-            <Button danger disabled={marcados.length === 0} onClick={() => pedirBorrar(marcados)}>
-              Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
-            </Button>
-            <Button danger onClick={() => pedirBorrar(visibles.map((ticket) => ticket.id))}>
-              {total > visibles.length ? 'Borrar esta página' : 'Borrar todo'}
+        {conMarca && (
+          <div className="cancelar-barra">
+            <Button danger disabled={marcados.length === 0} onClick={() => pedirCancelar(marcados)}>
+              Cancelar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
             </Button>
           </div>
         )}
@@ -377,14 +382,14 @@ export function TicketsPage() {
             <table className="tabla-sis tabla-tarjetas">
               <thead>
                 <tr>
-                  {puedeBorrar && (
+                  {conMarca && (
                     <th className="celda-marca">
                       <Checkbox
                         aria-label="Marcar todos"
-                        checked={marcados.length > 0 && marcados.length === visibles.length}
-                        indeterminate={marcados.length > 0 && marcados.length < visibles.length}
+                        checked={marcados.length > 0 && marcados.length === cancelables.length}
+                        indeterminate={marcados.length > 0 && marcados.length < cancelables.length}
                         onChange={(evento) =>
-                          setMarcados(evento.target.checked ? visibles.map((ticket) => ticket.id) : [])
+                          setMarcados(evento.target.checked ? cancelables.map((ticket) => ticket.id) : [])
                         }
                       />
                     </th>
@@ -403,10 +408,11 @@ export function TicketsPage() {
               <tbody>
                 {visibles.map((ticket) => (
                   <tr key={ticket.id} className="fila-click" onClick={() => navigate(`/tickets/${ticket.id}`)}>
-                    {puedeBorrar && (
+                    {conMarca && (
                       <td className="celda-marca" onClick={(evento) => evento.stopPropagation()}>
                         <Checkbox
                           aria-label={`Marcar ${ticket.numero}`}
+                          disabled={!estaEnAtencion(ticket.estado)}
                           checked={marcados.includes(ticket.id)}
                           onChange={(evento) =>
                             setMarcados((actual) =>

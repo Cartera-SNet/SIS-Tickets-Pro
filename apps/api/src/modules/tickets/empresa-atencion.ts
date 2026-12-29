@@ -1,7 +1,20 @@
+import { empresaAsignada, tieneLimites } from '../auth/accesos-esculapio';
+import { estaEnAlcance, type EmpresaCod } from '../auth/alcance-empresa';
+import { normalizar } from '../inventario/coincidencias';
+
 /** Empresa de Esculapio (servidor + código) para la que un técnico atiende un ticket. */
 export type EmpresaAtencion = { servidor: string; cod: string; nombre: string };
 
-type Catalogo = { servidor: string; cod: string; nombre: string }[];
+/** Empresas conocidas de Esculapio. `sedeId` dice a qué empresa del sistema pertenece y `oficial`, si está en la lista oficial. */
+type FilaCatalogo = {
+  servidor: string;
+  cod: string;
+  nombre: string;
+  sede?: string | null;
+  sedeId?: string | null;
+  oficial?: boolean;
+};
+type Catalogo = FilaCatalogo[];
 
 type Persona = {
   externa?: boolean | null;
@@ -25,7 +38,9 @@ export function empresasDeAtencion(persona: Persona, catalogo: Catalogo): Empres
   }
   const servidores = new Set((persona.servidoresAsignados ?? []).map((fila) => fila.servidor));
   if (servidores.size === 0) return [];
-  return catalogo.filter((item) => servidores.has(item.servidor));
+  return catalogo
+    .filter((item) => servidores.has(item.servidor))
+    .map((item) => ({ servidor: item.servidor, cod: item.cod, nombre: item.nombre }));
 }
 
 /** Texto para mostrar: «C30 - Fundacion Campbell». */
@@ -40,11 +55,13 @@ export type EleccionEmpresa = { ok: true; empresa: EmpresaAtencion | null } | { 
  * - Sin opciones: no se guarda empresa.
  * - Con elección: debe ser una de las del técnico.
  * - Sin elección: la única que tiene, o la empresa del propio ticket si el técnico la atiende; si no, hay que elegir.
+ *   La del ticket se busca por servidor y código: el mismo código puede ser otra empresa en otro servidor.
  */
 export function elegirEmpresa(
   opciones: EmpresaAtencion[],
   elegida: { servidor: string; cod: string } | undefined,
   codigoDelTicket: string | null | undefined,
+  servidorDelTicket?: string | null,
 ): EleccionEmpresa {
   if (opciones.length === 0) return { ok: true, empresa: null };
   if (elegida) {
@@ -54,12 +71,22 @@ export function elegirEmpresa(
       : { ok: false, mensaje: 'Ese técnico no atiende esa empresa.' };
   }
   if (opciones.length === 1) return { ok: true, empresa: opciones[0]! };
-  const delTicket = codigoDelTicket ? opciones.filter((item) => item.cod === codigoDelTicket) : [];
+  const delTicket = codigoDelTicket
+    ? opciones.filter(
+        (item) => item.cod === codigoDelTicket && (!servidorDelTicket || item.servidor === servidorDelTicket),
+      )
+    : [];
   if (delTicket.length === 1) return { ok: true, empresa: delTicket[0]! };
   return { ok: false, mensaje: 'Elige la empresa de este ticket.' };
 }
 
-type PersonaQueCrea = { rol: string; externa?: boolean | null; sedeId?: string | null };
+type PersonaQueCrea = {
+  rol: string;
+  externa?: boolean | null;
+  sedeId?: string | null;
+  /** Sedes que maneja un administrador que no es super (nulo = todas). */
+  alcance?: EmpresaCod[] | null;
+} & Persona;
 type SedeCrear = { id: string; codigoEsculapio?: string | null; esExterna?: boolean | null };
 
 /**
@@ -91,28 +118,41 @@ export type EmpresaParaCrear = {
   cod: string | null;
   /** Solo para mostrar: el código de la sede o de la empresa. */
   codigoEsculapio: string | null;
+  /** Sede o nombre comercial (p. ej. MALAMBO), para distinguir empresas que se llaman igual. */
+  sedeComercial?: string | null;
   porDefecto: boolean;
 };
 
 type SedeConNombre = { id: string; nombre: string; codigoEsculapio?: string | null; esExterna?: boolean | null };
 
-/** La sede donde cae una empresa de Esculapio: la de su código o, si no, la que tiene su mismo nombre. */
-export function sedeDeEmpresa(empresa: { cod: string; nombre: string }, sedes: SedeConNombre[]): string | null {
-  const porCodigo = sedes.find((sede) => !sede.esExterna && sede.codigoEsculapio === empresa.cod);
-  if (porCodigo) return porCodigo.id;
-  const nombre = empresa.nombre.trim().toLowerCase();
-  const porNombre = nombre
-    ? sedes.find((sede) => !sede.esExterna && sede.nombre.trim().toLowerCase() === nombre)
-    : null;
-  return porNombre?.id ?? null;
+/**
+ * La empresa del sistema (sede) a la que pertenece una empresa de Esculapio:
+ * 1. la que tiene enlazada en el catálogo (servidor + código);
+ * 2. la que se llama igual, sin importar tildes ni mayúsculas;
+ * 3. por código, solo si no se conoce su nombre: «CM» es una empresa distinta en cada servidor.
+ */
+export function sedeDeEmpresa(
+  empresa: { cod: string; nombre: string; sedeId?: string | null },
+  sedes: SedeConNombre[],
+): string | null {
+  const delGrupo = sedes.filter((sede) => !sede.esExterna);
+  if (empresa.sedeId && delGrupo.some((sede) => sede.id === empresa.sedeId)) return empresa.sedeId;
+  const nombre = normalizar(empresa.nombre);
+  if (nombre && nombre !== normalizar(empresa.cod)) {
+    return delGrupo.find((sede) => normalizar(sede.nombre) === nombre)?.id ?? null;
+  }
+  const porCodigo = delGrupo.filter((sede) => sede.codigoEsculapio === empresa.cod);
+  return porCodigo.length === 1 ? porCodigo[0]!.id : null;
 }
 
 /**
  * Empresas (con su código de Esculapio) para las que una persona puede abrir un ticket.
  * - Externa: ninguna (siempre la suya, sin elegir).
- * - Administrador del grupo: las empresas de Esculapio de cada sede del grupo (o la sede si no tiene ninguna).
- * - Técnico o solicitante: la empresa con la que entró más las que tiene asignadas; el técnico sin
- *   empresas asignadas ve las sedes del grupo.
+ * - Super administrador: todas las de la lista oficial (o todas las conocidas si aún no hay lista), más las empresas
+ *   del grupo que no están en Esculapio.
+ * - Administrador del grupo: solo las sedes que maneja.
+ * - Técnico o solicitante: la empresa con la que entró más las que tiene en su servidor o asignadas, si están en la
+ *   lista oficial. Si el administrador le asignó servidores o empresas, solo esas (aunque su sesión sea anterior).
  */
 export function empresasParaCrear(
   persona: PersonaQueCrea,
@@ -132,75 +172,86 @@ export function empresasParaCrear(
     codigoEsculapio: sede.codigoEsculapio ?? null,
     porDefecto: sede.id === persona.sedeId,
   });
+  const delGrupo = sedes.filter((sede) => !sede.esExterna);
+  const hayLista = catalogo.some((fila) => fila.oficial);
+  const enCatalogo = (empresa: { servidor: string | null; cod: string }) =>
+    catalogo.find((fila) => fila.servidor === empresa.servidor && fila.cod === empresa.cod);
+  const permitida = (empresa: { servidor: string | null; cod: string }) =>
+    !hayLista || Boolean(enCatalogo(empresa)?.oficial);
+  const comoEmpresa = (
+    empresa: { servidor: string | null; cod: string; nombre: string },
+    sedeId: string,
+    porDefecto: boolean,
+  ): EmpresaParaCrear => ({
+    clave: `${empresa.servidor ?? ''}|${empresa.cod}`,
+    sedeId,
+    nombre: enCatalogo(empresa)?.nombre || empresa.nombre,
+    servidor: empresa.servidor,
+    cod: empresa.cod,
+    codigoEsculapio: empresa.cod,
+    sedeComercial: enCatalogo(empresa)?.sede ?? null,
+    porDefecto,
+  });
+  const sedeDe = (empresa: { servidor: string | null; cod: string; nombre: string }) =>
+    sedeDeEmpresa({ ...empresa, sedeId: enCatalogo(empresa)?.sedeId }, delGrupo);
+
   if (persona.rol === 'ADMINISTRADOR') {
-    const delGrupo = sedes.filter((sede) => !sede.esExterna);
     const conocidas = new Map<string, { servidor: string | null; cod: string; nombre: string }>();
-    const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
     const sesion =
       deLaSesion && !deLaSesion.servidor
         ? { ...deLaSesion, servidor: catalogo.find((fila) => fila.cod === deLaSesion.cod)?.servidor ?? null }
         : deLaSesion;
     for (const empresa of [...(sesion ? [sesion] : []), ...disponibles, ...catalogo]) {
       const clave = `${empresa.servidor ?? ''}|${empresa.cod}`;
-      const repetida = [...conocidas.values()].some((otra) => otra.cod === empresa.cod && igual(otra.nombre, empresa.nombre));
-      if (!conocidas.has(clave) && !repetida) conocidas.set(clave, empresa);
+      const repetida = [...conocidas.values()].some(
+        (otra) => otra.cod === empresa.cod && normalizar(otra.nombre) === normalizar(empresa.nombre),
+      );
+      const suya = persona.alcance
+        ? Boolean(empresa.servidor) && estaEnAlcance(persona.alcance, empresa)
+        : permitida(empresa);
+      if (suya && !conocidas.has(clave) && !repetida) conocidas.set(clave, empresa);
     }
-    // El mismo código puede ser otra empresa en otro servidor: solo entra si se llama igual que la sede.
-    const sedeDelAdmin = (empresa: { servidor: string | null; cod: string; nombre: string }) => {
-      const sedeId = sedeDeEmpresa(empresa, delGrupo);
-      const sede = delGrupo.find((fila) => fila.id === sedeId);
-      if (!sede) return null;
-      const otroServidor = Boolean(sesion?.servidor && empresa.servidor && empresa.servidor !== sesion.servidor);
-      if (otroServidor && !igual(empresa.nombre, sede.nombre)) return null;
-      return sede.id;
-    };
     const resultado: EmpresaParaCrear[] = [];
     for (const sede of delGrupo) {
-      const suyas = [...conocidas.entries()].filter(([, empresa]) => sedeDelAdmin(empresa) === sede.id);
+      const suyas = [...conocidas.values()].filter((empresa) => sedeDe(empresa) === sede.id);
       if (suyas.length === 0) {
-        resultado.push(comoSede(sede));
+        // Con lista oficial, una empresa de Esculapio que no está en ella no se ofrece.
+        if (!persona.alcance && (!hayLista || !sede.codigoEsculapio)) resultado.push(comoSede(sede));
         continue;
       }
-      suyas.sort(([, a], [, b]) => a.cod.localeCompare(b.cod));
+      suyas.sort((a, b) => a.cod.localeCompare(b.cod) || (a.servidor ?? '').localeCompare(b.servidor ?? ''));
       const preferida =
-        suyas.find(([, e]) => sesion && e.cod === sesion.cod && (e.servidor ?? '') === (sesion.servidor ?? '')) ??
-        suyas.find(([, e]) => e.cod === sede.codigoEsculapio) ??
+        suyas.find((e) => sesion && e.cod === sesion.cod && (e.servidor ?? '') === (sesion.servidor ?? '')) ??
+        suyas.find((e) => e.cod === sede.codigoEsculapio) ??
         suyas[0]!;
-      for (const [clave, empresa] of suyas) {
-        resultado.push({
-          clave,
-          sedeId: sede.id,
-          nombre: empresa.nombre,
-          servidor: empresa.servidor,
-          cod: empresa.cod,
-          codigoEsculapio: empresa.cod,
-          porDefecto: sede.id === persona.sedeId && clave === preferida[0],
-        });
+      for (const empresa of suyas) {
+        resultado.push(comoEmpresa(empresa, sede.id, sede.id === persona.sedeId && empresa === preferida));
       }
     }
     return resultado;
   }
+  const asignaciones = {
+    servidores: (persona.servidoresAsignados ?? []).map((fila) => fila.servidor),
+    empresas: (persona.empresasAsignadas ?? []).map((fila) => ({ servidor: fila.servidor, cod: fila.empresaCod })),
+  };
+  const asignada = (empresa: { servidor: string | null; cod: string }) =>
+    !tieneLimites(asignaciones) || empresaAsignada({ servidor: empresa.servidor ?? '', cod: empresa.cod }, asignaciones);
   const lista: EmpresaParaCrear[] = [];
   const agregar = (empresa: { servidor: string | null; cod: string; nombre: string }, porDefecto: boolean) => {
     const clave = `${empresa.servidor ?? ''}|${empresa.cod}`;
     if (lista.some((fila) => fila.clave === clave)) return;
-    const sedeId = sedeDeEmpresa(empresa, sedes) ?? persona.sedeId;
+    // La de la sesión siempre está (con ella entró); sin empresa propia en el sistema, queda en la de la persona.
+    const sedeId = sedeDe(empresa) ?? (porDefecto ? persona.sedeId : null);
     if (!sedeId) return;
-    lista.push({
-      clave,
-      sedeId,
-      nombre: empresa.nombre,
-      servidor: empresa.servidor,
-      cod: empresa.cod,
-      codigoEsculapio: empresa.cod,
-      porDefecto,
-    });
+    lista.push(comoEmpresa(empresa, sedeId, porDefecto));
   };
-  if (deLaSesion) agregar(deLaSesion, true);
+  if (deLaSesion && asignada(deLaSesion)) agregar(deLaSesion, true);
   // Las que la persona tiene en el servidor con el que entró, y después las que el administrador le asignó.
-  for (const empresa of disponibles) agregar(empresa, false);
-  for (const empresa of asignadas) agregar(empresa, false);
-  if (lista.length === 0 && persona.rol === 'TECNICO') return sedes.filter((sede) => !sede.esExterna).map(comoSede);
+  for (const empresa of [...disponibles, ...asignadas]) {
+    if (permitida(empresa) && asignada(empresa)) agregar(empresa, false);
+  }
+  // Sin lista oficial (instalación nueva), el técnico sin empresas ve las sedes; con lista, solo las suyas.
+  if (lista.length === 0 && persona.rol === 'TECNICO' && !hayLista) return delGrupo.map(comoSede);
   return lista;
 }
 
@@ -224,5 +275,11 @@ export function empresaDelTicket(
     if (!propia) return null;
     return { servidor: propia.servidor, cod: (propia.cod ?? propia.codigoEsculapio)!, nombre: propia.nombre };
   }
+  // Con una sola empresa no se pregunta: si no es la de la sesión (le cambiaron las asignadas), vale la permitida.
+  const deSesionVale =
+    deLaSesion &&
+    permitidas.some((fila) => fila.cod === deLaSesion.cod && (!deLaSesion.servidor || fila.servidor === deLaSesion.servidor));
+  const unica = permitidas.length === 1 ? permitidas[0]! : null;
+  if (!deSesionVale && unica?.cod) return { servidor: unica.servidor, cod: unica.cod, nombre: unica.nombre };
   return deLaSesion;
 }

@@ -1,10 +1,12 @@
 import type { Prisma } from '@prisma/client';
 import { SEDE_INEXISTENTE } from '../auth/alcance-empresa';
+import { dePersona } from '../auth/ambito';
 import { dondeTickets, type Principal } from '../auth/reglas-acceso';
 
 /**
  * Qué conversaciones de IA puede ver una persona:
- * - administrador del grupo: todas;
+ * - super administrador: todas;
+ * - administrador del grupo: las de sus sedes;
  * - administrador de una empresa externa: las de su empresa;
  * - técnico: las suyas y las de los tickets que puede ver;
  * - solicitante: las suyas.
@@ -16,6 +18,9 @@ export function dondeConversaciones(persona: Principal): Prisma.ConversacionIaWh
   const sinTicket = { ticketId: null };
 
   if (persona.rol === 'ADMINISTRADOR') {
+    if (persona.alcance && !persona.externa) {
+      return { OR: [{ ...sinTicket, usuario: dePersona(persona.alcance) }, conTicket] };
+    }
     if (!persona.externa) return { OR: [sinTicket, conTicket] };
     const sedeId = persona.sedeId || SEDE_INEXISTENTE;
     return { OR: [{ ...sinTicket, usuario: { externa: true, sedeId } }, conTicket] };

@@ -37,14 +37,24 @@ import {
 import { Type } from "class-transformer";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
-import { sedeDeAlcance, uuidValido } from "../auth/alcance-empresa";
 import {
+  estaEnAlcance,
+  paraFiltro,
+  sedeDeAlcance,
+  uuidValido,
+  type Ambito,
+  type EmpresaCod,
+} from "../auth/alcance-empresa";
+import { deArea, deEquipo, dePersona, deSede } from "../auth/ambito";
+import {
+  buscarCodigo,
   buscarPersona,
   buscarPorNombre,
   buscarSede,
   dondeResponsables,
   esCampoResponsable,
   normalizar,
+  type CodigoSede,
 } from "./coincidencias";
 import { AuthModule } from "../auth/auth.module";
 import { CualquierPermiso, PermisoGuard } from "../auth/permiso.guard";
@@ -164,6 +174,17 @@ class CrearEquipoDinamicoDto {
   @IsUUID()
   sedeId?: string;
 
+  /** Sede de Esculapio (p. ej. Campbell + CCM) cuando la empresa tiene varias. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaServidor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaCod?: string;
+
   @IsOptional()
   @IsUUID()
   responsableId?: string;
@@ -189,6 +210,17 @@ class ConfirmarImportDto {
   @IsOptional()
   @IsUUID()
   sedeId?: string;
+
+  /** Sede de Esculapio (p. ej. Campbell + CCM) cuando la empresa tiene varias. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaServidor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaCod?: string;
 
   @IsOptional()
   @IsUUID()
@@ -219,6 +251,13 @@ type PersonaInventario = {
 type Contexto = {
   esquema: EsquemaCargado;
   sedes: SedeInventario[];
+  /** Sedes de Esculapio que se pueden usar, ya recortadas a las de quien registra. */
+  codigos: CodigoSede[];
+  /** Las demás sedes: si el Excel trae una de estas, la fila no se registra en otra parte. */
+  ajenos: CodigoSede[];
+  /** Verdadero si quien registra solo maneja algunas sedes. */
+  limitado: boolean;
+  gente?: Prisma.UsuarioWhereInput;
   areas: {
     id: string;
     nombre: string;
@@ -241,21 +280,37 @@ function valorTexto(valor: unknown): string {
   return "";
 }
 
+/** La sede de Esculapio que llegó en el formulario, si vino completa. */
+function empresaPedida(entrada: {
+  empresaServidor?: string;
+  empresaCod?: string;
+}): EmpresaCod | undefined {
+  return entrada.empresaServidor && entrada.empresaCod
+    ? { servidor: entrada.empresaServidor, cod: entrada.empresaCod }
+    : undefined;
+}
+
 @Injectable()
 export class InventarioService {
   constructor(private readonly prisma: PrismaService) {}
 
-  empresas(sedeId?: string) {
+  empresas(ambito?: Ambito) {
     return this.prisma.empresa.findMany({
       where: {
         deletedAt: null,
-        ...(sedeId ? { sedes: { some: { id: sedeId } } } : {}),
+        ...(ambito ? { sedes: { some: deSede(ambito) } } : {}),
       },
       orderBy: { nombre: "asc" },
       include: {
-        _count: { select: { esquemas: true, sedes: true, equipos: true } },
+        _count: {
+          select: {
+            esquemas: true,
+            sedes: true,
+            equipos: ambito ? { where: deEquipo(ambito) } : true,
+          },
+        },
         sedes: {
-          where: { deletedAt: null, ...(sedeId ? { id: sedeId } : {}) },
+          where: { deletedAt: null, ...deSede(ambito) },
           select: { id: true, nombre: true },
           orderBy: { nombre: "asc" },
         },
@@ -264,19 +319,53 @@ export class InventarioService {
   }
 
   /** Sedes que se pueden vincular a una empresa de inventario. */
-  sedes() {
-    return this.prisma.sede.findMany({
-      where: { deletedAt: null, activo: true },
-      orderBy: { nombre: "asc" },
+  async sedes(ambito?: Ambito) {
+    const [sedes, codigos] = await Promise.all([
+      this.prisma.sede.findMany({
+        where: { deletedAt: null, activo: true, ...deSede(ambito) },
+        orderBy: { nombre: "asc" },
+        select: {
+          id: true,
+          nombre: true,
+          codigoEsculapio: true,
+          esExterna: true,
+          empresaId: true,
+          empresa: { select: { nombre: true } },
+        },
+      }),
+      this.codigos(ambito),
+    ]);
+    // Cada empresa trae sus sedes de Esculapio (C30, CCM…): el equipo queda en una de ellas.
+    return sedes.map((sede) => ({
+      ...sede,
+      codigos: codigos.filter((codigo) => codigo.sedeId === sede.id),
+    }));
+  }
+
+  /** Sedes de Esculapio en las que se puede registrar un equipo. */
+  private async codigos(ambito?: Ambito): Promise<CodigoSede[]> {
+    const filas = await this.prisma.catalogoEmpresaEsculapio.findMany({
+      where: {
+        sedeId: { not: null },
+        ...(ambito && typeof ambito !== "string"
+          ? { OR: paraFiltro(ambito.empresas) }
+          : {}),
+      },
+      orderBy: { cod: "asc" },
       select: {
-        id: true,
+        servidor: true,
+        cod: true,
         nombre: true,
-        codigoEsculapio: true,
-        esExterna: true,
-        empresaId: true,
-        empresa: { select: { nombre: true } },
+        sede: true,
+        sedeId: true,
+        oficial: true,
       },
     });
+    // Con lista oficial valen solo las de la lista; una sede propia fuera de ella no se le quita a su administrador.
+    const hayLista = filas.some((fila) => fila.oficial);
+    return filas
+      .filter((fila) => !hayLista || fila.oficial)
+      .map(({ oficial: _oficial, ...fila }) => fila);
   }
 
   async guardarSedes(empresaId: string, sedeIds: string[]) {
@@ -365,28 +454,30 @@ export class InventarioService {
     return { empresa, esquema };
   }
 
-  async esquemas(empresaId?: string, sedeId?: string) {
+  async esquemas(empresaId?: string, ambito?: Ambito) {
     return this.prisma.inventarioEsquema.findMany({
       where: {
         deletedAt: null,
         ...(empresaId ? { empresaId } : {}),
-        ...(sedeId ? { empresa: { sedes: { some: { id: sedeId } } } } : {}),
+        ...(ambito ? { empresa: { sedes: { some: deSede(ambito) } } } : {}),
       },
       orderBy: { nombre: "asc" },
       include: {
         empresa: { select: { id: true, codigo: true, nombre: true } },
         campos: { where: { activo: true }, orderBy: { orden: "asc" } },
-        _count: { select: { equipos: true } },
+        _count: {
+          select: { equipos: ambito ? { where: deEquipo(ambito) } : true },
+        },
       },
     });
   }
 
-  async esquema(id: string, sedeId?: string) {
+  async esquema(id: string, ambito?: Ambito) {
     const esquema = await this.prisma.inventarioEsquema.findFirst({
       where: {
         id,
         deletedAt: null,
-        ...(sedeId ? { empresa: { sedes: { some: { id: sedeId } } } } : {}),
+        ...(ambito ? { empresa: { sedes: { some: deSede(ambito) } } } : {}),
       },
       include: {
         empresa: { select: { id: true, codigo: true, nombre: true } },
@@ -535,11 +626,15 @@ export class InventarioService {
     return this.esquema(esquemaId);
   }
 
-  async listarEquipos(empresaId?: string, esquemaId?: string, sedeId?: string) {
+  async listarEquipos(
+    empresaId?: string,
+    esquemaId?: string,
+    ambito?: Ambito,
+  ) {
     return this.prisma.equipo.findMany({
       where: {
         deletedAt: null,
-        ...(sedeId ? { sedeId } : {}),
+        ...deEquipo(ambito),
         ...(empresaId ? { empresaId } : {}),
         ...(esquemaId ? { esquemaId } : {}),
       },
@@ -556,6 +651,7 @@ export class InventarioService {
         atributos: true,
         empresaId: true,
         esquemaId: true,
+        empresaCod: true,
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
         ubicacion: { select: { id: true, nombre: true } },
@@ -566,13 +662,18 @@ export class InventarioService {
     });
   }
 
-  private async contexto(esquema: EsquemaCargado): Promise<Contexto> {
-    const [sedes, areas] = await Promise.all([
+  private async contexto(
+    esquema: EsquemaCargado,
+    ambito?: Ambito,
+  ): Promise<Contexto> {
+    const limite = ambito && typeof ambito !== "string" ? ambito : undefined;
+    const [sedes, areas, codigos] = await Promise.all([
       this.prisma.sede.findMany({
         where: {
           deletedAt: null,
           activo: true,
           OR: [{ empresaId: esquema.empresaId }, { empresaId: null }],
+          ...deSede(limite),
         },
         orderBy: { nombre: "asc" },
         select: {
@@ -585,7 +686,7 @@ export class InventarioService {
         },
       }),
       this.prisma.area.findMany({
-        where: { deletedAt: null, activo: true },
+        where: { deletedAt: null, activo: true, ...deArea(limite) },
         select: {
           id: true,
           nombre: true,
@@ -593,10 +694,18 @@ export class InventarioService {
           sede: { select: { esExterna: true } },
         },
       }),
+      this.codigos(),
     ]);
+    // Solo cuentan las sedes de la empresa de este inventario.
+    const propios = codigos.filter((codigo) => sedes.some((sede) => sede.id === codigo.sedeId));
+    const permitido = (codigo: CodigoSede) => !limite || estaEnAlcance(limite.empresas, codigo);
     return {
       esquema,
       sedes,
+      codigos: propios.filter(permitido),
+      ajenos: codigos.filter((codigo) => !permitido(codigo)),
+      limitado: Boolean(limite),
+      gente: limite ? dePersona(limite.empresas) : undefined,
       areas,
       ubicaciones: new Map(),
       personas: new Map(),
@@ -608,7 +717,7 @@ export class InventarioService {
     let personas = ctx.personas.get(clave);
     if (!personas) {
       personas = await this.prisma.usuario.findMany({
-        where: dondeResponsables(sede),
+        where: { ...dondeResponsables(sede), ...(ctx.gente ?? {}) },
         orderBy: { nombre: "asc" },
         select: {
           id: true,
@@ -687,11 +796,86 @@ export class InventarioService {
     );
   }
 
+  /** La sede de Esculapio del equipo; `null` en empresas externas, que no tienen. */
+  private resolverCodigo(
+    ctx: Contexto,
+    sede: SedeInventario,
+    pedida?: EmpresaCod,
+  ): EmpresaCod | null {
+    const opciones = ctx.codigos.filter((fila) => fila.sedeId === sede.id);
+    const mensaje = (message: string) =>
+      new HttpException(
+        { code: "validation_error", message },
+        HttpStatus.BAD_REQUEST,
+      );
+    if (pedida) {
+      const elegida = opciones.find(
+        (fila) => fila.servidor === pedida.servidor && fila.cod === pedida.cod,
+      );
+      if (!elegida) throw mensaje("No puedes registrar equipos en esa sede.");
+      return elegida;
+    }
+    if (opciones.length === 1) return opciones[0];
+    if (opciones.length > 1) {
+      throw mensaje(
+        `Indica la sede de ${sede.nombre}: ${opciones.map((fila) => fila.cod).join(", ")}.`,
+      );
+    }
+    if (ctx.limitado) throw mensaje("No puedes registrar equipos en esa sede.");
+    return null;
+  }
+
+  /** Dónde queda el equipo: la empresa y, si tiene varias, su sede. */
+  private resolverDestino(
+    ctx: Contexto,
+    texto: string,
+    opciones: {
+      sedeId?: string;
+      empresa?: EmpresaCod;
+      sedeRespaldo?: string;
+      empresaRespaldo?: EmpresaCod;
+    },
+  ): { sede: SedeInventario; empresa: EmpresaCod | null } {
+    const respaldo = () => {
+      const sede = this.resolverSede(ctx, "", opciones.sedeRespaldo);
+      return {
+        sede,
+        empresa: this.resolverCodigo(ctx, sede, opciones.empresaRespaldo),
+      };
+    };
+    if (opciones.sedeId) {
+      const sede = this.resolverSede(ctx, "", opciones.sedeId);
+      return { sede, empresa: this.resolverCodigo(ctx, sede, opciones.empresa) };
+    }
+    const porCodigo = buscarCodigo(ctx.codigos, texto);
+    const suSede = ctx.sedes.find((sede) => sede.id === porCodigo?.sedeId);
+    if (porCodigo && suSede) return { sede: suSede, empresa: porCodigo };
+    if (buscarCodigo(ctx.ajenos, texto)) {
+      throw new HttpException(
+        { code: "validation_error", message: `No manejas la sede «${texto}».` },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    let sede: SedeInventario;
+    try {
+      sede = this.resolverSede(ctx, texto);
+    } catch (error) {
+      if (!opciones.sedeRespaldo) throw error;
+      return respaldo();
+    }
+    // El Excel dice la empresa y la sede de respaldo dice cuál de las suyas.
+    if (opciones.sedeRespaldo === sede.id && opciones.empresaRespaldo)
+      return respaldo();
+    return { sede, empresa: this.resolverCodigo(ctx, sede) };
+  }
+
   private async mapearValoresAEquipo(
     ctx: Contexto,
     valores: Record<string, unknown>,
     opciones: {
       sedeId?: string;
+      empresa?: EmpresaCod;
+      empresaRespaldo?: EmpresaCod;
       sedeRespaldo?: string;
       responsableId?: string;
       importacion?: boolean;
@@ -781,15 +965,11 @@ export class InventarioService {
       );
     }
 
-    let sede: SedeInventario;
-    try {
-      sede = this.resolverSede(ctx, sedeTexto, opciones.sedeId);
-    } catch (error) {
-      if (!opciones.sedeRespaldo) throw error;
-      sede = this.resolverSede(ctx, "", opciones.sedeRespaldo);
-    }
+    const { sede, empresa } = this.resolverDestino(ctx, sedeTexto, opciones);
     if (claveSede && (!sedeTexto || uuidValido(sedeTexto))) {
-      atributos[claveSede] = sede.nombre;
+      atributos[claveSede] = empresa
+        ? `${empresa.cod} - ${sede.nombre}`
+        : sede.nombre;
     }
 
     // Área y ubicación se buscan por nombre; si no existen, el texto queda en los datos del equipo.
@@ -842,6 +1022,8 @@ export class InventarioService {
       modelo: modelo || null,
       estado,
       sedeId: sede.id,
+      empresaServidor: empresa?.servidor ?? null,
+      empresaCod: empresa?.cod ?? null,
       areaId: area?.id ?? null,
       ubicacionId: ubicacion?.id ?? null,
       responsableId: responsable?.id ?? null,
@@ -849,20 +1031,25 @@ export class InventarioService {
     };
   }
 
-  /** Con `soloSede` (personas de una empresa externa) el equipo solo se crea en su empresa. */
-  async crearEquipo(entrada: CrearEquipoDinamicoDto, soloSede?: string) {
-    const esquema = await this.esquema(entrada.esquemaId, soloSede);
-    const ctx = await this.contexto(esquema);
+  /** Con `ambito` el equipo solo se crea en su empresa (externos) o en las sedes que maneja (administrador). */
+  async crearEquipo(entrada: CrearEquipoDinamicoDto, ambito?: Ambito) {
+    const esquema = await this.esquema(entrada.esquemaId, ambito);
+    const ctx = await this.contexto(esquema, ambito);
+    const soloSede = typeof ambito === "string" ? ambito : undefined;
     const data = await this.mapearValoresAEquipo(ctx, entrada.valores, {
       sedeId: soloSede ?? entrada.sedeId,
+      empresa: soloSede ? undefined : empresaPedida(entrada),
       responsableId: entrada.responsableId,
     });
     return this.prisma.equipo.create({ data });
   }
 
-  async responsables(sedeId: string) {
+  async responsables(sedeId: string, empresas?: EmpresaCod[]) {
     const sede = await this.prisma.sede.findFirst({
-      where: { id: sedeId, deletedAt: null },
+      where: {
+        deletedAt: null,
+        ...deSede(empresas ? { empresas, sedeId } : sedeId),
+      },
       select: { id: true, esExterna: true },
     });
     if (!sede) {
@@ -872,7 +1059,10 @@ export class InventarioService {
       );
     }
     const personas = await this.prisma.usuario.findMany({
-      where: dondeResponsables(sede),
+      where: {
+        ...dondeResponsables(sede),
+        ...(empresas ? dePersona(empresas) : {}),
+      },
       orderBy: { nombre: "asc" },
       select: { id: true, nombre: true, sedeId: true, esJefeArea: true },
     });
@@ -886,13 +1076,13 @@ export class InventarioService {
   async asignarResponsable(
     equipoId: string,
     responsableId: string | null | undefined,
-    soloSede?: string,
+    ambito?: Ambito,
   ) {
     const equipo = await this.prisma.equipo.findFirst({
       where: {
         id: equipoId,
         deletedAt: null,
-        ...(soloSede ? { sedeId: soloSede } : {}),
+        ...deEquipo(ambito),
       },
       select: { id: true, sede: { select: { id: true, esExterna: true } } },
     });
@@ -904,7 +1094,13 @@ export class InventarioService {
     }
     if (responsableId) {
       const persona = await this.prisma.usuario.findFirst({
-        where: { id: responsableId, ...dondeResponsables(equipo.sede) },
+        where: {
+          id: responsableId,
+          ...dondeResponsables(equipo.sede),
+          ...(ambito && typeof ambito !== "string"
+            ? dePersona(ambito.empresas)
+            : {}),
+        },
         select: { id: true },
       });
       if (!persona) {
@@ -930,11 +1126,11 @@ export class InventarioService {
     opciones: {
       hoja?: string;
       reemplazarEsquema?: boolean;
-      soloSede?: string;
+      ambito?: Ambito;
     } = {},
   ) {
-    // Personas de una empresa externa solo previsualizan esquemas de su empresa.
-    if (opciones.soloSede) await this.esquema(esquemaId, opciones.soloSede);
+    // Con límite, solo se previsualizan esquemas de sus empresas.
+    if (opciones.ambito) await this.esquema(esquemaId, opciones.ambito);
     let leido;
     try {
       leido = leerInventarioExcel(buffer, opciones.hoja);
@@ -1012,15 +1208,16 @@ export class InventarioService {
   }
 
   /**
-   * `soloSede`: personas de una empresa externa solo importan a su empresa.
+   * `ambito`: personas externas solo importan a su empresa y un administrador, a las sedes que maneja.
    * `puedeGuardarMapeo`: guardar el mapeo cambia el esquema para todos, por eso es solo de quien edita catálogos.
    */
   async confirmarImportacion(
     entrada: ConfirmarImportDto,
-    soloSede?: string,
+    ambito?: Ambito,
     puedeGuardarMapeo = true,
   ) {
-    const esquema = await this.esquema(entrada.esquemaId, soloSede);
+    const soloSede = typeof ambito === "string" ? ambito : undefined;
+    const esquema = await this.esquema(entrada.esquemaId, ambito);
     if (entrada.guardarMapeo && puedeGuardarMapeo) {
       await this.prisma.inventarioEsquema.update({
         where: { id: esquema.id },
@@ -1030,8 +1227,12 @@ export class InventarioService {
     const creados: string[] = [];
     const errores: { fila: number; mensaje: string }[] = [];
     if (!entrada.filas.length) return { creados: 0, errores };
-    const ctx = await this.contexto(esquema);
-    if (entrada.sedeId && !soloSede) this.resolverSede(ctx, "", entrada.sedeId);
+    const ctx = await this.contexto(esquema, ambito);
+    const empresaRespaldo = empresaPedida(entrada);
+    if (entrada.sedeId && !soloSede) {
+      const sede = this.resolverSede(ctx, "", entrada.sedeId);
+      if (empresaRespaldo) this.resolverCodigo(ctx, sede, empresaRespaldo);
+    }
     const columnaResponsable = Object.keys(entrada.filas[0] ?? {}).find(
       (encabezado) =>
         esCampoResponsable({ clave: slugify(encabezado), etiqueta: encabezado }),
@@ -1048,6 +1249,7 @@ export class InventarioService {
         const data = await this.mapearValoresAEquipo(ctx, valores, {
           sedeId: soloSede,
           sedeRespaldo: soloSede ? undefined : entrada.sedeId,
+          empresaRespaldo: soloSede ? undefined : empresaRespaldo,
           responsableId: entrada.responsableId,
           importacion: true,
           responsableTexto: columnaResponsable
@@ -1128,7 +1330,7 @@ export class InventarioController {
     const usuario = peticion.usuario!;
     return this.inventario.esquema(
       id,
-      usuario.externa ? sedeDeAlcance(usuario) : undefined,
+      sedeDeAlcance(usuario),
     );
   }
 
@@ -1171,18 +1373,14 @@ export class InventarioController {
     const usuario = peticion.usuario!;
     return this.inventario.crearEquipo(
       cuerpo,
-      usuario.externa ? sedeDeAlcance(usuario) : undefined,
+      sedeDeAlcance(usuario),
     );
   }
 
   @Get("sedes")
   @CualquierPermiso("catalogos.editar", "preventivo.ejecutar")
   async sedes(@Req() peticion: Request) {
-    const usuario = peticion.usuario!;
-    const sedes = await this.inventario.sedes();
-    return usuario.externa
-      ? sedes.filter((sede) => sede.id === sedeDeAlcance(usuario))
-      : sedes;
+    return this.inventario.sedes(sedeDeAlcance(peticion.usuario!));
   }
 
   @Put("empresas/:id/sedes")
@@ -1197,14 +1395,18 @@ export class InventarioController {
   @Get("responsables")
   @CualquierPermiso("catalogos.editar", "preventivo.ejecutar")
   responsables(@Req() peticion: Request, @Query("sede") sede?: string) {
-    const sedeId = sedeDeAlcance(peticion.usuario!, sede);
+    const ambito = sedeDeAlcance(peticion.usuario!, sede);
+    const sedeId = typeof ambito === "string" ? ambito : ambito?.sedeId;
     if (!sedeId) {
       throw new HttpException(
         { code: "validation_error", message: "Elige la sede." },
         HttpStatus.BAD_REQUEST,
       );
     }
-    return this.inventario.responsables(sedeId);
+    return this.inventario.responsables(
+      sedeId,
+      typeof ambito === "string" ? undefined : ambito?.empresas,
+    );
   }
 
   @Patch("equipos/:id/responsable")
@@ -1218,7 +1420,7 @@ export class InventarioController {
     return this.inventario.asignarResponsable(
       id,
       cuerpo.responsableId,
-      usuario.externa ? sedeDeAlcance(usuario) : undefined,
+      sedeDeAlcance(usuario),
     );
   }
 
@@ -1279,9 +1481,7 @@ export class InventarioController {
       {
         hoja: cuerpo.hoja,
         reemplazarEsquema: reemplazar,
-        soloSede: peticion.usuario!.externa
-          ? sedeDeAlcance(peticion.usuario!)
-          : undefined,
+        ambito: sedeDeAlcance(peticion.usuario!),
       },
     );
   }
@@ -1292,7 +1492,7 @@ export class InventarioController {
     const usuario = peticion.usuario!;
     return this.inventario.confirmarImportacion(
       cuerpo,
-      usuario.externa ? sedeDeAlcance(usuario) : undefined,
+      sedeDeAlcance(usuario),
       usuario.permisos.includes("catalogos.editar"),
     );
   }

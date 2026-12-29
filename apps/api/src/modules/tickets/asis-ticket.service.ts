@@ -1,3 +1,4 @@
+import { empresaDe } from '../auth/alcance-empresa';
 import { HttpException, HttpStatus, Inject, Injectable } from '@nestjs/common';
 import type { LlmProvider, MensajeLlm, ParteMensaje } from '../../adapters/contratos';
 import { LLM } from '../../adapters/adaptadores.module';
@@ -41,6 +42,8 @@ type TicketAsis = {
   responsableId: string | null;
   solicitanteId: string;
   sedeId: string | null;
+  empresaServidor: string | null;
+  empresaCod: string | null;
   solicitante: { nombre: string };
 };
 
@@ -332,6 +335,8 @@ export class AsisTicketService {
         responsableId: true,
         solicitanteId: true,
         sedeId: true,
+        empresaServidor: true,
+        empresaCod: true,
         fechaCreacion: true,
         solicitante: { select: { nombre: true } },
         mensajes: { orderBy: { fecha: 'desc' }, take: 1, select: { autorTipo: true, fecha: true } },
@@ -449,7 +454,7 @@ export class AsisTicketService {
   }
 
   private async avisarAdministradores(ticket: TicketAsis, titulo: string, cuerpo?: string): Promise<void> {
-    const admins = await this.avisos.idsAdministradores([ticket.solicitanteId], ticket.sedeId);
+    const admins = await this.avisos.idsAdministradores([ticket.solicitanteId], ticket.sedeId, empresaDe(ticket));
     await this.avisos
       .avisar({
         evento: 'tecnico_solicitado',
@@ -501,6 +506,8 @@ export class AsisTicketService {
         responsableId: true,
         solicitanteId: true,
         sedeId: true,
+        empresaServidor: true,
+        empresaCod: true,
         solicitante: { select: { nombre: true } },
       },
     });

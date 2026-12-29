@@ -17,10 +17,13 @@ import { ENTORNO } from '../../config/entorno.token';
 import type { Entorno } from '../../config/entorno';
 import { describirError, registrar } from '../../common/log/registro';
 import { esNombrePersonaValido, nombreCompleto, normalizarNombre, permisosSegunOrigen } from '@sis/shared';
-import { liberarCasosDe } from './liberar-casos';
+import { liberarCasosDe, type AvisoCasosLiberados } from './liberar-casos';
 import { normalizarNombresExistentes } from './nombres-existentes';
 import { sincronizarPermisos } from './sincronizar-permisos';
+import { esSuperAdministrador, sincronizarSuperAdministradores } from './super-admin';
+import { alcanceDeAdministrador, type EmpresaCod } from './alcance-empresa';
 import { ColaService } from '../cola/cola.service';
+import { sedeDeEmpresa } from '../tickets/empresa-atencion';
 import { PrismaService } from '../../prisma/prisma.service';
 import { codigoSeis, crearPkce, hashToken, tokenOpaco } from './cripto';
 import {
@@ -69,6 +72,8 @@ export class AuthService implements OnApplicationBootstrap {
     nombre: string;
     usuarioEsculapio: string | null;
     sedeId: string | null;
+    /** Sede de Esculapio con la que entró: decide a qué administrador se avisa. */
+    empresa?: EmpresaCod;
     porAprobar?: boolean;
   }) => void;
 
@@ -77,7 +82,7 @@ export class AuthService implements OnApplicationBootstrap {
 
   /** Lo registra el módulo de notificaciones: una persona de empresa externa pidió un enlace nuevo. */
   /** Se llama cuando una persona deja sus casos abiertos sin responsable (baja o cambio de rol). */
-  alLiberarCasos?: (datos: { persona: string; numeros: string[]; actorId: string; sedeId: string | null }) => void;
+  alLiberarCasos?: AvisoCasosLiberados;
   alPedirEnlaceExterno?: (cuenta: {
     id: string;
     nombre: string;
@@ -101,9 +106,17 @@ export class AuthService implements OnApplicationBootstrap {
     } catch (error) {
       registrar(
         'warn',
-        'No se pudieron sincronizar los permisos de los roles. Si falta un botón (por ejemplo, borrar tickets), reinicia el servicio.',
+        'No se pudieron sincronizar los permisos de los roles. Si falta un botón (por ejemplo, cancelar tickets), reinicia el servicio.',
         { evento: 'permisos_sincronizados_fallo', causa: describirError(error) },
       );
+    }
+    try {
+      await sincronizarSuperAdministradores(this.prisma);
+    } catch (error) {
+      registrar('warn', 'No se pudo revisar la lista de super administradores. Se reintenta en el próximo arranque.', {
+        evento: 'super_administradores_fallo',
+        causa: describirError(error),
+      });
     }
     try {
       const cambiados = await normalizarNombresExistentes(this.prisma);
@@ -285,27 +298,13 @@ export class AuthService implements OnApplicationBootstrap {
         (empresa) => empresa.cod === entrada.empresa && (!entrada.servidor || empresa.servidor === entrada.servidor),
       );
       const nombreSede = elegida?.nombre?.trim() || elegida?.sede?.trim() || entrada.empresa;
-      let sede = await this.prisma.sede.findFirst({
-        where: {
-          deletedAt: null,
-          esExterna: false,
-          OR: [
-            { codigoEsculapio: entrada.empresa },
-            { nombre: { equals: nombreSede, mode: 'insensitive' } },
-            ...(elegida?.sede?.trim()
-              ? [{ nombre: { equals: elegida.sede.trim(), mode: 'insensitive' as const } }]
-              : []),
-          ],
-        },
+      const servidorElegido = elegida?.servidor ?? previa.servidorEsculapio ?? '';
+      const sede = await this.sedeDelIngreso({
+        servidor: servidorElegido,
+        cod: entrada.empresa,
+        nombre: nombreSede,
+        sedeComercial: elegida?.sede,
       });
-      if (!sede) {
-        sede = await this.prisma.sede.create({
-          data: {
-            nombre: nombreSede,
-            codigoEsculapio: entrada.empresa,
-          },
-        });
-      }
       const tieneUbicacion = await this.prisma.ubicacion.findFirst({
         where: { sedeId: sede.id, deletedAt: null },
         select: { id: true },
@@ -320,10 +319,12 @@ export class AuthService implements OnApplicationBootstrap {
       }
       const usuario = await this.buscarOCrearEsculapio({
         usuario: previa.usuarioEsculapio ?? '',
-        servidor: elegida?.servidor ?? previa.servidorEsculapio ?? '',
+        servidor: servidorElegido,
         nombre: previa.nombre ?? previa.usuarioEsculapio ?? 'Colaborador',
         sedeId: sede.id,
+        empresa: { servidor: servidorElegido, cod: entrada.empresa },
       });
+      await this.anotarIngreso(usuario.id, { servidor: servidorElegido, cod: entrada.empresa });
       if (usuario.sedeId !== sede.id) {
         await this.prisma.usuario.update({ where: { id: usuario.id }, data: { sedeId: sede.id } });
       }
@@ -370,6 +371,59 @@ export class AuthService implements OnApplicationBootstrap {
     return tieneLimites(asignaciones) ? asignaciones : null;
   }
 
+  /**
+   * Empresa del sistema (sede) de la empresa de Esculapio elegida al ingresar. Se busca por servidor y código:
+   * el código solo no alcanza («CM» es una empresa distinta en cada servidor). Si no existe, se crea.
+   */
+  private async sedeDelIngreso(empresa: {
+    servidor: string;
+    cod: string;
+    nombre: string;
+    sedeComercial?: string | null;
+  }): Promise<{ id: string }> {
+    const donde = { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } };
+    const [sedes, fila] = await Promise.all([
+      this.prisma.sede.findMany({
+        where: { deletedAt: null, esExterna: false },
+        orderBy: { createdAt: 'asc' },
+        select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
+      }),
+      this.prisma.catalogoEmpresaEsculapio.findUnique({ where: donde, select: { sedeId: true } }),
+    ]);
+    const comercial = empresa.sedeComercial?.trim();
+    const conocida =
+      sedeDeEmpresa({ cod: empresa.cod, nombre: empresa.nombre, sedeId: fila?.sedeId }, sedes) ??
+      (comercial ? sedeDeEmpresa({ cod: empresa.cod, nombre: comercial }, sedes) : null);
+    const sede = conocida
+      ? { id: conocida }
+      : await this.prisma.sede.create({
+          data: { nombre: empresa.nombre, codigoEsculapio: empresa.cod },
+          select: { id: true },
+        });
+    if (fila && fila.sedeId !== sede.id) {
+      await this.prisma.catalogoEmpresaEsculapio.update({ where: donde, data: { sedeId: sede.id } });
+    }
+    return sede;
+  }
+
+  /** Recuerda con qué sedes ha entrado la persona: así la ve el administrador de cada una. */
+  private async anotarIngreso(usuarioId: string, empresa: EmpresaCod): Promise<void> {
+    if (!empresa.servidor) return;
+    try {
+      await this.prisma.usuarioEmpresaIngreso.upsert({
+        where: { usuarioId_servidor_cod: { usuarioId, servidor: empresa.servidor, cod: empresa.cod } },
+        update: { ultimo: new Date() },
+        create: { usuarioId, servidor: empresa.servidor, cod: empresa.cod },
+      });
+    } catch (error) {
+      registrar('warn', 'No se pudo anotar con qué sede entró la persona. Su administrador podría no verla.', {
+        evento: 'ingreso_sede_fallo',
+        usuario: usuarioId,
+        causa: describirError(error).mensaje,
+      });
+    }
+  }
+
   /** Guarda las empresas que Esculapio devolvió, para que el administrador las pueda elegir. */
   private async guardarCatalogo(empresas: EmpresaConServidor[]): Promise<void> {
     const validas = empresas.filter((empresa) => empresa.cod?.trim() && empresa.servidor?.trim());
@@ -381,7 +435,8 @@ export class AuthService implements OnApplicationBootstrap {
             where: { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } },
             update: {
               nombre: empresa.nombre?.trim() || empresa.cod,
-              sede: empresa.sede?.trim() || null,
+              // Si Esculapio no manda la sede, se conserva la de la lista oficial.
+              sede: empresa.sede?.trim() || undefined,
               vistoEn: new Date(),
             },
             create: {
@@ -732,6 +787,8 @@ export class AuthService implements OnApplicationBootstrap {
               area: true,
               tipoPersonal: true,
               niveles: true,
+              servidoresAsignados: { select: { servidor: true } },
+              empresasAsignadas: { select: { servidor: true, empresaCod: true } },
             },
           },
         },
@@ -766,6 +823,9 @@ export class AuthService implements OnApplicationBootstrap {
         apellidos: usuario.apellidos,
         faltaNombre: !usuario.nombreConfirmado,
         externa: usuario.externa,
+        superAdmin: usuario.superAdmin && !usuario.externa,
+        // Se calcula en cada petición: si le quitan una sede, deja de verla aunque tenga la sesión abierta.
+        alcance: await this.alcanceDe(usuario, empresaElegida?.cod ?? null),
         debeCambiarClave: usuario.debeCambiarClave,
         rol: usuario.rol,
         sedeId: usuario.sedeId,
@@ -784,6 +844,7 @@ export class AuthService implements OnApplicationBootstrap {
         permisos: permisosSegunOrigen(
           permisos.map((fila) => fila.permiso),
           usuario.externa,
+          usuario.superAdmin,
         ),
         celularVerificado: usuario.celularVerificado,
         correoNotificaciones: usuario.correoNotificaciones,
@@ -796,6 +857,20 @@ export class AuthService implements OnApplicationBootstrap {
         faltaPerfil: false,
       };
     });
+  }
+
+  /** Sedes que maneja un administrador del grupo (nulo = sin límite: super administrador u otro rol). */
+  private async alcanceDe(
+    usuario: Parameters<typeof alcanceDeAdministrador>[0] & { servidorEsculapio: string | null },
+    cod: string | null,
+  ): Promise<EmpresaCod[] | null> {
+    const porServidor = Boolean(usuario.servidoresAsignados?.length && !usuario.empresasAsignadas?.length);
+    const limitado = usuario.rol === 'ADMINISTRADOR' && !usuario.externa && !usuario.superAdmin;
+    const catalogo =
+      limitado && porServidor
+        ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true } })
+        : [];
+    return alcanceDeAdministrador(usuario, { servidor: usuario.servidorEsculapio, cod }, catalogo);
   }
 
   /** Empresa de Esculapio con la que se abrió la sesión (código y nombre tal como las dio el servidor). */
@@ -1056,6 +1131,7 @@ export class AuthService implements OnApplicationBootstrap {
     servidor: string;
     nombre: string;
     sedeId: string | null;
+    empresa?: EmpresaCod;
   }) {
     const alias = entrada.usuario.trim();
     // Un usuario existe una sola vez (sin importar mayúsculas ni servidor): si ya está, se carga ese mismo registro.
@@ -1084,7 +1160,9 @@ export class AuthService implements OnApplicationBootstrap {
           nombre: normalizarNombre(entrada.nombre),
           usuarioEsculapio: alias,
           servidorEsculapio: entrada.servidor,
-          rol: 'SOLICITANTE',
+          ...(esSuperAdministrador(alias)
+            ? { rol: 'ADMINISTRADOR' as const, superAdmin: true, rolAsignadoEn: new Date() }
+            : { rol: 'SOLICITANTE' as const }),
           estadoAprobacion: 'APROBADO',
           tipoPersonalId: await this.tipoPorDefecto(),
           sedeId: entrada.sedeId,
@@ -1096,6 +1174,7 @@ export class AuthService implements OnApplicationBootstrap {
           nombre: creado.nombre,
           usuarioEsculapio: creado.usuarioEsculapio,
           sedeId: creado.sedeId,
+          empresa: entrada.empresa,
         });
       } catch {
         // El aviso a los administradores nunca debe impedir el ingreso.

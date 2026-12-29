@@ -269,6 +269,12 @@
   max-width: 100%;
 }
 
+@media (max-width: 640px) {
+  :root .usuarios-buscador {
+    flex-basis: 100%;
+  }
+}
+
 /* ————— Botones: el texto siempre cabe ————— */
 :root .ant-btn {
   white-space: nowrap;

@@ -1,3 +1,4 @@
+import { PersonasService } from './personas.service';
 import { UsuariosController } from './usuarios.controller';
 
 type Llamada = { donde?: Record<string, unknown>; data?: Record<string, unknown> };
@@ -7,7 +8,7 @@ function armar(filas: Record<string, unknown>[] = []) {
   const prisma = {
     usuario: {
       findMany: async (args: { where: Record<string, unknown> }) => {
-        llamadas.donde = args.where;
+        llamadas.donde = Object.assign({}, ...(args.where.AND as Record<string, unknown>[]));
         return filas;
       },
       findUnique: async () => ({
@@ -27,29 +28,29 @@ function armar(filas: Record<string, unknown>[] = []) {
     historial: { create: async () => ({}) },
     $transaction: async () => [],
   };
-  const controlador = new UsuariosController({} as never, prisma as never, {} as never);
+  const controlador = new UsuariosController({} as never, prisma as never, {} as never, new PersonasService(prisma as never, {} as never));
   return { controlador, llamadas };
 }
 
 const ID_OTRA = '11111111-1111-4111-8111-111111111111';
-const ADMIN = { usuario: { id: '22222222-2222-4222-8222-222222222222' } } as never;
+const ADMIN = { usuario: { id: '22222222-2222-4222-8222-222222222222', superAdmin: true } } as never;
 
 describe('lista de usuarios', () => {
   it('por defecto muestra solo las personas activas', async () => {
     const { controlador, llamadas } = armar();
-    await controlador.listar();
+    await controlador.listar(ADMIN);
     expect(llamadas.donde).toMatchObject({ activo: true, deletedAt: null });
   });
 
   it('«inactivos» trae a quien está desactivado o dado de baja', async () => {
     const { controlador, llamadas } = armar();
-    await controlador.listar(undefined, undefined, 'inactivos');
+    await controlador.listar(ADMIN, undefined, undefined, 'inactivos');
     expect(llamadas.donde).toMatchObject({ OR: [{ activo: false }, { deletedAt: { not: null } }] });
   });
 
   it('«todos» no filtra por estado', async () => {
     const { controlador, llamadas } = armar();
-    await controlador.listar(undefined, undefined, 'todos');
+    await controlador.listar(ADMIN, undefined, undefined, 'todos');
     expect(llamadas.donde).not.toHaveProperty('activo');
     expect(llamadas.donde).not.toHaveProperty('deletedAt');
   });
@@ -59,7 +60,7 @@ describe('lista de usuarios', () => {
       { id: 'a', activo: true, deletedAt: new Date() },
       { id: 'b', activo: true, deletedAt: null },
     ]);
-    const lista = await controlador.listar(undefined, undefined, 'todos');
+    const lista = await controlador.listar(ADMIN, undefined, undefined, 'todos');
     expect(lista.map((fila) => fila.activo)).toEqual([false, true]);
     expect(lista[0]).not.toHaveProperty('deletedAt');
   });
@@ -126,7 +127,7 @@ describe('un técnico que deja de atender', () => {
       $transaction: async () => [],
     };
     const auth = { alLiberarCasos: (datos: { persona: string; numeros: string[] }) => avisos.push(datos) };
-    const controlador = new UsuariosController(auth as never, prisma as never, {} as never);
+    const controlador = new UsuariosController(auth as never, prisma as never, {} as never, new PersonasService(prisma as never, {} as never));
     return { controlador, cambios, historial, avisos };
   }
 
@@ -138,7 +139,9 @@ describe('un técnico que deja de atender', () => {
       { id: 't2', data: { responsableId: null, estado: 'EN_PROCESO' } },
     ]);
     expect(historial.filter((fila) => fila.tipo === 'liberacion')).toHaveLength(2);
-    expect(avisos).toEqual([{ persona: 'Luis', numeros: ['TK-1', 'TK-2'], actorId: expect.any(String), sedeId: null }]);
+    expect(avisos).toEqual([
+      expect.objectContaining({ persona: 'Luis', numeros: ['TK-1', 'TK-2'], actorId: expect.any(String), sedeId: null }),
+    ]);
   });
 
   it('si solo cambia de datos que no son la baja, no toca sus casos', async () => {

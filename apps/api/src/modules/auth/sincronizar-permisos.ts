@@ -11,7 +11,7 @@ type PrismaPermisos = {
 
 /**
  * Los permisos de cada rol viven en la base (tabla roles_permisos), pero solo se cargaban con la base vacía.
- * Así, un permiso nuevo del código (por ejemplo «tickets.borrar») no le llegaba a un sistema ya en uso y la
+ * Así, un permiso nuevo del código (por ejemplo «tickets.cancelar») no le llegaba a un sistema ya en uso y la
  * pantalla no mostraba el botón. Al arrancar se agregan los que falten. Nunca se quita ninguno.
  * Devuelve cuántos permisos se agregaron.
  */

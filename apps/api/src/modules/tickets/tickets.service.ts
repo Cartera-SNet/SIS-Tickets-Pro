@@ -25,7 +25,15 @@ import {
 } from './bandeja';
 import { validarAsignacionPorNivel, validarEscalamiento, type Nivel } from './escalamiento';
 import { debeCerrarSinConfirmacion, estaPorVencer } from './vigilancia';
-import { SEDE_INEXISTENTE, dondeEmpresaCod, sedeDeAlcance, uuidValido } from '../auth/alcance-empresa';
+import {
+  SEDE_INEXISTENTE,
+  alcanceDeAdministrador,
+  dondeEmpresaCod,
+  empresaDe,
+  sedeDeAlcance,
+  uuidValido,
+} from '../auth/alcance-empresa';
+import { deEquipo, dePersona, deTicket } from '../auth/ambito';
 import {
   type EmpresaParaCrear,
   elegirEmpresa,
@@ -117,8 +125,11 @@ export class TicketsService {
     const alcance = dondeTickets(principal) as Prisma.TicketWhereInput;
     const texto = filtros.q?.trim().slice(0, 100);
     // El filtro de empresa solo puede achicar lo que la persona ve, nunca ampliarlo.
-    const sede = sedeDeAlcance(principal, filtros.sedeId);
+    const ambito = sedeDeAlcance(principal, filtros.sedeId);
+    const sede = typeof ambito === 'string' ? ambito : ambito?.sedeId;
     const estado = estadoValido(filtros.estado);
+    // Un caso cancelado deja de verse: solo lo encuentra un administrador que filtre por ese estado.
+    const cancelados = principal.rol === 'ADMINISTRADOR' && estado === 'CANCELADO';
     const categoriaId = uuidValido(filtros.categoriaId);
     const nivel = ['N1', 'N2', 'N3'].includes(filtros.nivel ?? '') ? (filtros.nivel as Nivel) : undefined;
     const canal =
@@ -130,7 +141,11 @@ export class TicketsService {
       ...(nivel ? { nivel } : {}),
       ...(estado ? { estado } : {}),
       ...(sede ? { sedeId: sede } : {}),
-      ...(empresa ? { AND: [...(Array.isArray(alcance.AND) ? alcance.AND : []), empresa] } : {}),
+      AND: [
+        ...(Array.isArray(alcance.AND) ? alcance.AND : []),
+        ...(cancelados ? [] : [{ estado: { not: 'CANCELADO' as const } }]),
+        ...(empresa ? [empresa] : []),
+      ],
       ...(canal ? { canalOrigen: canal } : {}),
       ...(texto
         ? {
@@ -352,6 +367,22 @@ export class TicketsService {
       { servidor: entrada.empresaServidor, cod: entrada.empresaCod, sedeId: entrada.sedeId },
       empresaSesion,
     );
+    // Quien puede abrir para varias empresas y entró con otra tiene que elegir una de las suyas.
+    const conCodigo = permitidas.filter((fila) => fila.cod);
+    const esPermitida =
+      !empresaTicket ||
+      conCodigo.length === 0 ||
+      permitidas.some(
+        (fila) =>
+          (fila.cod ?? fila.codigoEsculapio) === empresaTicket.cod &&
+          (!fila.servidor || !empresaTicket.servidor || fila.servidor === empresaTicket.servidor),
+      );
+    if (!esPermitida) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Elige la empresa del ticket.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const sedeDeLaEmpresa = empresaTicket
       ? permitidas.find(
           (fila) => fila.cod === empresaTicket.cod && (fila.servidor ?? '') === (empresaTicket.servidor ?? ''),
@@ -531,6 +562,8 @@ export class TicketsService {
         nivel: ticket.nivel,
         canal: ticket.canalOrigen,
         sedeId: ticket.sedeId,
+        empresaServidor: ticket.empresaServidor,
+        empresaCod: ticket.empresaCod,
         prioridad: codigo,
       };
     });
@@ -552,7 +585,7 @@ export class TicketsService {
     };
     // La bandeja de los administradores se refresca en vivo (no es un aviso, no suena ni queda en la campana).
     // Solo lo reciben quien lo creó y los administradores que pueden verlo.
-    const destinos = new Set([solicitanteId, ...(await this.avisos.idsAdministradores([], creado.sedeId))]);
+    const destinos = new Set([solicitanteId, ...(await this.avisos.idsAdministradores([], creado.sedeId, empresaDe(creado)))]);
     for (const destino of destinos) {
       this.tiempo.emitir(destino, 'ticket:creado', payloadBandeja);
     }
@@ -570,6 +603,7 @@ export class TicketsService {
       select: {
         rol: true,
         externa: true,
+        superAdmin: true,
         sedeId: true,
         servidoresAsignados: { select: { servidor: true } },
         empresasAsignadas: { select: { servidor: true, empresaCod: true } },
@@ -581,16 +615,14 @@ export class TicketsService {
       orderBy: { nombre: 'asc' },
       select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
     });
-    const esAdmin = persona.rol === 'ADMINISTRADOR' && !persona.externa;
-    const catalogo =
-      esAdmin || persona.servidoresAsignados.length || persona.empresasAsignadas.length
-        ? await this.prisma.catalogoEmpresaEsculapio.findMany({
-            orderBy: [{ servidor: 'asc' }, { cod: 'asc' }],
-            select: { servidor: true, cod: true, nombre: true },
-          })
-        : [];
+    if (persona.externa) return [];
+    const catalogo = await this.prisma.catalogoEmpresaEsculapio.findMany({
+      orderBy: [{ servidor: 'asc' }, { cod: 'asc' }],
+      select: { servidor: true, cod: true, nombre: true, sede: true, sedeId: true, oficial: true },
+    });
     const asignadas = empresasDeAtencion(persona, catalogo);
-    return empresasParaCrear(persona, sedes, asignadas, empresaSesion, disponibles, esAdmin ? catalogo : []);
+    const alcance = alcanceDeAdministrador(persona, empresaSesion, catalogo);
+    return empresasParaCrear({ ...persona, alcance }, sedes, asignadas, empresaSesion, disponibles, catalogo);
   }
 
   async cambiarEstado(
@@ -608,6 +640,13 @@ export class TicketsService {
     });
     if (!ticket) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró el ticket.' }, HttpStatus.NOT_FOUND);
+    }
+    // Cancelar pide motivo y solo lo hace un administrador: tiene su propio camino.
+    if (destino === 'CANCELADO') {
+      throw new HttpException(
+        { code: 'conflict', message: 'Para cancelar usa «Cancelar ticket».' },
+        HttpStatus.CONFLICT,
+      );
     }
     // Cerrar, reabrir y firmar tienen su propio camino: aquí solo se gestiona un caso en atención.
     if (!estaEnAtencion(ticket.estado) && ticket.estado !== 'FIRMA_RECHAZADA') {
@@ -815,7 +854,7 @@ export class TicketsService {
     }
     if (!ticket.sedeId) return [];
     return this.prisma.equipo.findMany({
-      where: dondeBuscarEquipos(ticket.sedeId, texto),
+      where: { ...dondeBuscarEquipos(ticket.sedeId, texto), ...deEquipo(sedeDeAlcance(actor)) },
       orderBy: [{ tipo: 'asc' }, { placa: 'asc' }],
       take: 50,
       select: { id: true, tipo: true, placa: true, serial: true, marca: true, modelo: true },
@@ -836,9 +875,15 @@ export class TicketsService {
         HttpStatus.CONFLICT,
       );
     }
+    const limite = sedeDeAlcance(actor);
     const equipo = equipoId
       ? await this.prisma.equipo.findFirst({
-          where: { id: equipoId, sedeId: ticket.sedeId ?? SEDE_INEXISTENTE, deletedAt: null },
+          where: {
+            id: equipoId,
+            sedeId: ticket.sedeId ?? SEDE_INEXISTENTE,
+            deletedAt: null,
+            ...(typeof limite === 'object' ? deEquipo(limite) : {}),
+          },
           select: { id: true, tipo: true, placa: true, serial: true },
         })
       : null;
@@ -868,6 +913,7 @@ export class TicketsService {
 
   async comentar(actor: Principal, ticketId: string, contenido: string) {
     const ticket = await this.detalle(actor, ticketId);
+    this.exigirSinCancelar(ticket.estado);
     const autorTipo =
       actor.rol === 'SOLICITANTE'
         ? 'USUARIO'
@@ -983,6 +1029,13 @@ export class TicketsService {
     return buffer;
   }
 
+  /** En un caso cancelado ya no se escribe ni se adjunta: nadie lo está mirando. */
+  private exigirSinCancelar(estado: string): void {
+    if (estado === 'CANCELADO') {
+      throw new HttpException({ code: 'conflict', message: 'Este ticket fue cancelado.' }, HttpStatus.CONFLICT);
+    }
+  }
+
   private async guardarAdjuntoNeon(
     actor: Principal,
     ticketId: string,
@@ -990,6 +1043,7 @@ export class TicketsService {
     opciones: { mensajeRespuesta?: string } = {},
   ) {
     const ticket = await this.detalle(actor, ticketId);
+    this.exigirSinCancelar(ticket.estado);
     const extension = extname(archivo.originalname).toLowerCase();
     if (!EXTENSIONES.has(extension) || archivo.size <= 0 || archivo.size > MAX_BYTES) {
       throw new HttpException(
@@ -1335,6 +1389,8 @@ export class TicketsService {
         fechaResolucion: true,
         responsableId: true,
         sedeId: true,
+        empresaServidor: true,
+        empresaCod: true,
         historial: { select: { datosNuevos: true } },
         actas: { where: { estado: 'PENDIENTE_DE_FIRMA' }, select: { id: true }, take: 1 },
       },
@@ -1379,7 +1435,7 @@ export class TicketsService {
         // Lo recibe quien tiene el caso; si nadie lo tiene, los administradores.
         const destinos = ticket.responsableId
           ? [ticket.responsableId]
-          : await this.avisos.idsAdministradores([], ticket.sedeId);
+          : await this.avisos.idsAdministradores([], ticket.sedeId, empresaDe(ticket));
         for (const usuarioId of destinos) {
           const evento = `${eventoBase}:${usuarioId}`;
           const existe = await this.prisma.notificacion.findFirst({ where: { evento } });
@@ -1406,7 +1462,7 @@ export class TicketsService {
     const limite = new Date(ahora.getTime() - horas * 3_600_000);
     const olvidados = await this.prisma.ticket.findMany({
       where: { deletedAt: null, ...dondeSinAsignar(), fechaCreacion: { lte: limite } },
-      select: { id: true, numero: true, titulo: true, sedeId: true },
+      select: { id: true, numero: true, titulo: true, sedeId: true, empresaServidor: true, empresaCod: true },
       take: 20,
     });
     if (olvidados.length === 0) return 0;
@@ -1414,7 +1470,7 @@ export class TicketsService {
     for (const ticket of olvidados) {
       await this.avisos.avisar({
         evento: 'sin_asignar_largo',
-        usuarios: await this.avisos.idsAdministradores([], ticket.sedeId),
+        usuarios: await this.avisos.idsAdministradores([], ticket.sedeId, empresaDe(ticket)),
         titulo: `${ticket.numero} sigue sin técnico`,
         cuerpo: `Lleva más de ${horas} horas sin asignar: ${ticket.titulo}.`,
         clave: (destino) => `sin_asignar_largo:${ticket.id}:${dia}:${destino}`,
@@ -1511,11 +1567,13 @@ export class TicketsService {
       );
     }
     exigirTecnicoDeAlcance(actor, ticket, responsable);
+    await this.exigirTecnicoDeSusSedes(actor, responsable.id);
     const catalogo = await this.catalogoSiHaceFalta([responsable]);
     const eleccion = elegirEmpresa(
       empresasDeAtencion(responsable, catalogo),
       entrada.empresa,
       ticket.empresaCod ?? ticket.sede?.codigoEsculapio,
+      ticket.empresaServidor,
     );
     if (!eleccion.ok) {
       throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);
@@ -1628,7 +1686,8 @@ export class TicketsService {
   }
 
   async carga(actor: Principal, sedeElegida?: string) {
-    // El administrador del grupo ve todo; el de una empresa externa, solo lo de su empresa.
+    // El super administrador ve todo; el administrador del grupo, lo de sus sedes; el externo, lo de su empresa.
+    const alcance = actor.externa ? null : actor.alcance;
     const sede =
       actor.rol === 'ADMINISTRADOR' && !actor.externa
         ? undefined
@@ -1637,7 +1696,12 @@ export class TicketsService {
           : actor.sedeId;
     const sedePendientes = sede ?? uuidValido(sedeElegida);
     const pendientes = await this.prisma.ticket.findMany({
-      where: { deletedAt: null, ...dondeSinAsignar(), ...(sedePendientes ? { sedeId: sedePendientes } : {}) },
+      where: {
+        deletedAt: null,
+        ...dondeSinAsignar(),
+        ...(alcance ? deTicket({ empresas: alcance }) : {}),
+        ...(sedePendientes ? { sedeId: sedePendientes } : {}),
+      },
       orderBy: { fechaCreacion: 'asc' },
       select: {
         id: true,
@@ -1663,6 +1727,7 @@ export class TicketsService {
         deletedAt: null,
         rol: 'TECNICO',
         ...(sede ? { sedeId: sede } : {}),
+        ...(alcance ? dePersona(alcance) : {}),
       },
       select: {
         id: true,
@@ -1724,61 +1789,109 @@ export class TicketsService {
     });
   }
 
-  /**
-   * Borra tickets: quedan guardados en la base (solo dejan de verse) y se anota quién lo hizo.
-   * Solo administradores y siempre con la palabra «Confirmar».
-   */
-  async borrar(actor: Principal, ids: string[], confirmacion: string) {
-    if (actor.rol !== 'ADMINISTRADOR') {
+  /** Un administrador que maneja solo algunas sedes asigna entre los técnicos que las atienden. */
+  private async exigirTecnicoDeSusSedes(actor: Principal, responsableId: string): Promise<void> {
+    if (!actor.alcance || actor.externa) return;
+    const suyo = await this.prisma.usuario.count({ where: { id: responsableId, ...dePersona(actor.alcance) } });
+    if (!suyo) {
       throw new HttpException(
-        { code: 'forbidden', message: 'Solo un administrador puede borrar tickets.' },
-        HttpStatus.FORBIDDEN,
-      );
-    }
-    if (confirmacion.trim().toLowerCase() !== 'confirmar') {
-      throw new HttpException(
-        { code: 'validation_error', message: 'Escribe Confirmar para continuar.' },
+        { code: 'validation_error', message: 'Solo puedes asignar a técnicos de tus empresas.' },
         HttpStatus.BAD_REQUEST,
       );
     }
-    const unicos = [...new Set(ids)];
-    const tickets = await this.prisma.ticket.findMany({
-      where: { id: { in: unicos }, deletedAt: null },
-      select: { id: true, numero: true, titulo: true, estado: true, nivel: true, responsableId: true },
-    });
-    if (tickets.length === 0) {
-      return { borrados: 0 };
+  }
+
+  /**
+   * Cancela tickets en curso: conservan su número, quién lo hizo y el motivo, y dejan de verse en las listas.
+   * Los que ya se cerraron o esperan confirmación o firma no se tocan.
+   */
+  async cancelar(actor: Principal, ids: string[], motivoRaw: string) {
+    if (actor.rol !== 'ADMINISTRADOR') {
+      throw new HttpException(
+        { code: 'forbidden', message: 'Solo un administrador puede cancelar tickets.' },
+        HttpStatus.FORBIDDEN,
+      );
     }
+    const motivo = motivoRaw.trim();
+    if (motivo.length < 4) {
+      throw new HttpException({ code: 'validation_error', message: 'Escribe el motivo.' }, HttpStatus.BAD_REQUEST);
+    }
+    const tickets = await this.prisma.ticket.findMany({
+      where: { id: { in: [...new Set(ids)] }, ...(dondeTickets(actor) as Prisma.TicketWhereInput) },
+      select: {
+        id: true,
+        numero: true,
+        titulo: true,
+        estado: true,
+        responsableId: true,
+        solicitanteId: true,
+        asisEstado: true,
+      },
+    });
     const quien = await this.prisma.usuario.findFirst({ where: { id: actor.id }, select: { nombre: true } });
-    const fecha = new Date();
-    await this.prisma.$transaction([
-      this.prisma.ticket.updateMany({
-        where: { id: { in: tickets.map((ticket) => ticket.id) }, deletedAt: null },
-        data: { deletedAt: fecha, borradoPorId: actor.id },
-      }),
-      this.prisma.historial.createMany({
-        data: tickets.map((ticket) => ({
+    const cancelados: string[] = [];
+    for (const ticket of tickets.filter((fila) => estaEnAtencion(fila.estado))) {
+      // Si alguien lo movió mientras tanto, no se cancela.
+      const cambio = await this.prisma.ticket.updateMany({
+        where: { id: ticket.id, estado: ticket.estado },
+        data: {
+          estado: 'CANCELADO',
+          motivoCancelacion: motivo,
+          fechaCierre: new Date(),
+          asisEstado: ticket.asisEstado && ticket.asisEstado !== 'RESUELTO' ? null : undefined,
+        },
+      });
+      if (cambio.count === 0) continue;
+      cancelados.push(ticket.numero);
+      await this.prisma.historial.create({
+        data: {
           ticketId: ticket.id,
           usuarioId: actor.id,
-          tipo: 'ticket_borrado',
-          datosPrevios: {
-            numero: ticket.numero,
-            titulo: ticket.titulo,
-            estado: ticket.estado,
-            nivel: ticket.nivel,
-            responsableId: ticket.responsableId,
+          tipo: 'cancelacion',
+          datosPrevios: { estado: ticket.estado, titulo: ticket.titulo },
+          datosNuevos: {
+            estado: 'CANCELADO',
+            motivo,
+            canceladoPorId: actor.id,
+            canceladoPorNombre: quien?.nombre ?? null,
           },
-          datosNuevos: { borradoPorId: actor.id, borradoPorNombre: quien?.nombre ?? null, fecha: fecha.toISOString() },
-        })),
-      }),
-    ]);
-    registrar('info', 'Tickets borrados.', {
-      evento: 'tickets_borrados',
+        },
+      });
+      const payload = {
+        ticketId: ticket.id,
+        numero: ticket.numero,
+        estado: 'CANCELADO',
+        estadoNombre: ESTADO_TICKET.CANCELADO,
+      };
+      this.tiempo.emitirTicket(ticket.id, 'ticket:estado', payload);
+      const destinos = [ticket.solicitanteId, ticket.responsableId].filter(
+        (id): id is string => Boolean(id) && id !== actor.id,
+      );
+      await this.avisos
+        .avisar({
+          evento: 'ticket_cancelado',
+          usuarios: [...new Set(destinos)],
+          titulo: `${ticket.numero} fue cancelado`,
+          cuerpo: `Motivo: ${motivo.slice(0, 200)}`,
+          clave: (usuarioId) => `cancelado:${ticket.id}:${usuarioId}`,
+          ticketId: ticket.id,
+          enlace: `/tickets/${ticket.id}`,
+        })
+        .catch(() => undefined);
+    }
+    if (cancelados.length === 0) {
+      throw new HttpException(
+        { code: 'conflict', message: 'Solo se cancelan tickets en curso.' },
+        HttpStatus.CONFLICT,
+      );
+    }
+    registrar('info', 'Tickets cancelados.', {
+      evento: 'tickets_cancelados',
       actor: actor.id,
-      cantidad: tickets.length,
-      numeros: tickets.map((ticket) => ticket.numero).slice(0, 50),
+      cantidad: cancelados.length,
+      numeros: cancelados.slice(0, 50),
     });
-    return { borrados: tickets.length };
+    return { cancelados: cancelados.length, omitidos: new Set(ids).size - cancelados.length };
   }
 
   /** Tickets propios abiertos cuyo título no lo escribió la persona (se le pide en un aviso). */
@@ -1875,6 +1988,7 @@ export class TicketsService {
       );
     }
     exigirTecnicoDeAlcance(actor, ticket, responsable);
+    await this.exigirTecnicoDeSusSedes(actor, responsable.id);
     const regla = validarAsignacionPorNivel({
       nivelTicket: ticket.nivel as Nivel,
       rolResponsable: 'TECNICO',
@@ -1888,6 +2002,7 @@ export class TicketsService {
       empresasDeAtencion(responsable, catalogo),
       empresaElegida,
       ticket.empresaCod ?? ticket.sede?.codigoEsculapio,
+      ticket.empresaServidor,
     );
     if (!eleccion.ok) {
       throw new HttpException({ code: 'validation_error', message: eleccion.mensaje }, HttpStatus.BAD_REQUEST);

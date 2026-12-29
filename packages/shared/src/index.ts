@@ -58,8 +58,8 @@ export const PERMISOS = [
   'tickets.escalar',
   'tickets.resolver',
   'tickets.calificar',
-  /** Borrar tickets (queda guardado en la base): solo administradores. */
-  'tickets.borrar',
+  /** Cancelar un ticket en curso, con motivo: solo administradores. */
+  'tickets.cancelar',
   'descartes.revisar',
   'kb.aprobar',
   'actas.firmar',
@@ -67,7 +67,11 @@ export const PERMISOS = [
   'reportes.ver',
   'reportes.globales',
   'catalogos.editar',
+  /** Agregar y quitar áreas (cada administrador, las de sus sedes). */
+  'areas.editar',
   'usuarios.administrar',
+  /** Empresas externas, sus personas y los dominios de correo permitidos. */
+  'externas.administrar',
   /** Administrar las personas de la propia empresa externa (solo la tienen administradores externos). */
   'usuarios.empresa',
   'configuracion.editar',
@@ -83,23 +87,38 @@ export const PERMISOS_POR_ROL: Record<Rol, readonly Permiso[]> = {
 
 /**
  * Permisos que una persona de una empresa externa nunca tiene, aunque su rol sea administrador:
- * la configuración, los usuarios, los catálogos, la base de conocimiento y borrar tickets son del grupo.
+ * la configuración, los usuarios, los catálogos y la base de conocimiento son del grupo.
  */
 export const PERMISOS_SOLO_DEL_GRUPO: readonly Permiso[] = [
   'kb.aprobar',
   'configuracion.editar',
   'catalogos.editar',
+  'areas.editar',
   'usuarios.administrar',
-  'tickets.borrar',
+  'externas.administrar',
   'reportes.globales',
+];
+
+/** Lo que es igual para todas las empresas lo cambia solo el super administrador. */
+export const PERMISOS_SOLO_SUPER: readonly Permiso[] = [
+  'kb.aprobar',
+  'configuracion.editar',
+  'catalogos.editar',
+  'externas.administrar',
 ];
 
 /** Permisos que solo tienen las personas de una empresa externa: las del grupo usan los de «usuarios.administrar». */
 export const PERMISOS_SOLO_EXTERNAS: readonly Permiso[] = ['usuarios.empresa'];
 
-/** Los permisos que de verdad le tocan a la persona según venga del grupo o de una empresa externa. */
-export function permisosSegunOrigen(permisos: readonly string[], externa: boolean): string[] {
-  const quitar = (externa ? PERMISOS_SOLO_DEL_GRUPO : PERMISOS_SOLO_EXTERNAS) as readonly string[];
+/**
+ * Los permisos que de verdad le tocan a la persona según venga del grupo o de una empresa externa, y según sea o no
+ * super administrador. Sin `superAdmin` se quitan los suyos: ante la duda, menos permisos.
+ */
+export function permisosSegunOrigen(permisos: readonly string[], externa: boolean, superAdmin = false): string[] {
+  const quitar: readonly string[] = [
+    ...(externa ? PERMISOS_SOLO_DEL_GRUPO : PERMISOS_SOLO_EXTERNAS),
+    ...(superAdmin && !externa ? [] : PERMISOS_SOLO_SUPER),
+  ];
   return permisos.filter((permiso) => !quitar.includes(permiso));
 }
 

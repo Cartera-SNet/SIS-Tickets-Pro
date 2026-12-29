@@ -5,20 +5,9 @@ import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import { PrismaService } from '../../prisma/prisma.service';
-import type { Principal, RolAcceso } from '../auth/reglas-acceso';
+import { principalDe } from '../auth/reglas-acceso';
 import { AgenteService } from './agente.service';
 import { dondeConversaciones } from './alcance-conversaciones';
-
-function principalDe(peticion: Request): Principal {
-  const usuario = peticion.usuario!;
-  return {
-    id: usuario.id,
-    rol: usuario.rol as RolAcceso,
-    sedeId: usuario.sedeId,
-    niveles: usuario.niveles,
-    externa: usuario.externa,
-  };
-}
 
 @Controller('api/agente')
 @UseGuards(SesionGuard, PermisoGuard)

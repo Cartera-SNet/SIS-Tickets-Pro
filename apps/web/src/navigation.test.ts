@@ -70,6 +70,34 @@ describe('navegación y tema', () => {
   });
 });
 
+describe('administrador del grupo que no es super', () => {
+  const permisos = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], false);
+
+  it('maneja usuarios y áreas, pero no lo que es de todas las empresas', () => {
+    for (const ruta of ['/configuracion', '/configuracion/usuarios', '/configuracion/catalogos', '/reportes']) {
+      expect(rutaPermitida(ruta, permisos)).toBe(true);
+    }
+    for (const ruta of [
+      '/configuracion/matriz',
+      '/configuracion/agente',
+      '/configuracion/plantillas',
+      '/configuracion/historial',
+      '/configuracion/empresas-externas',
+      '/configuracion/dominios',
+      '/conocimiento',
+    ]) {
+      expect(rutaPermitida(ruta, permisos)).toBe(false);
+    }
+  });
+
+  it('el super administrador entra a todas las de configuración', () => {
+    const todos = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], false, true);
+    for (const ruta of ['/configuracion/dominios', '/configuracion/historial', '/configuracion/matriz', '/conocimiento']) {
+      expect(rutaPermitida(ruta, todos)).toBe(true);
+    }
+  });
+});
+
 describe('administrador de una empresa externa', () => {
   const permisos = permisosSegunOrigen([...PERMISOS_POR_ROL.ADMINISTRADOR], true);
 

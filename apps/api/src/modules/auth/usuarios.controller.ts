@@ -13,7 +13,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { normalizarNombre } from '@sis/shared';
-import { IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccesosEsculapioService } from './accesos-esculapio.service';
@@ -22,6 +22,8 @@ import { AuthService } from './auth.service';
 import { liberarCasosDe } from './liberar-casos';
 import { nivelesAlCambiarRol } from './niveles-por-defecto';
 import { CualquierPermiso, PermisoGuard } from './permiso.guard';
+import { limiteDe, PersonasService, ROLES_VALIDOS } from './personas.service';
+import type { RolAcceso } from './reglas-acceso';
 import { SesionGuard } from './sesion.guard';
 
 class SinCorreoDto {
@@ -45,6 +47,33 @@ class SinCorreoDto {
   tipoPersonalId!: string;
 }
 
+class CrearPersonaDto {
+  @IsString()
+  @MinLength(1, { message: 'Escribe el usuario de Esculapio.' })
+  @MaxLength(80)
+  usuario!: string;
+
+  @IsString()
+  @MaxLength(80)
+  nombres!: string;
+
+  @IsString()
+  @MaxLength(80)
+  apellidos!: string;
+
+  @IsIn(ROLES_VALIDOS as RolAcceso[])
+  rol!: RolAcceso;
+
+  @IsOptional()
+  @IsArray()
+  @IsIn(['N1', 'N2', 'N3'], { each: true })
+  niveles?: string[];
+
+  @IsArray()
+  @ArrayMaxSize(100)
+  empresas!: { servidor: string; cod: string }[];
+}
+
 @Controller('api/usuarios')
 @UseGuards(SesionGuard, PermisoGuard)
 export class UsuariosController {
@@ -52,26 +81,36 @@ export class UsuariosController {
     private readonly auth: AuthService,
     private readonly prisma: PrismaService,
     private readonly accesos: AccesosEsculapioService,
+    private readonly personas: PersonasService,
   ) {}
+
+  /** Deja lista a una persona de Esculapio (rol y empresas) antes de su primer ingreso. */
+  @Post()
+  @CualquierPermiso('usuarios.administrar')
+  crear(@Req() peticion: Request, @Body() cuerpo: CrearPersonaDto) {
+    return this.personas.crear(peticion.usuario!, cuerpo);
+  }
 
   @Post(':id/aprobacion')
   @CualquierPermiso('usuarios.administrar')
-  aprobar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AprobarDto, @Req() peticion: Request) {
+  async aprobar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AprobarDto, @Req() peticion: Request) {
+    await this.personas.exigirGestion(peticion.usuario!, id);
     return this.auth.cambiarAprobacion(id, cuerpo.estado, peticion.usuario!.id);
   }
 
   /** Servidores de Esculapio y empresas que se pueden asignar a una persona. */
   @Get('catalogo-esculapio')
   @CualquierPermiso('usuarios.administrar')
-  catalogoEsculapio() {
-    return this.accesos.catalogo();
+  catalogoEsculapio(@Req() peticion: Request) {
+    const limite = limiteDe(peticion.usuario!);
+    return limite ? this.accesos.catalogoDe(limite) : this.accesos.catalogo();
   }
 
-  /** Historial de cambios importantes (roles, bajas, claves, bloqueos y tickets borrados). Solo para administradores. */
+  /** Historial de cambios importantes (roles, bajas, claves, bloqueos y tickets cancelados). Solo para el super administrador. */
   @Get('historial')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('configuracion.editar')
   async historial(@Query('tipo') tipo?: string, @Query('limite') limite?: string) {
-    const tipos = ['usuario', 'ticket_borrado', 'liberacion', 'clave_temporal', 'bloqueo_acceso'];
+    const tipos = ['usuario', 'cancelacion', 'ticket_borrado', 'liberacion', 'clave_temporal', 'bloqueo_acceso'];
     const filtro = tipo && tipos.includes(tipo) ? [tipo] : tipos;
     const cantidad = Math.min(Math.max(Number(limite) || 100, 1), 300);
     const filas = await this.prisma.historial.findMany({
@@ -106,7 +145,7 @@ export class UsuariosController {
         fecha: fila.fecha,
         quien: fila.usuario?.nombre ?? '—',
         sobre:
-          fila.tipo === 'ticket_borrado'
+          fila.tipo === 'ticket_borrado' || fila.tipo === 'cancelacion'
             ? (fila.ticket?.numero ?? String(previos.numero ?? ''))
             : fila.tipo === 'usuario'
               ? (nombreDe.get(String(nuevos.usuarioId ?? '')) ?? '')
@@ -120,6 +159,7 @@ export class UsuariosController {
   @Get()
   @CualquierPermiso('usuarios.administrar')
   async listar(
+    @Req() peticion: Request,
     @Query('q') q?: string,
     @Query('sinRol') sinRol?: string,
     @Query('estado') estado?: string,
@@ -135,17 +175,20 @@ export class UsuariosController {
           : { activo: true, deletedAt: null };
     const filas = await this.prisma.usuario.findMany({
       where: {
-        ...segunEstado,
-        ...(sinRol === '1' ? { rolAsignadoEn: null } : {}),
-        ...(pendientes === '1' ? { estadoAprobacion: 'PENDIENTE' as const } : {}),
-        ...(texto
-          ? {
-              OR: [
-                { nombre: { contains: texto, mode: 'insensitive' } },
-                { usuarioEsculapio: { contains: texto, mode: 'insensitive' } },
-              ],
-            }
-          : {}),
+        AND: [
+          this.personas.visibles(peticion.usuario!),
+          segunEstado,
+          sinRol === '1' ? { rolAsignadoEn: null } : {},
+          pendientes === '1' ? { estadoAprobacion: 'PENDIENTE' as const } : {},
+          texto
+            ? {
+                OR: [
+                  { nombre: { contains: texto, mode: 'insensitive' as const } },
+                  { usuarioEsculapio: { contains: texto, mode: 'insensitive' as const } },
+                ],
+              }
+            : {},
+        ],
       },
       orderBy: [{ rolAsignadoEn: { sort: 'asc', nulls: 'first' } }, { createdAt: 'desc' }],
       take: 500,
@@ -157,6 +200,7 @@ export class UsuariosController {
         usuarioEsculapio: true,
         nombre: true,
         rol: true,
+        superAdmin: true,
         activo: true,
         estadoAprobacion: true,
         esJefeArea: true,
@@ -196,9 +240,19 @@ export class UsuariosController {
       where: { id },
       select: { rol: true, sedeId: true, areaId: true, activo: true, esJefeArea: true, externa: true },
     });
-    if (cuerpo.activo === false && id === peticion.usuario!.id) {
+    const actor = peticion.usuario!;
+    const limite = limiteDe(actor);
+    if (cuerpo.activo === false && id === actor.id) {
       throw new HttpException(
         { code: 'forbidden', message: 'No puedes desactivarte a ti mismo.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    await this.personas.exigirGestion(actor, id);
+    this.personas.exigirRol(actor, cuerpo.rol);
+    if (limite && (cuerpo.sedeId || cuerpo.areaId)) {
+      throw new HttpException(
+        { code: 'forbidden', message: 'No puedes cambiar la empresa ni el área de esta persona.' },
         HttpStatus.FORBIDDEN,
       );
     }
@@ -209,7 +263,12 @@ export class UsuariosController {
         HttpStatus.FORBIDDEN,
       );
     }
-    if (cuerpo.servidores !== undefined || cuerpo.empresas !== undefined) {
+    if (limite) {
+      // Quien maneja algunas sedes asigna solo esas; los servidores salen de ellas.
+      if (cuerpo.empresas !== undefined) {
+        await this.accesos.guardarDeSusSedes(id, cuerpo.empresas, limite, actor.id);
+      }
+    } else if (cuerpo.servidores !== undefined || cuerpo.empresas !== undefined) {
       await this.accesos.guardar(
         id,
         { servidores: cuerpo.servidores, empresas: cuerpo.empresas },
@@ -273,7 +332,13 @@ export class UsuariosController {
 
   @Post(':id/delegados')
   @CualquierPermiso('usuarios.administrar')
-  delegar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: { delegadoId: string; areaId: string }) {
+  async delegar(
+    @Req() peticion: Request,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() cuerpo: { delegadoId: string; areaId: string },
+  ) {
+    await this.personas.exigirGestion(peticion.usuario!, id);
+    await this.personas.exigirGestion(peticion.usuario!, cuerpo.delegadoId);
     return this.prisma.delegadoArea.upsert({
       where: { delegadoId_areaId: { delegadoId: cuerpo.delegadoId, areaId: cuerpo.areaId } },
       update: { jefeId: id, activo: true },
@@ -283,7 +348,7 @@ export class UsuariosController {
   }
 
   @Post('sin-correo')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('catalogos.editar')
   sinCorreo(@Body() cuerpo: SinCorreoDto) {
     return this.prisma.usuario.create({
       data: {
@@ -315,10 +380,12 @@ export function describirCambio(
   nuevos: Record<string, unknown>,
 ): string {
   if (tipo === 'ticket_borrado') return `Se borró el ticket «${String(previos.titulo ?? '')}».`;
+  if (tipo === 'cancelacion') return `Se canceló «${String(previos.titulo ?? 'el ticket')}». Motivo: ${String(nuevos.motivo ?? '—')}`;
   if (tipo === 'liberacion') return 'Su caso quedó sin técnico porque la persona ya no atiende.';
   if (tipo === 'clave_temporal') return 'Se entregó una clave temporal.';
   if (tipo === 'bloqueo_acceso') return 'Se bloqueó el ingreso por demasiados intentos fallidos.';
   const partes: string[] = [];
+  if (nuevos.creada === true) partes.push('Se creó la persona.');
   if (typeof nuevos.rol === 'string') {
     const antes = typeof previos.rol === 'string' ? (ETIQUETA_ROL[previos.rol] ?? previos.rol) : null;
     partes.push(`Rol: ${antes ? `${antes} → ` : ''}${ETIQUETA_ROL[nuevos.rol] ?? nuevos.rol}.`);

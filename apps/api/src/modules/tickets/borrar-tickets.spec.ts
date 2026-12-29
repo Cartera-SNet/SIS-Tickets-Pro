@@ -1,75 +1,113 @@
 import { TicketsService } from './tickets.service';
 
-const ADMIN = { id: '22222222-2222-4222-8222-222222222222', rol: 'ADMINISTRADOR' } as never;
+const SUPER = { id: '22222222-2222-4222-8222-222222222222', rol: 'ADMINISTRADOR', superAdmin: true } as never;
+const ADMIN_CCM = {
+  id: '55555555-5555-4555-8555-555555555555',
+  rol: 'ADMINISTRADOR',
+  alcance: [{ servidor: 'Campbell', cod: 'CCM' }],
+} as never;
 const TECNICO = { id: '33333333-3333-4333-8333-333333333333', rol: 'TECNICO' } as never;
 const ID_A = '11111111-1111-4111-8111-111111111111';
 const ID_B = '44444444-4444-4444-8444-444444444444';
 
-function armar(existentes: { id: string; numero: string }[]) {
-  const registro: { actualizado?: Record<string, unknown>; historial?: Record<string, unknown>[]; donde?: unknown } =
-    {};
+type Fila = { id: string; numero: string; estado?: string };
+
+function armar(existentes: Fila[]) {
+  const registro = {
+    cambios: [] as { where: Record<string, unknown>; data: Record<string, unknown> }[],
+    historial: [] as Record<string, unknown>[],
+    avisos: [] as { evento: string; usuarios: string[]; cuerpo: string }[],
+    donde: undefined as unknown,
+  };
   const prisma = {
     ticket: {
       findMany: async (args: { where: unknown }) => {
         registro.donde = args.where;
-        return existentes.map((fila) => ({ ...fila, titulo: 'x', estado: 'NUEVO', nivel: 'N1', responsableId: null }));
+        return existentes.map((fila) => ({
+          titulo: 'Impresora',
+          estado: 'NUEVO',
+          responsableId: 'tecnico',
+          solicitanteId: 'solicitante',
+          asisEstado: null,
+          ...fila,
+        }));
       },
-      updateMany: (args: { data: Record<string, unknown> }) => {
-        registro.actualizado = args.data;
-        return Promise.resolve({ count: existentes.length });
+      updateMany: async (args: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+        registro.cambios.push(args);
+        return { count: 1 };
       },
     },
     historial: {
-      createMany: (args: { data: Record<string, unknown>[] }) => {
-        registro.historial = args.data;
-        return Promise.resolve({ count: args.data.length });
+      create: async (args: { data: Record<string, unknown> }) => {
+        registro.historial.push(args.data);
+        return {};
       },
     },
     usuario: { findFirst: async () => ({ nombre: 'Victor Yepes' }) },
-    $transaction: async (pasos: Promise<unknown>[]) => Promise.all(pasos),
   };
-  const servicio = new TicketsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
+  const avisos = {
+    avisar: async (aviso: { evento: string; usuarios: string[]; cuerpo: string }) => {
+      registro.avisos.push(aviso);
+    },
+  };
+  const tiempo = { emitir: () => undefined, emitirTicket: () => undefined };
+  const servicio = Object.create(TicketsService.prototype) as TicketsService;
+  Object.assign(servicio, { prisma, avisos, tiempo });
   return { servicio, registro };
 }
 
-describe('borrar tickets', () => {
-  it('un técnico no puede borrar', async () => {
+describe('cancelar tickets', () => {
+  it('un técnico no puede cancelar', async () => {
     const { servicio } = armar([{ id: ID_A, numero: 'MA-0001' }]);
-    await expect(servicio.borrar(TECNICO, [ID_A], 'Confirmar')).rejects.toMatchObject({ status: 403 });
+    await expect(servicio.cancelar(TECNICO, [ID_A], 'Se repitió')).rejects.toMatchObject({ status: 403 });
   });
 
-  it('sin escribir Confirmar no borra nada', async () => {
+  it('sin motivo no cancela nada', async () => {
     const { servicio, registro } = armar([{ id: ID_A, numero: 'MA-0001' }]);
-    await expect(servicio.borrar(ADMIN, [ID_A], 'borrar')).rejects.toMatchObject({ status: 400 });
-    expect(registro.actualizado).toBeUndefined();
+    await expect(servicio.cancelar(SUPER, [ID_A], '   ')).rejects.toMatchObject({ status: 400 });
+    expect(registro.cambios).toHaveLength(0);
   });
 
-  it('acepta Confirmar sin importar mayúsculas ni espacios', async () => {
-    const { servicio } = armar([{ id: ID_A, numero: 'MA-0001' }]);
-    await expect(servicio.borrar(ADMIN, [ID_A], '  CONFIRMAR ')).resolves.toEqual({ borrados: 1 });
-  });
-
-  it('guarda la baja, quién la hizo y deja el rastro en el historial', async () => {
-    const { servicio, registro } = armar([
-      { id: ID_A, numero: 'MA-0001' },
-      { id: ID_B, numero: 'MA-0002' },
-    ]);
-    const resultado = await servicio.borrar(ADMIN, [ID_A, ID_B, ID_A], 'Confirmar');
-    expect(resultado).toEqual({ borrados: 2 });
-    expect(registro.actualizado?.deletedAt).toBeInstanceOf(Date);
-    expect(registro.actualizado?.borradoPorId).toBe('22222222-2222-4222-8222-222222222222');
-    expect(registro.historial).toHaveLength(2);
-    expect(registro.historial?.[0]).toMatchObject({
-      ticketId: ID_A,
-      tipo: 'ticket_borrado',
-      usuarioId: '22222222-2222-4222-8222-222222222222',
+  it('conserva el ticket con su motivo, quién lo hizo y avisa a solicitante y técnico', async () => {
+    const { servicio, registro } = armar([{ id: ID_A, numero: 'MA-0001', estado: 'ASIGNADO' }]);
+    await expect(servicio.cancelar(SUPER, [ID_A, ID_A], ' Se repitió ')).resolves.toEqual({
+      cancelados: 1,
+      omitidos: 0,
     });
-    expect(registro.historial?.[0]?.datosNuevos).toMatchObject({ borradoPorNombre: 'Victor Yepes' });
+    expect(registro.cambios[0]?.data).toMatchObject({ estado: 'CANCELADO', motivoCancelacion: 'Se repitió' });
+    expect(registro.cambios[0]?.data).not.toHaveProperty('deletedAt');
+    expect(registro.historial[0]).toMatchObject({
+      ticketId: ID_A,
+      tipo: 'cancelacion',
+      datosNuevos: { motivo: 'Se repitió', canceladoPorNombre: 'Victor Yepes' },
+    });
+    expect(registro.avisos[0]).toMatchObject({
+      evento: 'ticket_cancelado',
+      usuarios: ['solicitante', 'tecnico'],
+      cuerpo: 'Motivo: Se repitió',
+    });
   });
 
-  it('solo busca tickets que todavía no estaban borrados', async () => {
-    const { servicio, registro } = armar([]);
-    await expect(servicio.borrar(ADMIN, [ID_A], 'Confirmar')).resolves.toEqual({ borrados: 0 });
-    expect(registro.donde).toMatchObject({ deletedAt: null });
+  it('no toca los que ya se cerraron o esperan firma', async () => {
+    const { servicio, registro } = armar([
+      { id: ID_A, numero: 'MA-0001', estado: 'CERRADO' },
+      { id: ID_B, numero: 'MA-0002', estado: 'EN_PROCESO' },
+    ]);
+    await expect(servicio.cancelar(SUPER, [ID_A, ID_B], 'Se repitió')).resolves.toEqual({
+      cancelados: 1,
+      omitidos: 1,
+    });
+    expect(registro.cambios.map((cambio) => cambio.where.id)).toEqual([ID_B]);
+  });
+
+  it('si ninguno está en curso lo dice', async () => {
+    const { servicio } = armar([{ id: ID_A, numero: 'MA-0001', estado: 'PENDIENTE_DE_FIRMA' }]);
+    await expect(servicio.cancelar(SUPER, [ID_A], 'Se repitió')).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('un administrador de una sede solo busca entre los tickets de esa sede', async () => {
+    const { servicio, registro } = armar([{ id: ID_A, numero: 'MA-0001' }]);
+    await servicio.cancelar(ADMIN_CCM, [ID_A], 'Se repitió');
+    expect(JSON.stringify(registro.donde)).toContain('CCM');
   });
 });

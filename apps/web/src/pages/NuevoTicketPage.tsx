@@ -9,7 +9,7 @@ import { useAlerta } from '../ui/alerta';
 import { enMayusculas } from '../ui/asis';
 import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
-import { etiquetaEmpresa } from '../ui/empresa';
+import { etiquetaEmpresa, etiquetaEmpresaConSede } from '../ui/empresa';
 import { IMPACTOS, datosDeImpacto, type Impacto } from '../ui/impacto';
 
 type EmpresaCrear = {
@@ -19,6 +19,7 @@ type EmpresaCrear = {
   servidor: string | null;
   cod: string | null;
   codigoEsculapio?: string | null;
+  sedeComercial?: string | null;
   porDefecto: boolean;
 };
 
@@ -36,7 +37,11 @@ export function NuevoTicketPage() {
   // Empresas para las que puede abrir el ticket. Si solo tiene una, no se le pregunta.
   const [empresas, setEmpresas] = useState<EmpresaCrear[]>([]);
   const claveElegida = Form.useWatch('empresaClave', form) as string | undefined;
-  const sedeParaAreas = empresas.find((fila) => fila.clave === claveElegida)?.sedeId || sesion?.sedeId || '';
+  const unica = empresas.length === 1 ? empresas[0] : undefined;
+  const empresaParaAreas = unica ?? empresas.find((fila) => fila.clave === claveElegida);
+  const sedeParaAreas = empresaParaAreas?.sedeId || sesion?.sedeId || '';
+  const servidorParaAreas = empresaParaAreas?.cod ? (empresaParaAreas.servidor ?? '') : '';
+  const codParaAreas = empresaParaAreas?.cod ?? '';
 
   useEffect(() => {
     api<EmpresaCrear[]>('/api/tickets/empresas-para-crear')
@@ -49,12 +54,19 @@ export function NuevoTicketPage() {
   }, [form]);
 
   useEffect(() => {
-    const qs = sedeParaAreas ? `?sedeId=${encodeURIComponent(sedeParaAreas)}` : '';
+    const consulta = new URLSearchParams();
+    if (sedeParaAreas) consulta.set('sedeId', sedeParaAreas);
+    // Con la sede de Esculapio salen también las áreas propias de esa sede.
+    if (servidorParaAreas && codParaAreas) {
+      consulta.set('servidor', servidorParaAreas);
+      consulta.set('cod', codParaAreas);
+    }
+    const qs = consulta.size ? `?${consulta.toString()}` : '';
     form.setFieldValue('areaId', undefined);
     api<Area[]>(`/api/catalogos/areas${qs}`)
       .then(setAreas)
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
-  }, [sedeParaAreas, alertar, form]);
+  }, [sedeParaAreas, servidorParaAreas, codParaAreas, alertar, form]);
 
   async function enviar(valores: {
     titulo: string;
@@ -120,7 +132,7 @@ export function NuevoTicketPage() {
             {sesion?.sedeNombre && empresas.length < 2 ? (
               <>
                 {' '}
-                Sede capturada: <strong>{etiquetaEmpresa(sesion)}</strong>.
+                Sede capturada: <strong>{unica ? etiquetaEmpresaConSede(unica) : etiquetaEmpresa(sesion)}</strong>.
               </>
             ) : null}
           </p>
@@ -141,7 +153,7 @@ export function NuevoTicketPage() {
               placeholder="Elige la empresa"
               options={empresas.map((fila) => ({
                 value: fila.clave,
-                label: etiquetaEmpresa({ sedeNombre: fila.nombre, sedeCodigo: fila.codigoEsculapio }),
+                label: etiquetaEmpresaConSede(fila),
               }))}
             />
           </Form.Item>

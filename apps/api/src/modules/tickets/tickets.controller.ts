@@ -34,7 +34,7 @@ import type { Request } from 'express';
 import { memoryStorage } from 'multer';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
-import type { RolAcceso } from '../auth/reglas-acceso';
+import { principalDe } from '../auth/reglas-acceso';
 import { ESTADOS_TICKET, type EstadoTicket } from './maquina-estados';
 import { AsisTicketService } from './asis-ticket.service';
 import { TicketsService } from './tickets.service';
@@ -142,7 +142,7 @@ class TituloDto {
   titulo!: string;
 }
 
-class BorrarDto {
+class CancelarDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(500)
@@ -150,8 +150,8 @@ class BorrarDto {
   ids!: string[];
 
   @IsString()
-  @MaxLength(40)
-  confirmacion!: string;
+  @MaxLength(500)
+  motivo!: string;
 }
 
 class MensajeDto {
@@ -226,11 +226,11 @@ export class TicketsController {
     return this.tickets.sinTitulo(principalDe(peticion));
   }
 
-  /** Borra tickets (quedan en la base). Solo administradores y escribiendo «Confirmar». */
-  @Post('borrar')
-  @CualquierPermiso('tickets.borrar')
-  borrar(@Req() peticion: Request, @Body() cuerpo: BorrarDto) {
-    return this.tickets.borrar(principalDe(peticion), cuerpo.ids, cuerpo.confirmacion);
+  /** Cancela tickets en curso, con motivo. Cada administrador, solo los que ve. */
+  @Post('cancelar')
+  @CualquierPermiso('tickets.cancelar')
+  cancelar(@Req() peticion: Request, @Body() cuerpo: CancelarDto) {
+    return this.tickets.cancelar(principalDe(peticion), cuerpo.ids, cuerpo.motivo);
   }
 
   /** Empresas para las que la persona puede abrir un ticket (si es más de una, elige en «Nuevo ticket»). */
@@ -475,15 +475,4 @@ function empresaDeLaSesion(peticion: Request) {
         nombre: usuario.empresaNombre || usuario.empresaCodigo,
       }
     : null;
-}
-
-function principalDe(peticion: Request) {
-  const usuario = peticion.usuario!;
-  return {
-    id: usuario.id,
-    rol: usuario.rol as RolAcceso,
-    sedeId: usuario.sedeId,
-    niveles: usuario.niveles,
-    externa: usuario.externa,
-  };
 }

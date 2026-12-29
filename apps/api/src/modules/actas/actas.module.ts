@@ -6,8 +6,9 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { deOrden } from '../auth/ambito';
 import { dondeActas, dondeVistaActa, vistaActaValida } from './alcance-actas';
-import { dondeTickets, type Principal, type RolAcceso } from '../auth/reglas-acceso';
+import { dondeTickets, principalDe, type Principal } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import { ConfiguracionModule } from '../configuracion/configuracion.module';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
@@ -303,7 +304,7 @@ export class ActasService {
 
   private async desdeOrden(actor: Principal, ordenId: string, entrada: GenerarActaDto) {
     const orden = await this.prisma.ordenPreventiva.findFirst({
-      where: { id: ordenId, ...(actor.externa ? { equipo: { sedeId: sedeDeAlcance(actor)! } } : {}) },
+      where: { id: ordenId, ...deOrden(sedeDeAlcance(actor)) },
       include: {
         equipo: { include: { sede: true, ubicacion: true, responsable: true, empresa: true } },
         plan: { select: { checklist: true } },
@@ -390,15 +391,8 @@ export class ActasController {
   listar(@Req() peticion: Request) {
     const q = typeof peticion.query.q === 'string' ? peticion.query.q : undefined;
     const sede = typeof peticion.query.sede === 'string' ? peticion.query.sede : undefined;
-    const usuario = peticion.usuario!;
     return this.actas.listar(
-      {
-        id: usuario.id,
-        rol: usuario.rol as RolAcceso,
-        sedeId: usuario.sedeId,
-        niveles: usuario.niveles,
-        externa: usuario.externa,
-      },
+      principalDe(peticion),
       q,
       sede,
       typeof peticion.query.ver === 'string' ? peticion.query.ver : undefined,
@@ -408,15 +402,8 @@ export class ActasController {
   @Post()
   @CualquierPermiso('tickets.resolver', 'preventivo.ejecutar')
   generar(@Req() peticion: Request, @Body() cuerpo: GenerarActaDto) {
-    const usuario = peticion.usuario!;
     return this.actas.generar(
-      {
-        id: usuario.id,
-        rol: usuario.rol as RolAcceso,
-        sedeId: usuario.sedeId,
-        niveles: usuario.niveles,
-        externa: usuario.externa,
-      },
+      principalDe(peticion),
       cuerpo,
     );
   }

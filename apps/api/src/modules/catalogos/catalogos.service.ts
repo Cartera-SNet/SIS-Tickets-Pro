@@ -2,6 +2,8 @@ import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { empresasDeAtencion, sedeDeEmpresa } from '../tickets/empresa-atencion';
+import { estaEnAlcance, paraFiltro, type Ambito, type EmpresaCod } from '../auth/alcance-empresa';
+import { deArea, deEquipo, deSede } from '../auth/ambito';
 import { PrismaService } from '../../prisma/prisma.service';
 import { normalizarNombre } from '../actas/logo-empresa';
 
@@ -42,9 +44,9 @@ export class CatalogosService {
     return this.prisma.subcategoria.create({ data: { categoriaId, nombre: nombre.trim() } });
   }
 
-  sedes() {
+  sedes(ambito?: Ambito) {
     return this.prisma.sede.findMany({
-      where: { deletedAt: null, activo: true },
+      where: { deletedAt: null, activo: true, ...deSede(ambito) },
       orderBy: { nombre: 'asc' },
       include: { ubicaciones: { where: { deletedAt: null, activo: true } } },
     });
@@ -56,7 +58,7 @@ export class CatalogosService {
    * - técnico: las de sus empresas asignadas (o las de sus servidores) y, si no tiene nada marcado, las de sus tickets;
    * - los demás: ninguna (ven una sola empresa fija).
    */
-  async empresasActivas(principal: { id: string; rol: string; externa?: boolean }) {
+  async empresasActivas(principal: { id: string; rol: string; externa?: boolean; alcance?: EmpresaCod[] | null }) {
     const elegir = { id: true, nombre: true, codigo: true, codigoEsculapio: true } as const;
     const comoSede = (sede: { id: string; nombre: string; codigo: string | null; codigoEsculapio: string | null }) => ({
       ...sede,
@@ -66,7 +68,7 @@ export class CatalogosService {
     });
     if (principal.rol === 'ADMINISTRADOR' && !principal.externa) {
       const sedes = await this.prisma.sede.findMany({
-        where: { deletedAt: null, activo: true },
+        where: { deletedAt: null, activo: true, ...deSede(principal.alcance ? { empresas: principal.alcance } : undefined) },
         orderBy: { nombre: 'asc' },
         select: elegir,
       });
@@ -82,7 +84,9 @@ export class CatalogosService {
     });
     const catalogo =
       persona?.servidoresAsignados.length || persona?.empresasAsignadas.length
-        ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
+        ? await this.prisma.catalogoEmpresaEsculapio.findMany({
+            select: { servidor: true, cod: true, nombre: true, sedeId: true },
+          })
         : [];
     const asignadas = empresasDeAtencion(persona ?? {}, catalogo);
     if (asignadas.length > 0) {
@@ -94,7 +98,8 @@ export class CatalogosService {
       });
       const opciones: ReturnType<typeof comoEmpresa>[] = [];
       for (const empresa of asignadas) {
-        const sedeId = sedeDeEmpresa(empresa, sedes);
+        const enlazada = catalogo.find((fila) => fila.servidor === empresa.servidor && fila.cod === empresa.cod);
+        const sedeId = sedeDeEmpresa({ ...empresa, sedeId: enlazada?.sedeId }, sedes);
         if (!sedeId || opciones.some((fila) => fila.id === `${empresa.servidor}|${empresa.cod}`)) continue;
         opciones.push(comoEmpresa(empresa, sedeId));
       }
@@ -179,30 +184,80 @@ export class CatalogosService {
     });
   }
 
-  areas(sedeId?: string) {
+  /**
+   * Áreas para elegir. Las comunes sirven en todas las sedes de la empresa; las propias de una sede solo salen
+   * cuando se pide esa sede (`empresa`) o a quien la administra (`ambito`).
+   */
+  areas(filtros: { sedeId?: string; empresa?: EmpresaCod; ambito?: Ambito } = {}) {
+    const { sedeId, empresa, ambito } = filtros;
     return this.prisma.area.findMany({
       where: {
         deletedAt: null,
         activo: true,
-        ...(sedeId ? { OR: [{ sedeId }, { sedeId: null }] } : {}),
+        ...deArea(ambito),
+        ...(sedeId
+          ? {
+              OR: [
+                { sedeId: null },
+                { sedeId, empresaCod: null },
+                ...(empresa ? [{ sedeId, empresaServidor: empresa.servidor, empresaCod: empresa.cod }] : []),
+              ],
+            }
+          : {}),
       },
       orderBy: { nombre: 'asc' },
       include: { sede: { select: { id: true, nombre: true } } },
     });
   }
 
-  async crearArea(nombre: string, sedeId?: string, descripcion?: string) {
+  async crearArea(
+    nombre: string,
+    donde: { sedeId?: string; empresa?: EmpresaCod },
+    descripcion?: string,
+    alcance?: EmpresaCod[] | null,
+  ) {
+    // Quien maneja solo algunas sedes agrega áreas en una de ellas; las comunes son del super administrador.
+    if (alcance && (!donde.empresa || !estaEnAlcance(alcance, donde.empresa))) {
+      throw new HttpException(
+        { code: 'validation_error', message: 'Elige una de tus sedes.' },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    let sedeId = donde.sedeId || null;
+    if (donde.empresa) {
+      const fila = await this.prisma.catalogoEmpresaEsculapio.findUnique({
+        where: { servidor_cod: donde.empresa },
+        select: { sedeId: true },
+      });
+      if (!fila?.sedeId) {
+        throw new HttpException(
+          { code: 'validation_error', message: 'Esa sede no está en la lista.' },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      sedeId = fila.sedeId;
+    }
     return this.prisma.area.create({
       data: {
         nombre: nombre.trim(),
-        sedeId: sedeId || null,
+        sedeId,
+        empresaServidor: donde.empresa?.servidor ?? null,
+        empresaCod: donde.empresa?.cod ?? null,
         descripcion: descripcion?.trim() || null,
       },
       include: { sede: { select: { id: true, nombre: true } } },
     });
   }
 
-  async eliminarArea(id: string) {
+  async eliminarArea(id: string, alcance?: EmpresaCod[] | null) {
+    const area = await this.prisma.area.findFirst({
+      where: { id, deletedAt: null },
+      select: { empresaServidor: true, empresaCod: true },
+    });
+    const suya = area && (!alcance || (area.empresaCod && estaEnAlcance(alcance, { servidor: area.empresaServidor, cod: area.empresaCod })));
+    if (!suya) {
+      throw new HttpException({ code: 'not_found', message: 'No se encontró el área.' }, HttpStatus.NOT_FOUND);
+    }
     return this.prisma.area.update({
       where: { id },
       data: { activo: false, deletedAt: new Date() },
@@ -283,9 +338,19 @@ export class CatalogosService {
     });
   }
 
-  equipos(sedeId?: string | null) {
+  /** Sedes de Esculapio que puede elegir un administrador (todas las de la lista, o las suyas). */
+  async sedesEsculapio(alcance?: EmpresaCod[] | null) {
+    const filas = await this.prisma.catalogoEmpresaEsculapio.findMany({
+      where: alcance ? { OR: paraFiltro(alcance) } : { oficial: true },
+      orderBy: [{ nombre: 'asc' }, { cod: 'asc' }],
+      select: { servidor: true, cod: true, nombre: true, sede: true },
+    });
+    return filas;
+  }
+
+  equipos(ambito?: Ambito) {
     return this.prisma.equipo.findMany({
-      where: { deletedAt: null, ...(sedeId ? { sedeId } : {}) },
+      where: { deletedAt: null, ...deEquipo(ambito) },
       orderBy: { placa: 'asc' },
       select: { id: true, placa: true, tipo: true, sedeId: true },
       take: 100,

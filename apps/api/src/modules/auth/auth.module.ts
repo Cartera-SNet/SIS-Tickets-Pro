@@ -8,6 +8,7 @@ import { DominiosController } from './dominios.controller';
 import { DominiosService } from './dominios.service';
 import { AuthService } from './auth.service';
 import { PermisoGuard } from './permiso.guard';
+import { PersonasService } from './personas.service';
 import { SesionGuard } from './sesion.guard';
 import { UsuariosController } from './usuarios.controller';
 
@@ -18,6 +19,7 @@ import { UsuariosController } from './usuarios.controller';
     AuthService,
     DominiosService,
     AccesosEsculapioService,
+    PersonasService,
     SesionGuard,
     PermisoGuard,
     { provide: ENTORNO, useFactory: () => leerEntorno() },

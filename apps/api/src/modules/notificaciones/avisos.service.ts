@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ColaService } from '../cola/cola.service';
 import { configCorreo } from '../cola/correo';
+import { alcanceDeAdministrador, estaEnAlcance, type EmpresaCod } from '../auth/alcance-empresa';
 import { enlacePorClave } from './enlace-aviso';
 import { MATRIZ_DEFECTO, canalesPara, completarMatriz, matrizValida, type FilaMatriz } from './matriz';
 import { TiempoRealGateway } from './tiempo-real.gateway';
@@ -32,21 +33,47 @@ export class AvisosService {
 
   /**
    * Ids de los administradores activos (para avisarles los movimientos importantes).
-   * Los del grupo reciben todo; el administrador de una empresa externa solo recibe lo de su empresa
-   * (`sedeId`). Sin empresa, los externos no reciben nada.
+   * - los super administradores reciben todo;
+   * - los del grupo, solo lo de las sedes de Esculapio que manejan (`empresa`);
+   * - el de una empresa externa, solo lo de su empresa (`sedeId`).
+   * Sin sede ni empresa es un aviso del sistema: solo llega a los super administradores.
    */
-  async idsAdministradores(excluir: string[] = [], sedeId?: string | null): Promise<string[]> {
+  async idsAdministradores(
+    excluir: string[] = [],
+    sedeId?: string | null,
+    empresa?: EmpresaCod | null,
+  ): Promise<string[]> {
     const filas = await this.prisma.usuario.findMany({
       where: {
         rol: 'ADMINISTRADOR',
         activo: true,
         deletedAt: null,
         id: { notIn: excluir },
-        OR: [{ externa: false }, ...(sedeId ? [{ externa: true, sedeId }] : [])],
+        OR: [
+          { superAdmin: true },
+          ...(empresa ? [{ externa: false }] : []),
+          ...(sedeId ? [{ externa: true, sedeId }] : []),
+        ],
       },
-      select: { id: true },
+      select: {
+        id: true,
+        rol: true,
+        externa: true,
+        superAdmin: true,
+        servidoresAsignados: { select: { servidor: true } },
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+        empresasIngreso: { orderBy: { ultimo: 'desc' }, take: 1, select: { servidor: true, cod: true } },
+      },
     });
-    return filas.map((fila) => fila.id);
+    return filas
+      .filter(
+        (fila) =>
+          fila.superAdmin ||
+          fila.externa ||
+          // Con un servidor completo asignado basta con que la sede sea de ese servidor.
+          (empresa && estaEnAlcance(alcanceDeAdministrador(fila, fila.empresasIngreso?.[0], [empresa]), empresa)),
+      )
+      .map((fila) => fila.id);
   }
 
   /** Administradores de UNA empresa externa (los del grupo no se incluyen). */

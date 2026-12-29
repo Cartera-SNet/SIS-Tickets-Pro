@@ -1,8 +1,11 @@
 import { dondeSinAsignar, ordenDeBandeja } from './bandeja';
+import type { Principal } from '../auth/reglas-acceso';
 import { TicketsService } from './tickets.service';
 
 const ADMIN = { id: 'a', rol: 'ADMINISTRADOR', sedeId: null, niveles: [] } as never;
 const UUID = '11111111-1111-4111-8111-111111111111';
+
+const SIN_CANCELADOS = [{ estado: { not: 'CANCELADO' } }];
 
 function montar(prisma: object) {
   return new TicketsService(prisma as never, {} as never, {} as never, {} as never, {} as never);
@@ -15,7 +18,7 @@ describe('bandeja por páginas', () => {
     const servicio = montar({ ticket: { findMany, count } });
     const respuesta = await servicio.listar(ADMIN, 20, undefined, { ver: 'sin-asignar', pagina: 2 });
     expect(findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ skip: 20, take: 20, where: { AND: [{ deletedAt: null }, dondeSinAsignar()] } }),
+      expect.objectContaining({ skip: 20, take: 20, where: { AND: [{ deletedAt: null, AND: SIN_CANCELADOS }, dondeSinAsignar()] } }),
     );
     expect(respuesta).toMatchObject({ total: 45, pagina: 2, conteos: { todos: 45, 'sin-asignar': 45 } });
   });
@@ -31,8 +34,30 @@ describe('bandeja por páginas', () => {
     await servicio.listar({ id: 's', rol: 'SOLICITANTE', sedeId: null, niveles: [] }, 20, undefined, { ver: 'mios' });
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { AND: [{ deletedAt: null, solicitanteId: 's' }, { OR: [{ responsableId: 's' }, { solicitanteId: 's' }] }] },
+        where: { AND: [{ deletedAt: null, solicitanteId: 's', AND: SIN_CANCELADOS }, { OR: [{ responsableId: 's' }, { solicitanteId: 's' }] }] },
       }),
+    );
+  });
+
+  it('los cancelados solo salen cuando un administrador filtra por ese estado', async () => {
+    const findMany = jest.fn(async (_consulta: { where: unknown }) => []);
+    const servicio = montar({ ticket: { findMany } });
+    await servicio.listar(ADMIN, 20, undefined, { estado: 'CANCELADO' });
+    expect(JSON.stringify(findMany.mock.calls[0]?.[0].where)).not.toContain('"not":"CANCELADO"');
+    const solicitante: Principal = { id: 's', rol: 'SOLICITANTE', sedeId: null, niveles: [] };
+    await servicio.listar(solicitante, 20, undefined, { estado: 'CANCELADO' });
+    expect(JSON.stringify(findMany.mock.calls[1]?.[0].where)).toContain('"not":"CANCELADO"');
+  });
+
+  it('un administrador de una sede solo recibe los tickets de esa sede', async () => {
+    const findMany = jest.fn(async (_consulta: { where: unknown }) => []);
+    const servicio = montar({ ticket: { findMany } });
+    await servicio.listar(
+      { id: 'b', rol: 'ADMINISTRADOR', sedeId: null, niveles: [], alcance: [{ servidor: 'Campbell', cod: 'CCM' }] },
+      20,
+    );
+    expect(JSON.stringify(findMany.mock.calls[0]?.[0].where)).toContain(
+      '"OR":[{"empresaServidor":"Campbell","empresaCod":"CCM"}]',
     );
   });
 
@@ -66,6 +91,12 @@ describe('acciones según el estado', () => {
       status: 409,
     });
     expect(update).not.toHaveBeenCalled();
+  });
+
+  it('no se cancela por el cambio de estado, porque pide motivo', async () => {
+    await expect(conEstado('EN_PROCESO').servicio.cambiarEstado(ADMIN, 't', 'CANCELADO', {})).rejects.toMatchObject({
+      status: 409,
+    });
   });
 
   it('no se asigna un ticket cerrado', async () => {

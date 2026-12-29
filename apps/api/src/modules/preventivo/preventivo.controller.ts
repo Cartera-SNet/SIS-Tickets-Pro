@@ -3,7 +3,7 @@ import { IsArray, IsIn, IsInt, IsOptional, IsString, IsUUID, Max, Min, MinLength
 import type { Request } from 'express';
 import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
-import type { RolAcceso } from '../auth/reglas-acceso';
+import { principalDe } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import type { Frecuencia, ItemChecklist, ResultadoItem } from './preventivo-reglas';
 import { PreventivoService } from './preventivo.service';
@@ -55,17 +55,6 @@ class DelegadoDto {
   @IsUUID() areaId!: string;
 }
 
-function principal(peticion: Request) {
-  const usuario = peticion.usuario!;
-  return {
-    id: usuario.id,
-    rol: usuario.rol as RolAcceso,
-    sedeId: usuario.sedeId,
-    niveles: usuario.niveles,
-    externa: usuario.externa,
-  };
-}
-
 @Controller('api/preventivo')
 @UseGuards(SesionGuard, PermisoGuard)
 export class PreventivoController {
@@ -111,14 +100,14 @@ export class PreventivoController {
   @CualquierPermiso('catalogos.editar', 'configuracion.editar', 'preventivo.ejecutar')
   crearPlan(@Req() peticion: Request, @Body() cuerpo: PlanDto) {
     const usuario = peticion.usuario!;
-    return this.preventivo.crearPlan(cuerpo, usuario.externa ? sedeDeAlcance(usuario) : undefined);
+    return this.preventivo.crearPlan(cuerpo, sedeDeAlcance(usuario));
   }
 
   @Post('generar')
   @CualquierPermiso('configuracion.editar', 'catalogos.editar', 'preventivo.ejecutar')
   generar(@Req() peticion: Request) {
     const usuario = peticion.usuario!;
-    return this.preventivo.generar(new Date(), usuario.externa ? sedeDeAlcance(usuario) : undefined);
+    return this.preventivo.generar(new Date(), sedeDeAlcance(usuario));
   }
 
   @Get('calendario')
@@ -151,44 +140,44 @@ export class PreventivoController {
   @CualquierPermiso('catalogos.editar', 'reportes.ver', 'preventivo.ejecutar')
   historial(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
     const usuario = peticion.usuario!;
-    return this.preventivo.historialEquipo(id, usuario.externa ? sedeDeAlcance(usuario) : undefined);
+    return this.preventivo.historialEquipo(id, sedeDeAlcance(usuario));
   }
 
   @Get('ordenes/:id')
   @CualquierPermiso('preventivo.ejecutar', 'reportes.ver')
   orden(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
     const usuario = peticion.usuario!;
-    return this.preventivo.orden(id, usuario.externa ? sedeDeAlcance(usuario) : undefined);
+    return this.preventivo.orden(id, sedeDeAlcance(usuario));
   }
 
   @Post('ordenes/:id/ejecutar')
   @CualquierPermiso('preventivo.ejecutar')
   ejecutar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EjecutarDto) {
-    return this.preventivo.ejecutar(principal(peticion), id, cuerpo.resultados);
+    return this.preventivo.ejecutar(principalDe(peticion), id, cuerpo.resultados);
   }
 
   @Post('ordenes/:id/reprogramar')
   @CualquierPermiso('preventivo.ejecutar')
   reprogramar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: ReprogramarDto) {
-    return this.preventivo.reprogramar(principal(peticion), id, cuerpo.fecha, cuerpo.motivo);
+    return this.preventivo.reprogramar(principalDe(peticion), id, cuerpo.fecha, cuerpo.motivo);
   }
 
   @Post('ordenes/:id/correctivo')
   @CualquierPermiso('preventivo.ejecutar', 'tickets.crear')
   correctivo(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: CorrectivoDto) {
-    return this.preventivo.correctivo(principal(peticion), id, cuerpo.titulo, cuerpo.descripcion);
+    return this.preventivo.correctivo(principalDe(peticion), id, cuerpo.titulo, cuerpo.descripcion);
   }
 
   @Get('delegados')
   @CualquierPermiso('tickets.ver_propios', 'usuarios.administrar')
   delegados(@Req() peticion: Request, @Query('areaId') areaId?: string) {
     const usuario = peticion.usuario!;
-    return this.preventivo.delegados(areaId, usuario.externa ? sedeDeAlcance(usuario) : undefined);
+    return this.preventivo.delegados(areaId, sedeDeAlcance(usuario));
   }
 
   @Post('delegados')
   @CualquierPermiso('tickets.ver_propios', 'usuarios.administrar')
   delegar(@Req() peticion: Request, @Body() cuerpo: DelegadoDto) {
-    return this.preventivo.registrarDelegado(peticion.usuario!.id, cuerpo.delegadoId, cuerpo.areaId);
+    return this.preventivo.registrarDelegado(principalDe(peticion), cuerpo.delegadoId, cuerpo.areaId);
   }
 }

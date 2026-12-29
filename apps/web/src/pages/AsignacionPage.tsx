@@ -3,11 +3,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { useAlerta } from '../ui/alerta';
 import { ErrorHttp, type Sesion, api } from '../api/http';
-import { useBorrarTickets } from '../components/BorrarTicketsModal';
+import { useCancelarTickets } from '../components/CancelarTicketsModal';
 import { useAvisarEnVista } from '../ui/avisar';
 import { marcaTecnicoPedido } from '../ui/asis';
 import { claseNivel } from '../ui/etiquetas';
 import { useOrdenTabla } from '../ui/orden';
+import { etiquetaEmpresa } from '../ui/empresa';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { tecnicosValidos } from '../ui/gestion-ticket';
 import { PantallaVacia } from '../components/PantallaVacia';
@@ -67,9 +68,9 @@ export function AsignacionPage() {
   const { elegir, ventana: ventanaEmpresa } = useElegirEmpresa();
   const [asignando, setAsignando] = useState<string | null>(null);
   const sesion = useOutletContext<Sesion | null>();
-  const puedeBorrar = Boolean(sesion?.permisos.includes('tickets.borrar'));
+  const puedeCancelar = Boolean(sesion?.permisos.includes('tickets.cancelar'));
   const [marcados, setMarcados] = useState<string[]>([]);
-  const { pedirBorrar, ventana } = useBorrarTickets(() => {
+  const { pedirCancelar, ventana } = useCancelarTickets(() => {
     setMarcados([]);
     cargar();
   });
@@ -155,13 +156,10 @@ export function AsignacionPage() {
           <h2>Pendientes de asignar</h2>
           <span className="chip-suave">{cargaVista?.pendientes.length ?? 0}</span>
         </div>
-        {puedeBorrar && (cargaVista?.pendientes.length ?? 0) > 0 && (
-          <div className="borrar-barra">
-            <Button danger disabled={marcados.length === 0} onClick={() => pedirBorrar(marcados)}>
-              Borrar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
-            </Button>
-            <Button danger onClick={() => pedirBorrar((cargaVista?.pendientes ?? []).map((ticket) => ticket.id))}>
-              Borrar todo
+        {puedeCancelar && (cargaVista?.pendientes.length ?? 0) > 0 && (
+          <div className="cancelar-barra">
+            <Button danger disabled={marcados.length === 0} onClick={() => pedirCancelar(marcados)}>
+              Cancelar seleccionados{marcados.length > 0 ? ` (${marcados.length})` : ''}
             </Button>
           </div>
         )}
@@ -175,7 +173,7 @@ export function AsignacionPage() {
             <table className="tabla-sis tabla-asig-tarjetas">
               <thead>
                 <tr>
-                  {puedeBorrar && (
+                  {puedeCancelar && (
                     <th className="celda-marca">
                       <Checkbox
                         aria-label="Marcar todos"
@@ -199,7 +197,7 @@ export function AsignacionPage() {
               <tbody>
                 {pendientesOrdenados.map((ticket) => (
                   <tr key={ticket.id}>
-                    {puedeBorrar && (
+                    {puedeCancelar && (
                       <td className="celda-marca">
                         <Checkbox
                           aria-label={`Marcar ${ticket.numero}`}
@@ -221,7 +219,7 @@ export function AsignacionPage() {
                         <span className="chip chip-peligro chip-aparte">{marcaTecnicoPedido(ticket.asisEstado)}</span>
                       )}
                     </td>
-                    <td className="celda-sede">{ticket.sede || '—'}</td>
+                    <td className="celda-sede">{etiquetaEmpresa({ sedeNombre: ticket.sede, sedeCodigo: ticket.empresaCod }) || '—'}</td>
                     <td className="celda-nivel">
                       <span className={claseNivel(ticket.nivel)}>{ticket.nivel}</span>
                     </td>

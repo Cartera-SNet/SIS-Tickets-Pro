@@ -2,7 +2,7 @@ import { Body, Controller, Get, Header, Param, ParseUUIDPipe, Post, Query, Req, 
 import { IsOptional, IsString, Length, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
-import type { RolAcceso } from '../auth/reglas-acceso';
+import { principalDe } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 import { FirmaService } from './firma.service';
 
@@ -40,17 +40,6 @@ class RechazoPublicoDto {
   imagen?: string;
 }
 
-function principal(peticion: Request) {
-  const usuario = peticion.usuario!;
-  return {
-    id: usuario.id,
-    rol: usuario.rol as RolAcceso,
-    sedeId: usuario.sedeId,
-    niveles: usuario.niveles,
-    externa: usuario.externa,
-  };
-}
-
 @Controller('api/actas')
 @UseGuards(SesionGuard, PermisoGuard)
 export class FirmaController {
@@ -65,44 +54,44 @@ export class FirmaController {
   @Get(':id')
   @CualquierPermiso('actas.firmar', 'tickets.ver_propios')
   detalle(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
-    return this.firmas.detalle(principal(peticion), id);
+    return this.firmas.detalle(principalDe(peticion), id);
   }
 
   @Post(':id/firma-tecnico')
   @CualquierPermiso('actas.firmar')
   tecnico(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: ImagenDto) {
-    return this.firmas.firmarTecnico(principal(peticion), id, cuerpo.imagen, peticion);
+    return this.firmas.firmarTecnico(principalDe(peticion), id, cuerpo.imagen, peticion);
   }
 
   @Post(':id/codigo')
   @CualquierPermiso('actas.firmar')
   codigo(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
-    return this.firmas.pedirCodigo(principal(peticion), id);
+    return this.firmas.pedirCodigo(principalDe(peticion), id);
   }
 
   @Post(':id/firma-solicitante')
   @CualquierPermiso('actas.firmar')
   solicitante(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: CodigoDto) {
-    return this.firmas.firmarSolicitante(principal(peticion), id, cuerpo.codigo, cuerpo.imagen, peticion);
+    return this.firmas.firmarSolicitante(principalDe(peticion), id, cuerpo.codigo, cuerpo.imagen, peticion);
   }
 
   @Post(':id/rechazar')
   @CualquierPermiso('actas.firmar')
   rechazar(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: RechazoCodigoDto) {
-    return this.firmas.rechazarConCodigo(principal(peticion), id, cuerpo.codigo, cuerpo.motivo, peticion);
+    return this.firmas.rechazarConCodigo(principalDe(peticion), id, cuerpo.codigo, cuerpo.motivo, peticion);
   }
 
   @Post(':id/enlace')
   @CualquierPermiso('actas.firmar')
   enlace(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
-    return this.firmas.crearEnlace(principal(peticion), id);
+    return this.firmas.crearEnlace(principalDe(peticion), id);
   }
 
   @Get(':id/pdf')
   @CualquierPermiso('actas.firmar', 'tickets.ver_propios')
   @Header('Content-Type', 'application/pdf')
   async pdf(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string, @Res() respuesta: Response) {
-    const archivo = await this.firmas.leerPdf(principal(peticion), id);
+    const archivo = await this.firmas.leerPdf(principalDe(peticion), id);
     respuesta.setHeader('Content-Type', 'application/pdf');
     respuesta.send(archivo);
   }

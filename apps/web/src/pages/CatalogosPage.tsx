@@ -1,8 +1,10 @@
-import { Button, Form, Input, InputNumber, Select } from 'antd';
+import { Button, Form, Input, InputNumber, Select, type SelectProps } from 'antd';
+import { useOutletContext } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
-import { ErrorHttp, api } from '../api/http';
+import { ErrorHttp, type Sesion, api } from '../api/http';
+import { etiquetaEmpresaConSede } from '../ui/empresa';
 import { useAvisarEnVista } from '../ui/avisar';
 
 type Categoria = { id: string; nombre: string };
@@ -18,7 +20,18 @@ type Prioridad = {
 };
 type Tipo = { id: string; nombre: string };
 type Sede = { id: string; nombre: string; logoArchivo?: string | null };
-type Area = { id: string; nombre: string; sede?: { id: string; nombre: string } | null };
+type Area = {
+  id: string;
+  nombre: string;
+  empresaServidor?: string | null;
+  empresaCod?: string | null;
+  sede?: { id: string; nombre: string } | null;
+};
+type SedeEsculapio = { servidor: string; cod: string; nombre: string; sede: string | null };
+
+const claveDe = (sede: { servidor: string; cod: string }) => `${sede.servidor}|${sede.cod}`;
+const nombreDe = (sede: SedeEsculapio) =>
+  etiquetaEmpresaConSede({ nombre: sede.nombre, codigoEsculapio: sede.cod, sedeComercial: sede.sede });
 type Sync = {
   creadas: string[];
   sinCambios: string[];
@@ -37,23 +50,41 @@ export function CatalogosPage() {
   const [tipos, setTipos] = useState<Tipo[]>([]);
   const [sedes, setSedes] = useState<Sede[]>([]);
   const [areas, setAreas] = useState<Area[]>([]);
+  const [sedesEsculapio, setSedesEsculapio] = useState<SedeEsculapio[]>([]);
+  const [formArea] = Form.useForm<{ nombre: string; donde?: string }>();
+  const sesion = useOutletContext<Sesion | null>();
+  // Lo que es igual para todas las empresas lo cambia el super administrador; los demás, las áreas de sus sedes.
+  const completo = Boolean(sesion?.permisos.includes('catalogos.editar'));
   const [sync, setSync] = useState<Sync | null>(null);
   const alertar = useAlerta();
 
+  function cargarAreas() {
+    Promise.all([
+      api<Area[]>('/api/catalogos/areas'),
+      api<SedeEsculapio[]>('/api/catalogos/sedes-esculapio'),
+    ])
+      .then(([listaAreas, listaSedes]) => {
+        setAreas(listaAreas);
+        setSedesEsculapio(listaSedes);
+        if (!completo && listaSedes.length === 1) formArea.setFieldValue('donde', claveDe(listaSedes[0]!));
+      })
+      .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
+  }
+
   function cargar() {
+    cargarAreas();
+    if (!completo) return;
     Promise.all([
       api<Categoria[]>('/api/catalogos/categorias'),
       api<Prioridad[]>('/api/catalogos/prioridades'),
       api<Tipo[]>('/api/catalogos/tipos-personal'),
       api<Sede[]>('/api/catalogos/sedes'),
-      api<Area[]>('/api/catalogos/areas'),
     ])
-      .then(([cats, pris, listaTipos, listaSedes, listaAreas]) => {
+      .then(([cats, pris, listaTipos, listaSedes]) => {
         setCategorias(cats);
         setPrioridades(pris);
         setTipos(listaTipos);
         setSedes(listaSedes);
-        setAreas(listaAreas);
       })
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron los catálogos.'));
   }
@@ -82,11 +113,15 @@ export function CatalogosPage() {
     }
   }
 
-  async function crearArea(valores: { nombre: string; sedeId?: string }) {
+  async function crearArea(valores: { nombre: string; donde?: string }) {
+    // «id» de una empresa, o «servidor|código» de una de sus sedes.
+    const [sedeId, cod] = (valores.donde ?? '').split('|');
+    const lugar = cod ? { empresaServidor: sedeId, empresaCod: cod } : { sedeId: sedeId || undefined };
     try {
-      await api('/api/catalogos/areas', { method: 'POST', body: valores });
+      await api('/api/catalogos/areas', { method: 'POST', body: { nombre: valores.nombre, ...lugar } });
       alertar('Área agregada.', 'success');
-      cargar();
+      formArea.setFieldValue('nombre', '');
+      cargarAreas();
     } catch (error) {
       alertar(error instanceof ErrorHttp ? error.message : 'No se pudo crear el área.', 'error');
     }
@@ -96,7 +131,7 @@ export function CatalogosPage() {
     try {
       await api(`/api/catalogos/areas/${id}`, { method: 'DELETE' });
       alertar('Área eliminada.', 'success');
-      cargar();
+      cargarAreas();
     } catch (error) {
       alertar(error instanceof ErrorHttp ? error.message : 'No se pudo eliminar el área.', 'error');
     }
@@ -151,6 +186,103 @@ export function CatalogosPage() {
     } catch (error) {
       avisar(error instanceof ErrorHttp ? error.message : 'No se pudo registrar.');
     }
+  }
+
+  const opcionesSede = sedesEsculapio.map((sede) => ({ value: claveDe(sede), label: nombreDe(sede) }));
+
+  const opcionesDonde: SelectProps['options'] = completo
+    ? [
+        { label: 'Toda la empresa', options: sedes.map((item) => ({ value: item.id, label: item.nombre })) },
+        { label: 'Solo una sede', options: opcionesSede },
+      ]
+    : opcionesSede;
+
+  function dondeSirve(area: Area): string {
+    if (!area.empresaCod) return area.sede ? `${area.sede.nombre} · todas sus sedes` : 'Todas las empresas';
+    const sede = sedesEsculapio.find((fila) => fila.servidor === area.empresaServidor && fila.cod === area.empresaCod);
+    return sede ? nombreDe(sede) : `${area.empresaCod} - ${area.sede?.nombre ?? ''}`;
+  }
+
+  const tarjetaAreas = (
+    <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
+      <div className="panel-titulo">
+        <h2>Áreas</h2>
+        <span className="chip-suave">{areas.length} áreas</span>
+      </div>
+      <p>
+        {completo
+          ? 'Las áreas que aparecen al crear tickets. Pueden servir en todas las empresas, en una o en una sola sede.'
+          : 'Las áreas que aparecen al crear tickets. Puedes agregar y quitar las de tus sedes.'}
+      </p>
+      <Form
+        layout="inline"
+        form={formArea}
+        onFinish={(valores) => void crearArea(valores)}
+        style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}
+      >
+        <Form.Item name="nombre" rules={[{ required: true, min: 2, message: 'Escribe el nombre del área' }]}>
+          <Input placeholder="Nombre del área" aria-label="Nombre del área" style={{ minWidth: 260 }} />
+        </Form.Item>
+        <Form.Item name="donde" rules={completo ? undefined : [{ required: true, message: 'Elige la sede' }]}>
+          <Select
+            allowClear={completo}
+            showSearch
+            optionFilterProp="label"
+            aria-label="Dónde sirve el área"
+            placeholder={completo ? 'Todas las empresas' : 'Elige la sede'}
+            style={{ minWidth: 300 }}
+            popupMatchSelectWidth={false}
+            options={opcionesDonde}
+          />
+        </Form.Item>
+        <Button type="primary" htmlType="submit">
+          Agregar área
+        </Button>
+      </Form>
+      {areas.length > 0 && (
+        <div className="tabla-scroll">
+          <table className="tabla-sis">
+            <thead>
+              <tr>
+                <th>Área</th>
+                <th>Dónde sirve</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {areas.map((area) => (
+                <tr key={area.id}>
+                  <td>{area.nombre}</td>
+                  <td>{dondeSirve(area)}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    {(completo || area.empresaCod) && (
+                      <Button size="small" danger onClick={() => void eliminarArea(area.id)}>
+                        Quitar
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </article>
+  );
+
+  if (!completo) {
+    return (
+      <section className="config-page">
+        <ConfigSubnav actual="Catálogos y tiempos" />
+        <div className="pagina-cabecera">
+          <div>
+            <h1>Catálogos</h1>
+            <p>Las áreas de tus sedes.</p>
+          </div>
+        </div>
+        {tarjetaAreas}
+      </section>
+    );
   }
 
   return (
@@ -270,57 +402,7 @@ export function CatalogosPage() {
         )}
       </article>
 
-      <article className="panel-tarjeta" style={{ marginBottom: 16 }}>
-        <div className="panel-titulo">
-          <h2>Áreas</h2>
-          <span className="chip-suave">{areas.length} áreas</span>
-        </div>
-        <p>Agrega las áreas que aparecen al crear tickets. Si no eliges sede, el área queda disponible para todas.</p>
-        <Form
-          layout="inline"
-          onFinish={(valores) => void crearArea(valores)}
-          style={{ gap: 8, marginBottom: 14, flexWrap: 'wrap' }}
-        >
-          <Form.Item name="nombre" rules={[{ required: true, min: 2, message: 'Escribe el nombre del área' }]}>
-            <Input placeholder="Nombre del área (ej. Urgencias, Farmacia, Sistemas)" style={{ minWidth: 260 }} />
-          </Form.Item>
-          <Form.Item name="sedeId">
-            <Select
-              allowClear
-              placeholder="Todas las sedes (opcional)"
-              style={{ minWidth: 220 }}
-              options={sedes.map((item) => ({ value: item.id, label: item.nombre }))}
-            />
-          </Form.Item>
-          <Button type="primary" htmlType="submit">
-            Agregar área
-          </Button>
-        </Form>
-        {areas.length > 0 && (
-          <table className="tabla-sis">
-            <thead>
-              <tr>
-                <th>Área</th>
-                <th>Sede</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {areas.map((area) => (
-                <tr key={area.id}>
-                  <td>{area.nombre}</td>
-                  <td>{area.sede?.nombre ?? 'Todas las sedes'}</td>
-                  <td style={{ textAlign: 'right' }}>
-                    <Button size="small" danger onClick={() => void eliminarArea(area.id)}>
-                      Quitar
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </article>
+      {tarjetaAreas}
 
       <article className="panel-tarjeta">
         <div className="panel-titulo">

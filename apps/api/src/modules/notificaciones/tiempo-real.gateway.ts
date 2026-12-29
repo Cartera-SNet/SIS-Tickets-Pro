@@ -12,7 +12,7 @@ import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthService } from '../auth/auth.service';
 import { hashToken, leerCookie } from '../auth/cripto';
-import { dondeTickets, puedeUsarLaMesa, type RolAcceso } from '../auth/reglas-acceso';
+import { dondeTickets, principalDeUsuario, puedeUsarLaMesa } from '../auth/reglas-acceso';
 import { salaSede, salaTicket, salaUsuario } from './salas';
 
 @WebSocketGateway({
@@ -135,13 +135,7 @@ export class TiempoRealGateway implements OnGatewayConnection, OnGatewayDisconne
       cliente.disconnect(true);
       return;
     }
-    const alcance = dondeTickets({
-      id: usuario.id,
-      rol: usuario.rol as RolAcceso,
-      sedeId: usuario.sedeId,
-      niveles: usuario.niveles,
-      externa: usuario.externa,
-    }) as Prisma.TicketWhereInput;
+    const alcance = dondeTickets(principalDeUsuario(usuario)) as Prisma.TicketWhereInput;
     const ticket = await this.prisma.ticket.findFirst({ where: { id: ticketId, ...alcance }, select: { id: true } });
     if (!ticket) return;
     await cliente.join(salaTicket(ticketId));

@@ -39,7 +39,7 @@ import { AvisosIngreso, type AvisoPendiente } from '../ui/AvisosIngreso';
 import { enlaceDeNotificacion, etiquetaDeEnlace } from '../ui/notificacion-enlace';
 import { cambiarSonido, useSonido } from '../ui/sonido';
 import { tocarTimbreNotificacion } from '../ui/timbre';
-import { empresaDeSesion } from '../ui/empresa';
+import { empresaDeSesion, etiquetaRol } from '../ui/empresa';
 
 const { Header, Sider, Content } = Layout;
 
@@ -58,17 +58,10 @@ const ICONOS: Record<string, ReactNode> = {
   '/manual': <QuestionCircleOutlined />,
 };
 
-const ETIQUETA_ROL: Record<string, string> = {
-  SOLICITANTE: 'Solicitante',
-  TECNICO: 'Técnico',
-  ADMINISTRADOR: 'Administrador',
-};
-
 /** Junto al nombre: la empresa de la persona, o una lista para cambiar de empresa si tiene varias. */
 function EmpresaDeLaCabecera({ sesion }: { sesion: Sesion }) {
   const { opciones } = useEmpresaActiva();
   if (opciones.length > 1) return <SelectorEmpresaActiva rol={sesion.rol} />;
-  if (sesion.rol === 'ADMINISTRADOR' && !sesion.externa) return <>Todas las empresas</>;
   return <>{empresaDeSesion(sesion) || 'Sin sede'}</>;
 }
 
@@ -546,7 +539,7 @@ export function AppLayout() {
                   <strong>{sesion?.nombre ?? 'Invitado'}</strong>
                   <span className="quien-linea">
                     {sesion
-                      ? `${ETIQUETA_ROL[sesion.rol] ?? sesion.rol}${sesion.externa ? ' · Externa' : ''} · `
+                      ? `${etiquetaRol(sesion)}${sesion.externa ? ' · Externa' : ''} · `
                       : 'Sin sesión · Sin sede'}
                     {sesion && <EmpresaDeLaCabecera sesion={sesion} />}
                   </span>

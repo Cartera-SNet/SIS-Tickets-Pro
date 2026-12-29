@@ -104,8 +104,12 @@ describe('asignar servidores y empresas', () => {
 });
 
 describe('lista completa de servidores y empresas', () => {
-  function armarCatalogo(conUsuario: boolean, falla: string[] = []) {
-    const guardadas: { servidor: string; cod: string }[] = [];
+  function armarCatalogo(
+    conUsuario: boolean,
+    falla: string[] = [],
+    previas: { servidor: string; cod: string; oficial?: boolean }[] = [],
+  ) {
+    const guardadas: { servidor: string; cod: string; sedeId?: string; oficial?: boolean }[] = [...previas];
     const sedes: { nombre: string; codigoEsculapio: string }[] = [
       { nombre: 'Fundacion Campbell', codigoEsculapio: 'C30' },
     ];
@@ -113,24 +117,27 @@ describe('lista completa de servidores y empresas', () => {
     const prisma = {
       catalogoEmpresaEsculapio: {
         upsert: async ({ create }: { create: { servidor: string; cod: string } }) => {
+          if (guardadas.some((fila) => fila.servidor === create.servidor && fila.cod === create.cod)) return;
           guardadas.push({ servidor: create.servidor, cod: create.cod });
+        },
+        update: async ({
+          where,
+          data,
+        }: {
+          where: { servidor_cod: { servidor: string; cod: string } };
+          data: { sedeId: string };
+        }) => {
+          const { servidor, cod } = where.servidor_cod;
+          Object.assign(guardadas.find((fila) => fila.servidor === servidor && fila.cod === cod)!, data);
         },
         findMany: async () => guardadas.map((fila) => ({ ...fila, nombre: fila.cod })),
       },
       usuarioServidor: { findMany: async () => [] },
       sede: {
-        findFirst: async ({
-          where,
-        }: {
-          where: { OR: [{ codigoEsculapio: string }, { nombre: { equals: string } }] };
-        }) =>
-          sedes.find(
-            (sede) =>
-              sede.codigoEsculapio === where.OR[0].codigoEsculapio ||
-              sede.nombre.toLowerCase() === where.OR[1].nombre.equals.toLowerCase(),
-          ) ?? null,
+        findMany: async () => sedes.map((sede) => ({ id: sede.nombre, esExterna: false, ...sede })),
         create: async ({ data }: { data: { nombre: string; codigoEsculapio: string } }) => {
-          sedes.push(data);
+          sedes.push({ nombre: data.nombre, codigoEsculapio: data.codigoEsculapio });
+          return { id: data.nombre, esExterna: false, ...data };
         },
       },
       $transaction: async (pasos: Promise<unknown>[]) => Promise.all(pasos),
@@ -172,11 +179,12 @@ describe('lista completa de servidores y empresas', () => {
     const resultado = await servicio.actualizarCatalogo(true);
     expect(resultado).toEqual({ ok: true, empresas: 3 });
     expect(llamadas.sort()).toEqual(['vfranco:clave@a', 'vfranco:clave@b']);
+    // Cada una queda enlazada a su empresa del sistema.
     expect(guardadas).toEqual(
       expect.arrayContaining([
-        { servidor: 'Soledad', cod: 'CCSO' },
-        { servidor: 'Bahia', cod: 'C30' },
-        { servidor: 'Bahia', cod: 'FMC' },
+        { servidor: 'Soledad', cod: 'CCSO', sedeId: 'Fundacion Campbell' },
+        { servidor: 'Bahia', cod: 'C30', sedeId: 'Fundacion Campbell' },
+        { servidor: 'Bahia', cod: 'FMC', sedeId: 'Fundacion Mental' },
       ]),
     );
   });
@@ -185,6 +193,12 @@ describe('lista completa de servidores y empresas', () => {
     const { servicio, sedes } = armarCatalogo(true);
     await servicio.actualizarCatalogo(true);
     expect(sedes.map((sede) => sede.codigoEsculapio).sort()).toEqual(['C30', 'FMC']);
+  });
+
+  it('con lista oficial no crea sedes para empresas que no están en ella', async () => {
+    const { servicio, sedes } = armarCatalogo(true, [], [{ servidor: 'Soledad', cod: 'CCSO', oficial: true }]);
+    await servicio.actualizarCatalogo(true);
+    expect(sedes.map((sede) => sede.codigoEsculapio)).toEqual(['C30']);
   });
 
   it('si un servidor no responde, guarda las empresas de los demás', async () => {

@@ -2,6 +2,7 @@ import { Button, Input, InputNumber, Modal, Select } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import { ESTADO_ACTA } from '../ui/acta';
+import { useCancelarTickets } from '../components/CancelarTicketsModal';
 import { EquipoDelTicket } from '../components/EquipoDelTicket';
 import { consultarEvidenciaBase64, descargarEvidenciaBase64, subirEvidenciaBase64 } from '../api/evidencias';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -70,6 +71,7 @@ type Detalle = {
   fechaResolucion?: string | null;
   fechaCierre?: string | null;
   solucionAplicada: string | null;
+  motivoCancelacion?: string | null;
   solicitante: { id: string; nombre: string };
   prioridad: { nombre: string; codigo?: string } | null;
   sedeId?: string | null;
@@ -121,6 +123,7 @@ export function TicketDetallePage() {
   const [comentarioRechazo, setComentarioRechazo] = useState('');
   const [tecnicos, setTecnicos] = useState<Tecnico[]>([]);
   const { elegir: elegirEmpresa, ventana: ventanaEmpresa } = useElegirEmpresa();
+  const { pedirCancelar, ventana: ventanaCancelar } = useCancelarTickets(() => cargar());
   const hiloRef = useRef<HTMLDivElement | null>(null);
   const actaRef = useRef<HTMLElement | null>(null);
   const pestanaRef = useRef<'info' | 'hilo' | 'evidencias' | 'seguimiento'>('info');
@@ -799,6 +802,7 @@ export function TicketDetallePage() {
     Boolean(sesion?.permisos.includes('tickets.asignar')) &&
     !estaCerrado(ticket.estado) &&
     (estaEnAtencion(ticket.estado) || !ticket.responsable);
+  const puedeCancelar = Boolean(sesion?.permisos.includes('tickets.cancelar')) && estaEnAtencion(ticket.estado);
   const puedeEnlazarEquipo =
     Boolean(sesion?.permisos.includes('tickets.resolver')) &&
     !estaCerrado(ticket.estado) &&
@@ -1040,7 +1044,7 @@ export function TicketDetallePage() {
               : 'Soporte aún no ha respondido en el chat'}
           </span>
         </div>
-        {ticketActual.fechaObjetivoSolucion && (
+        {ticketActual.fechaObjetivoSolucion && ticketActual.estado !== 'CANCELADO' && (
           <div className="dato-fila">
             <span>ANS</span>
             <span>Vence en {restanteAns(ticketActual.fechaObjetivoSolucion)}</span>
@@ -1076,7 +1080,7 @@ export function TicketDetallePage() {
             {ticket.prioridad && (
               <span className={prioridadAlta ? 'chip chip-peligro' : 'chip chip-info'}>{ticket.prioridad.nombre}</span>
             )}
-            {ticket.fechaObjetivoSolucion && (
+            {ticket.fechaObjetivoSolucion && ticket.estado !== 'CANCELADO' && (
               <span className={`chip ans-badge ${claseAns(ticket.fechaObjetivoSolucion)}`}>
                 ANS · vence en {restanteAns(ticket.fechaObjetivoSolucion)}
               </span>
@@ -1084,6 +1088,11 @@ export function TicketDetallePage() {
           </div>
         </div>
         <div className="detalle-acciones">
+          {puedeCancelar && (
+            <Button danger onClick={() => pedirCancelar([ticket.id])}>
+              Cancelar ticket
+            </Button>
+          )}
           {puedeAsignar && <Button onClick={() => setPestana('info')}>Asignar</Button>}
           {puedeEscalar && <Button onClick={() => setPestana('info')}>Escalar</Button>}
           {accionActa && (
@@ -1108,6 +1117,13 @@ export function TicketDetallePage() {
             )}
         </div>
       </div>
+
+      {ticket.estado === 'CANCELADO' && ticket.motivoCancelacion && (
+        <article className="panel-tarjeta">
+          <h2>Ticket cancelado</h2>
+          <p style={{ whiteSpace: 'pre-wrap' }}>{ticket.motivoCancelacion}</p>
+        </article>
+      )}
 
       <div className="pestanas">
         {(
@@ -1493,14 +1509,14 @@ export function TicketDetallePage() {
               </div>
             )}
           </div>
-          <div className="wa-composer">{composer()}</div>
+          {ticket.estado !== 'CANCELADO' && <div className="wa-composer">{composer()}</div>}
         </article>
       )}
 
       {pestana === 'evidencias' && (
         <article className="panel-tarjeta">
           <div className="evidencias-subir">
-            {esMio ? (
+            {ticket.estado === 'CANCELADO' ? null : esMio ? (
               <>
                 <ZonaArchivos
                   compacta
@@ -1685,6 +1701,7 @@ export function TicketDetallePage() {
         <p style={{ margin: 0 }}>Si ya quedó, cerramos tu solicitud.</p>
       </Modal>
       {ventanaEmpresa}
+      {ventanaCancelar}
     </section>
   );
 }

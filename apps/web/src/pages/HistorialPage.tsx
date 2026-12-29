@@ -12,13 +12,14 @@ type Fila = { id: string; tipo: string; fecha: string; quien: string; sobre: str
 const FILTROS = [
   { value: '', label: 'Todo' },
   { value: 'usuario', label: 'Cuentas' },
-  { value: 'ticket_borrado', label: 'Tickets borrados' },
+  { value: 'cancelacion', label: 'Tickets cancelados' },
   { value: 'clave_temporal', label: 'Claves temporales' },
   { value: 'bloqueo_acceso', label: 'Bloqueos' },
 ];
 
 const ETIQUETA: Record<string, string> = {
   usuario: 'Cuenta',
+  cancelacion: 'Ticket cancelado',
   ticket_borrado: 'Ticket borrado',
   liberacion: 'Casos liberados',
   clave_temporal: 'Clave temporal',
@@ -29,7 +30,7 @@ function fechaCorta(valor: string): string {
   return new Date(valor).toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
-/** Qué cambió, quién lo hizo y cuándo: roles, bajas, claves temporales, bloqueos y tickets borrados. */
+/** Qué cambió, quién lo hizo y cuándo: roles, bajas, claves temporales, bloqueos y tickets cancelados. */
 export function HistorialPage() {
   const alertar = useAlerta();
   const [tipo, setTipo] = useState('');

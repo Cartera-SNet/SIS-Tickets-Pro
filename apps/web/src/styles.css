@@ -4486,8 +4486,8 @@ input.campo-mayusculas {
   background: rgb(224 161 0 / 7%);
 }
 
-/* Borrar tickets: casillas y barra de botones */
-.borrar-barra {
+/* Cancelar tickets: casillas y barra de botones */
+.cancelar-barra {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
@@ -4516,8 +4516,19 @@ input.campo-mayusculas {
   justify-content: space-between;
 }
 
-.usuarios-boton-filtros {
-  border-radius: 66.6rem;
+/* Filtros y «Nueva persona» van juntos y miden lo mismo. */
+.usuarios-botones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6667rem;
+}
+
+@media (max-width: 640px) {
+  .usuarios-botones,
+  .usuarios-barra .usuarios-buscador {
+    flex: 1 1 100%;
+    max-width: none;
+  }
 }
 
 .usuarios-filtros {

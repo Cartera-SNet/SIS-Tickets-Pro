@@ -5,7 +5,7 @@
 | [`MANUAL_DE_DESARROLLADOR.md`](../MANUAL_DE_DESARROLLADOR.md) | **Desarrolladores y cualquier IA (se lee primero)** | Mapa del programa, reglas, permisos, patrones de diseño y registro de cambios. Se actualiza con cada cambio. |
 | [`MANUAL_DE_USUARIO.md`](../MANUAL_DE_USUARIO.md) | Solicitante, técnico y administrador | Un manual por rol. Es el mismo texto del menú **Manual** de la app; se escribe en `apps/web/src/pages/manual-datos.ts` y se genera con `npm run manual`. |
 | [`MANUAL-USUARIO.md`](./MANUAL-USUARIO.md) | Todos | Explica dónde está el manual de usuario y cómo se mantiene. |
-| [`MANUAL-CONFIGURACION.md`](./MANUAL-CONFIGURACION.md) | Desarrollo y administración técnica | Variables, ingreso (Esculapio, empresas externas, Google), usuarios, borrado de tickets, ASIS, inicio, alerta de 502. |
+| [`MANUAL-CONFIGURACION.md`](./MANUAL-CONFIGURACION.md) | Desarrollo y administración técnica | Variables, ingreso (Esculapio, empresas externas, Google), usuarios, super administrador, administradores por sede, cancelar tickets, ASIS, inicio, alerta de 502. |
 | [`ERRORES-QUE-TUMBAN-EL-SITIO.md`](./ERRORES-QUE-TUMBAN-EL-SITIO.md) | Toda persona o IA que cambie la base o el arranque | Error 502 por migración dañada (Prisma P3009), cómo evitarlo y repararlo, y otros errores de arranque. |
 | [`railway.md`](./railway.md) | Despliegue | Pasos en Railway, variables y «Cómo leer el log». |
 | [`asistente-conocimiento.md`](./asistente-conocimiento.md) | Desarrollo | Cómo se entrena a ASIS. |

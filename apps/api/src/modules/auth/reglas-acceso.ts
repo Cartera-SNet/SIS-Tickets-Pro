@@ -1,4 +1,6 @@
-import { SEDE_INEXISTENTE } from './alcance-empresa';
+import type { Request } from 'express';
+import { SEDE_INEXISTENTE, type EmpresaCod } from './alcance-empresa';
+import { deTicket } from './ambito';
 
 export const MAX_INTENTOS = 5;
 export const VENTANA_MS = 10 * 60 * 1000;
@@ -76,12 +78,43 @@ export type Principal = {
   niveles: string[];
   /** Persona de una empresa externa: solo ve lo de su empresa. */
   externa?: boolean;
+  /** Sedes de Esculapio que maneja un administrador del grupo. Vacío o nulo = sin este límite. */
+  alcance?: EmpresaCod[] | null;
+  superAdmin?: boolean;
 };
+
+/** Quién hace la petición. Es el único lugar donde se arma, para que el límite por sedes no se pierda en el camino. */
+export function principalDe(peticion: Request): Principal {
+  const usuario = peticion.usuario!;
+  return principalDeUsuario(usuario);
+}
+
+export function principalDeUsuario(usuario: {
+  id: string;
+  rol: string;
+  sedeId: string | null;
+  niveles: string[];
+  externa?: boolean;
+  alcance?: EmpresaCod[] | null;
+  superAdmin?: boolean;
+}): Principal {
+  return {
+    id: usuario.id,
+    rol: usuario.rol as RolAcceso,
+    sedeId: usuario.sedeId,
+    niveles: usuario.niveles,
+    externa: usuario.externa,
+    alcance: usuario.alcance,
+    superAdmin: usuario.superAdmin,
+  };
+}
 
 export function dondeTickets(principal: Principal): Record<string, unknown> {
   if (principal.rol === 'ADMINISTRADOR') {
     // El administrador de una empresa externa solo ve los casos de su empresa.
     if (principal.externa) return { deletedAt: null, sedeId: principal.sedeId || SEDE_INEXISTENTE };
+    // Los administradores del grupo, los de sus sedes; el super administrador, todos.
+    if (principal.alcance) return { deletedAt: null, ...deTicket({ empresas: principal.alcance }) };
     return { deletedAt: null };
   }
   if (principal.rol === 'TECNICO') {

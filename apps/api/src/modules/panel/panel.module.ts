@@ -1,4 +1,5 @@
-import { SEDE_INEXISTENTE, dondeEmpresaCod, sedeDeAlcance } from '../auth/alcance-empresa';
+import { dondeEmpresaCod, sedeDeAlcance, type Ambito } from '../auth/alcance-empresa';
+import { deActa, deOrden as deOrdenes, dePersona, deTicket } from '../auth/ambito';
 import { dondeAsignados, dondeSinAsignar, dondeVista } from '../tickets/bandeja';
 import { dondeVistaActa } from '../actas/alcance-actas';
 import { inicioDelDia, inicioDelMes } from '../../config/zona-horaria';
@@ -8,7 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
-import type { Principal, RolAcceso } from '../auth/reglas-acceso';
+import { principalDe, type Principal } from '../auth/reglas-acceso';
 import { CERRADOS_PANEL, ordenarPorUrgencia, resumenDeAtencion, etiquetaEquipo } from './panel-personal';
 
 const CERRADOS = ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] as const;
@@ -17,8 +18,8 @@ const CERRADOS = ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO
 export class PanelService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async resumen(sedeId?: string) {
-    const porSede = sedeId ? { sedeId } : {};
+  async resumen(ambito?: Ambito) {
+    const porSede = deTicket(ambito);
     const ahora = new Date();
     const inicioDia = inicioDelDia(ahora);
     const inicioMes = inicioDelMes(ahora);
@@ -34,10 +35,11 @@ export class PanelService {
       where: { deletedAt: null, ...porSede, asisEstado: 'RESUELTO', fechaResolucion: { gte: inicioDia } },
     });
     // Actas y preventivos también se miran por empresa (los de otra empresa no cuentan).
-    const deActa = sedeId ? { OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] } : {};
-    const deOrden = sedeId ? { equipo: { sedeId } } : {};
+    const deOrden = deOrdenes(ambito);
     const delMes = { gte: inicioMes, lt: inicioDelMes(ahora, 1) };
-    const actasPendientes = await this.prisma.acta.count({ where: { ...dondeVistaActa('pendientes', ''), ...deActa } });
+    const actasPendientes = await this.prisma.acta.count({
+      where: { AND: [dondeVistaActa('pendientes', ''), deActa(ambito)] },
+    });
     const programadas = await this.prisma.ordenPreventiva.count({
       where: { fechaProgramada: delMes, ...deOrden },
     });
@@ -46,7 +48,13 @@ export class PanelService {
     });
     const porCategoria = await this.prisma.ticket.groupBy({
       by: ['categoriaId'],
-      where: { deletedAt: null, ...porSede, fechaCreacion: { gte: hace30 }, categoriaId: { not: null } },
+      where: {
+        deletedAt: null,
+        ...porSede,
+        estado: { not: 'CANCELADO' },
+        fechaCreacion: { gte: hace30 },
+        categoriaId: { not: null },
+      },
       _count: { _all: true },
     });
     const categorias = await this.prisma.categoria.findMany({
@@ -92,15 +100,15 @@ export class PanelService {
     };
   }
   /** Panel de inicio de cada persona según su rol: solo lo suyo (administrador: lo de toda la mesa). */
-  async mio(principal: Principal, sedeId?: string, empresaCod?: string) {
+  async mio(principal: Principal, ambito?: Ambito, empresaCod?: string) {
     const ahora = new Date();
     if (principal.rol === 'SOLICITANTE') return this.paraSolicitante(principal, ahora);
-    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora, sedeId, empresaCod);
-    return this.paraAdministrador(ahora, sedeId, Boolean(principal.externa));
+    if (principal.rol === 'TECNICO') return this.paraTecnico(principal, ahora, ambito, empresaCod);
+    return this.paraAdministrador(ahora, principal, ambito);
   }
 
   private async paraSolicitante(principal: Principal, ahora: Date) {
-    const base = { deletedAt: null, solicitanteId: principal.id };
+    const base = { deletedAt: null, solicitanteId: principal.id, estado: { not: 'CANCELADO' as const } };
     const [abiertos, esperanConfirmacion, recientes] = await Promise.all([
       this.prisma.ticket.count({ where: { ...base, estado: { notIn: [...CERRADOS_PANEL] } } }),
       this.prisma.ticket.count({ where: { ...base, ...dondeVista('confirmar', principal.id, ahora) } }),
@@ -138,14 +146,14 @@ export class PanelService {
     };
   }
 
-  private async paraTecnico(principal: Principal, ahora: Date, sedeId?: string, empresaCod?: string) {
+  private async paraTecnico(principal: Principal, ahora: Date, ambito?: Ambito, empresaCod?: string) {
     const hasta = new Date(ahora.getTime() + 7 * 24 * 60 * 60 * 1000);
     const [mios, actasPorFirmar, preventivos] = await Promise.all([
       this.prisma.ticket.findMany({
         where: {
           deletedAt: null,
           ...dondeAsignados(principal.id),
-          ...(sedeId ? { sedeId } : {}),
+          ...deTicket(ambito),
           ...(dondeEmpresaCod(empresaCod) ?? {}),
         },
         select: { id: true, numero: true, titulo: true, nivel: true, estado: true, fechaObjetivoSolucion: true },
@@ -154,14 +162,14 @@ export class PanelService {
         where: {
           AND: [
             dondeVistaActa('por-firmar', principal.id),
-            ...(sedeId ? [{ OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] }] : []),
+            deActa(ambito),
           ],
         },
       }),
       this.prisma.ordenPreventiva.findMany({
         where: {
           tecnicoId: principal.id,
-          ...(sedeId ? { equipo: { sedeId } } : {}),
+          ...deOrdenes(ambito),
           estado: { in: ['PROGRAMADA', 'ASIGNADA', 'EN_EJECUCION', 'REPROGRAMADA', 'VENCIDA'] },
           fechaProgramada: { lte: hasta },
         },
@@ -195,10 +203,14 @@ export class PanelService {
     };
   }
 
-  private async paraAdministrador(ahora: Date, sedeId?: string, externa = false) {
-    // El administrador de una empresa externa solo ve a los técnicos de su empresa.
-    const deSusTecnicos = externa && sedeId ? { externa: true, sedeId } : {};
-    const abiertos = { deletedAt: null, ...(sedeId ? { sedeId } : {}), estado: { notIn: [...CERRADOS_PANEL] } };
+  private async paraAdministrador(ahora: Date, principal: Principal, ambito?: Ambito) {
+    // Cada administrador ve solo a los técnicos de su empresa externa o de las sedes que maneja.
+    const deSusTecnicos = principal.externa
+      ? { externa: true, sedeId: typeof ambito === 'string' ? ambito : undefined }
+      : principal.alcance
+        ? dePersona(principal.alcance)
+        : {};
+    const abiertos = { deletedAt: null, ...deTicket(ambito), estado: { notIn: [...CERRADOS_PANEL] } };
     const sinAtendedor = dondeSinAsignar();
     const [sinAsignar, sinAsignarLista, pidenTecnico, vencidos, firmasRechazadas, tecnicos, tecnicosSinNivel] =
       await Promise.all([
@@ -227,7 +239,7 @@ export class PanelService {
             where: {
               AND: [
                 dondeVistaActa('rechazadas', ''),
-                ...(sedeId ? [{ OR: [{ ticket: { sedeId } }, { orden: { equipo: { sedeId } } }] }] : []),
+                deActa(ambito),
               ],
             },
             select: { id: true, ticketId: true, ordenId: true },
@@ -265,11 +277,6 @@ export class PanelService {
   }
 }
 
-/** La empresa elegida en el panel: solo se acepta un identificador válido. */
-function sedeValida(valor?: string): string | undefined {
-  return valor && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor) ? valor : undefined;
-}
-
 @Controller('api/panel')
 @UseGuards(SesionGuard, PermisoGuard)
 export class PanelController {
@@ -278,10 +285,7 @@ export class PanelController {
   @Get()
   @CualquierPermiso('reportes.ver')
   resumen(@Req() peticion: Request, @Query('sede') sede?: string) {
-    // Quien es de una empresa externa solo ve el resumen de su empresa.
-    const usuario = peticion.usuario;
-    if (usuario?.externa) return this.panel.resumen(usuario.sedeId || SEDE_INEXISTENTE);
-    return this.panel.resumen(sedeValida(sede));
+    return this.panel.resumen(sedeDeAlcance(peticion.usuario!, sede));
   }
 
   /** Panel de inicio propio: lo puede pedir cualquier persona con sesión, cada una ve lo de su rol. */
@@ -289,13 +293,7 @@ export class PanelController {
   mio(@Req() peticion: Request, @Query('sede') sede?: string, @Query('empresa') empresa?: string) {
     const usuario = peticion.usuario!;
     return this.panel.mio(
-      {
-        id: usuario.id,
-        rol: usuario.rol as RolAcceso,
-        sedeId: usuario.sedeId,
-        niveles: usuario.niveles,
-        externa: usuario.externa,
-      },
+      principalDe(peticion),
       usuario.rol === 'SOLICITANTE' ? undefined : sedeDeAlcance(usuario, sede),
       usuario.rol === 'TECNICO' ? empresa : undefined,
     );

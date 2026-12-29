@@ -236,43 +236,43 @@ export class ExternasController {
   constructor(private readonly externas: ExternasService) {}
 
   @Get('empresas')
-  @CualquierPermiso('usuarios.administrar', 'catalogos.editar')
+  @CualquierPermiso('externas.administrar')
   empresas() {
     return this.externas.listarEmpresas();
   }
 
   @Post('empresas')
-  @CualquierPermiso('catalogos.editar', 'usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   crearEmpresa(@Body() cuerpo: EmpresaDto) {
     return this.externas.crearEmpresa(cuerpo);
   }
 
   @Patch('empresas/:id')
-  @CualquierPermiso('catalogos.editar', 'usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   editarEmpresa(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EmpresaPatchDto) {
     return this.externas.editarEmpresa(id, cuerpo);
   }
 
   @Get('cuentas')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   cuentas(@Query('empresaId') empresaId?: string) {
     return this.externas.listarCuentas(empresaId && /^[0-9a-f-]{36}$/i.test(empresaId) ? empresaId : undefined);
   }
 
   @Post('cuentas')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   async crearCuenta(@Body() cuerpo: CuentaDto, @Req() peticion: Request) {
     return conEnlace(await this.externas.crearCuenta(cuerpo), peticion);
   }
 
   @Post('cuentas/:id/acceso')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   async accesoNuevo(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AccesoNuevoDto, @Req() peticion: Request) {
     return conEnlace(await this.externas.accesoNuevo(id, cuerpo.modo), peticion);
   }
 
   @Patch('cuentas/:id/estado')
-  @CualquierPermiso('usuarios.administrar')
+  @CualquierPermiso('externas.administrar')
   estado(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: EstadoDto, @Req() peticion: Request) {
     return this.externas.cambiarEstado(id, cuerpo.activo, peticion.usuario!.id);
   }

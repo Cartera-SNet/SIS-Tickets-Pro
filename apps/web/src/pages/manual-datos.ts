@@ -102,7 +102,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       titulo: 'Crear un ticket',
       pasos: [
         'Entre a «Nuevo ticket». Escriba un título corto (sale siempre en mayúsculas) y cuente qué está pasando: qué falló y en qué equipo o lugar.',
-        'Si tiene más de una empresa en su servidor, elija para cuál es el ticket en «Empresa» (sale marcada la que usó para entrar, cada una con su código, por ejemplo «C30 - Fundacion Campbell»). Si solo tiene una, no se le pregunta.',
+        'Si tiene más de una empresa en su servidor, elija para cuál es el ticket en «Empresa» (sale marcada la que usó para entrar, cada una con su código y su sede, por ejemplo «CCM - Fundacion Campbell (Malambo)»). Si el administrador le asignó empresas, solo salen esas. Si solo tiene una, no se le pregunta.',
         'En «¿Cómo te afecta?» elija la opción que mejor describa el problema. Con eso se define la prioridad del caso.',
         'Si quiere, elija su área (es opcional; hay empresas sin áreas). También puede adjuntar fotos, capturas o un PDF (hasta 5 archivos).',
         'Toque «Enviar caso». Le damos un número de ticket y ASIS empieza a atenderlo en la conversación.',
@@ -146,6 +146,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
       pasos: [
         'En algunos casos el técnico deja un acta de cierre. Primero firma el técnico y luego usted.',
         'Usted firma dibujando en el recuadro: ahí mismo, en el equipo del técnico con el código que le llega, o desde un enlace que recibe en su propio equipo.',
+        'Si un administrador cancela su ticket, le llega un aviso con el motivo. Ábralo desde el aviso para leerlo; ya no sale en su lista.',
         'Si no está de acuerdo, puede rechazar la firma y escribir el motivo; el técnico y el administrador reciben el aviso.',
         'Cuando el caso tiene acta, se cierra con su firma. El enlace deja de servir apenas el acta se firma, se rechaza o vence.',
       ],
@@ -249,6 +250,15 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
   ],
 
   ADMINISTRADOR: [
+    {
+      titulo: 'Qué administrador es usted',
+      pasos: [
+        'Debajo de su nombre, arriba, dice «Super administrador» o «Administrador», y las empresas que maneja.',
+        'Super administrador: ve las 37 empresas y sus sedes. Es el único que nombra o quita administradores y que cambia lo que es igual para todos: tiempos, categorías, avisos, ASIS, base de conocimiento, empresas externas y dominios.',
+        'Administrador: ve y maneja solo las empresas y sedes que le asignaron, en tickets, inicio, inventario, preventivo, actas, reportes y usuarios. Asigna casos, crea y administra a sus técnicos y solicitantes, cancela tickets y agrega áreas de sus sedes. Si no le asignaron ninguna, maneja la empresa con la que entró.',
+        'Si le quitan una empresa, deja de verla de inmediato.',
+      ],
+    },
     INGRESAR,
     {
       titulo: 'Inicio',
@@ -267,7 +277,8 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
         'Para que un técnico reciba casos, primero asígnele sus niveles en Configuración → Usuarios, áreas y roles → «Niveles de atención»: N1 remoto, N2 en sitio, N3 especialista. Un técnico sin nivel no aparece en la lista.',
         'El técnico recibe el aviso en cuanto asigna («Tienes el ticket … para (empresa)»). El solicitante también recibe un aviso con el nombre de quien atenderá su solicitud (y otro si cambia el técnico).',
         'Si un técnico se desactiva o deja de ser técnico, sus casos abiertos quedan sin asignar y los administradores reciben un aviso para repartirlos. Si un caso lleva más de 4 horas sin responsable, también les llega un aviso (una vez al día).',
-        'Borrar tickets (solo administradores): marque los casos con la casilla de la izquierda, o use «Borrar todo», y toque «Borrar seleccionados». Escriba «Confirmar» para continuar. Lo mismo vale en «Tickets». Los tickets borrados dejan de verse, pero quedan guardados con quién los borró y cuándo.',
+        'Cancelar tickets: marque los casos con la casilla de la izquierda y toque «Cancelar seleccionados», o abra un ticket y toque «Cancelar ticket». Escriba el motivo: le llega al solicitante y al técnico. Solo se cancelan casos en curso; los que ya se cerraron o esperan confirmación o firma no se tocan. Lo mismo vale en «Tickets».',
+        'Un ticket cancelado deja de verse en Inicio, Tickets y Asignación. Para consultarlo, en «Tickets» filtre por Estado → «Cancelado»: cada administrador ve los de sus empresas. Conserva su número, el motivo y quién lo canceló.',
       ],
     },
     {
@@ -311,10 +322,10 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Inventario por empresa',
       pasos: [
-        'En «Inventario» cree la empresa cliente y elija sus sedes; el esquema base ya viene pensado para mesa de ayuda TI. Las sedes se cambian después en «Sedes de …».',
-        'Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación». Si alguna fila no trae sede, se usa la «Sede de respaldo».',
+        'En «Inventario» el super administrador crea la empresa cliente y elige sus empresas del sistema en «Sedes de …»; el esquema base ya viene pensado para mesa de ayuda TI. Cada administrador ve, registra e importa solo los equipos de sus sedes.',
+        'Importe el Excel (prioriza la hoja «Datos»; si hace falta elija la hoja), revise cómo se emparejan las columnas y toque «Confirmar importación». En la columna de sede puede escribir el código («CCM») o el código con el nombre («CCM - Fundacion Campbell»). Si una fila no trae sede, se usa la «Sede de respaldo». Si trae una sede que usted no maneja, esa fila no se importa y se le avisa.',
         'Cada equipo debe tener un responsable: es quien firma sus actas preventivas. El Excel puede traer una columna «Responsable» con el nombre, correo o usuario.',
-        'El alta manual usa el mismo esquema: activo fijo, serial, IP, licencias, área, etc.',
+        'El alta manual usa el mismo esquema: activo fijo, serial, IP, licencias, área, etc. En «Sede» elija la sede exacta del equipo, por ejemplo «C30 - Fundacion Campbell (Campbell)»; si solo maneja una, ya sale puesta.',
         'Marque los campos de sistema (identificador, tipo, área o sede) para que el preventivo funcione.',
         'Para que el nombre y el serial del equipo se llenen solos al crear un ticket, instale el script de Windows en los computadores (guía: docs/equipo-script-windows.md).',
       ],
@@ -333,7 +344,7 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
         'Solo la ven los administradores de una empresa externa. Muestra las personas de su empresa y nadie más.',
         'Con «Nueva persona» escriba nombres, apellidos y el correo o el usuario (al menos uno de los dos; puede poner ambos), elija si es solicitante o técnico (el técnico además lleva sus niveles) y cómo le da el acceso: «Enlace» (ella crea su clave) o «Clave temporal» (usted se la da). Copie lo que aparezca: no se vuelve a mostrar.',
         'En la lista cambie el rol entre solicitante y técnico, ajuste los niveles de un técnico, dé un enlace o una clave temporal nueva, o desactive a la persona. Un técnico que se desactiva o deja de serlo deja sus casos sin técnico y le llega el aviso para asignarlos.',
-        'No puede crear ni cambiar administradores, ni cambiarse a sí mismo: eso lo hace el administrador del grupo.',
+        'No puede crear ni cambiar administradores, ni cambiarse a sí mismo: eso lo hace el super administrador.',
         'Quien entra con un correo de un dominio autorizado queda como solicitante. Le llega un aviso para que le asigne el rol; hasta entonces solo puede pedir tickets.',
         'Si alguien espera aprobación para entrar, toque «Revisar» arriba de la lista (o «Por aprobar» en su fila) y elija «Aprobar» o «Rechazar».',
         'Los técnicos de su empresa solo atienden los tickets de su empresa, y usted solo asigna entre ellos.',
@@ -342,14 +353,14 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Base de conocimiento',
       pasos: [
-        'Solo usted la ve. Son los artículos con soluciones a los casos más frecuentes: el asistente los usa para responder.',
+        'Solo la ve el super administrador. Son los artículos con soluciones a los casos más frecuentes: el asistente los usa para responder.',
         'Revise y apruebe los artículos nuevos; solo los publicados se usan.',
       ],
     },
     {
       titulo: 'Reportes',
       pasos: [
-        'Solo lo ven los administradores del grupo (los de empresas externas no). Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket.',
+        'Solo lo ven los administradores del grupo (los de empresas externas no), y cada uno con los datos de sus empresas. Cifras de atención: tickets por estado, atenciones por técnico (solo personas con rol de técnico, no administradores), tiempos y cumplimiento de los plazos (ANS), y la trazabilidad de cada ticket. Los tickets cancelados no cuentan en el cumplimiento.',
         'Informe en Excel: arriba de la pantalla elija el periodo (este mes, mes pasado, últimos 3 meses, este año, todo el historial o fechas a su gusto) y pulse «Descargar Excel». Trae todas las solicitudes y los mantenimientos preventivos, con lo más pedido por categoría, área, sede y equipo, los tiempos, el cumplimiento y la satisfacción.',
         'El cumplimiento del ANS se calcula igual en la pantalla y en el Excel. Un caso reabierto cuenta como pendiente.',
         'La lista de equipos con más casos muestra los equipos del inventario enlazados a los tickets.',
@@ -359,15 +370,18 @@ export const MANUALES: Record<RolManual, Seccion[]> = {
     {
       titulo: 'Configuración',
       pasos: [
-        'Catálogos: sedes, áreas, categorías, prioridades y demás listas.',
-        'Usuarios, áreas y roles: cuando alguien entra por primera vez le llega un aviso con «Asignar rol». Allí busque por nombre, use «Filtros» para ver solo «Sin rol asignado» (o las personas inactivas), elija su rol y asigne niveles de atención. Debajo de cada nombre dice si la persona es del grupo o externa. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan. Las columnas «Servidor» y «Empresa» dicen a cuáles de Esculapio puede entrar la persona (la lista de empresas muestra el código y el nombre, por ejemplo «C30 - Fundacion Campbell», y ya elegida se ve solo el código; si elige más de un servidor, las empresas salen agrupadas bajo el nombre de cada servidor): mientras digan «Todos» y «Todas» entra a cualquiera. Elija primero el servidor y después sus empresas (puede elegir varios). Así, al ingresar, solo verá esos. No aplica a administradores ni a personas de empresas externas. La lista trae todos los servidores y todas las empresas de Esculapio y se actualiza sola, sin esperar a que alguien ingrese. Si un servidor no responde, arriba de la tabla aparece un aviso amarillo con su nombre; las empresas de ese servidor pueden estar desactualizadas. El lápiz de cada fila abre la ventana de la persona: allí la activa o desactiva (una persona inactiva no puede entrar; para volver a verla use «Filtros» → «Inactivos») y marca si es jefe de área. Usted no puede desactivarse a sí mismo.',
-        'Empresas externas: allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija su rol (solicitante, técnico o administrador; si es técnico, los niveles que atiende) y «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio. Una persona externa con rol administrador no ve «Base de conocimiento», «Configuración» ni «Reportes», no puede borrar tickets y solo ve los tickets de su propia empresa. Esa persona maneja a la gente de su empresa desde «Mi empresa» (solo ella puede nombrar administradores de empresa: usted, desde aquí o desde «Usuarios, áreas y roles»). Quien entra con un correo de un dominio autorizado queda como solicitante hasta que un administrador le dé otro rol. La clave temporal vale 3 días: pasado ese tiempo hay que darle otra. Después de 5 intentos fallidos el ingreso se bloquea 15 minutos y queda anotado en el historial.',
-        'Dominios permitidos: lista de los dominios de correo de empresas externas que pueden ingresar con Google (las empresas del grupo no usan Google). Con «Nuevo dominio» escriba el dominio y elija la empresa externa: quienes se registren con ese correo quedan en ella. «Desactivar» detiene el ingreso de ese dominio sin borrarlo y «Quitar» lo borra. Los correos públicos (como Gmail u Outlook) no se pueden agregar. Quienes se registran por primera vez entran como solicitantes y, según el ajuste de aprobación, un administrador debe aprobarlos.',
+        'Catálogos: el super administrador maneja las categorías, los tiempos de respuesta, los logos y todas las áreas. Los demás administradores solo agregan y quitan las áreas de sus sedes; las comunes de la empresa las ven, pero no las cambian.',
+        'Usuarios, áreas y roles: el super administrador ve a todas las personas. Los demás administradores ven a los técnicos y solicitantes de sus empresas. Cuando alguien entra por primera vez, a quien administra su empresa le llega un aviso con «Asignar rol». Busque por nombre, use «Filtros» para ver solo «Sin rol asignado» (o las personas inactivas), elija el rol y los niveles de atención. Quien pasa a Técnico empieza con los niveles N1, N2 y N3; quite los que no correspondan.',
+        'Nueva persona: deja lista a una persona de Esculapio antes de que entre por primera vez. Escriba su usuario de Esculapio, nombres y apellidos, elija el rol y al menos una empresa. Después ella entra con su usuario y su clave de Esculapio de siempre.',
+        'Columnas «Servidor» y «Empresa»: dicen a cuáles de Esculapio puede entrar la persona. Un técnico o solicitante con «Todos» y «Todas» entra a cualquiera. El super administrador elige primero el servidor y después sus empresas; los demás administradores eligen solo entre las suyas y deben dejar al menos una. En un administrador, esas columnas dicen qué empresas maneja: si no tiene ninguna, maneja solo aquella con la que entra. El cambio vale de inmediato. Si un servidor no responde, arriba de la tabla sale un aviso con su nombre.',
+        'El lápiz de cada fila activa o desactiva a la persona (una inactiva no puede entrar; para volver a verla use «Filtros» → «Inactivos») y marca si es jefe de área. Nadie se desactiva a sí mismo, y las cuentas de super administrador no se cambian desde aquí.',
+        'Empresas externas (super administrador): allí crea las empresas que no están en Esculapio (el nombre siempre queda en mayúsculas) y sus personas. Al crear una persona elija su rol (solicitante, técnico o administrador; si es técnico, los niveles que atiende) y «Enlace» (ella crea su contraseña; sirve una vez y vence en 48 horas) o «Clave temporal» (usted se la da y la cambia al entrar). Copie el enlace o la clave: no se vuelve a mostrar. Si alguien olvida su contraseña, use «Enlace nuevo» o «Clave temporal» en su fila. Las personas externas aparecen en «Usuarios, áreas y roles» como todas las demás y puede darles cualquier rol (solicitante, técnico o administrador). Lo único distinto es cómo entran: con correo o usuario y clave propia, sin servidor de Esculapio. Una persona externa con rol administrador no ve «Base de conocimiento», «Configuración» ni «Reportes» y solo ve los tickets de su propia empresa, que también puede cancelar. Esa persona maneja a la gente de su empresa desde «Mi empresa» (solo ella puede nombrar administradores de empresa: usted, desde aquí o desde «Usuarios, áreas y roles»). Quien entra con un correo de un dominio autorizado queda como solicitante hasta que un administrador le dé otro rol. La clave temporal vale 3 días: pasado ese tiempo hay que darle otra. Después de 5 intentos fallidos el ingreso se bloquea 15 minutos y queda anotado en el historial.',
+        'Dominios permitidos (super administrador): lista de los dominios de correo de empresas externas que pueden ingresar con Google (las empresas del grupo no usan Google). Con «Nuevo dominio» escriba el dominio y elija la empresa externa: quienes se registren con ese correo quedan en ella. «Desactivar» detiene el ingreso de ese dominio sin borrarlo y «Quitar» lo borra. Los correos públicos (como Gmail u Outlook) no se pueden agregar. Quienes se registran por primera vez entran como solicitantes y, según el ajuste de aprobación, un administrador debe aprobarlos.',
         'Aprobar un ingreso: en «Usuarios, áreas y roles» sale un aviso cuando alguien espera aprobación. Toque «Revisar» (o «Por aprobar» en su fila) y elija «Aprobar» o «Rechazar». Si se arrepiente, toque «Rechazado» y apruébelo.',
-        'Al crear un ticket, el administrador del grupo elige la empresa de Esculapio en «Empresa» y el ticket queda a nombre de esa empresa.',
-        'Historial de cambios: lo último que se cambió en cuentas (rol, activar o desactivar), claves temporales entregadas, bloqueos de ingreso y tickets borrados, con quién lo hizo y cuándo. Use los botones de arriba para ver solo un tipo.',
-        'Matriz de notificaciones: quién recibe cada aviso. Los administradores reciben los casos sin técnico por más de 4 horas, los casos que ASIS deriva a un técnico, los casos liberados, las actas firmadas y las firmas rechazadas; no reciben un aviso por cada ticket nuevo ni por cada mensaje. Los eventos «Ticket creado» y «Cambio de nivel» ya no existen.',
-        'Agente IA y plantillas de WhatsApp: cómo responde ASIS y los mensajes automáticos.',
+        'Al crear un ticket, elija la empresa de Esculapio en «Empresa» y el ticket queda a nombre de esa empresa. El super administrador ve las 37 de la lista oficial y los demás administradores, solo las suyas, con su código y su sede, por ejemplo «CCM - Fundacion Campbell (Malambo)» y «CCSO - Fundacion Campbell (Soledad)». Fíjese en el nombre, no solo en el código: «CM» es una empresa distinta en Baru, en Maria Reina y en Valle Salud. Si falta una empresa, pida que la agreguen a la lista.',
+        'Historial de cambios (super administrador): lo último que se cambió en cuentas (rol, activar o desactivar), claves temporales entregadas, bloqueos de ingreso y tickets cancelados, con quién lo hizo y cuándo. Use los botones de arriba para ver solo un tipo.',
+        'Matriz de notificaciones (super administrador): quién recibe cada aviso. Los administradores reciben, solo de sus empresas, los casos sin técnico por más de 4 horas, los casos que ASIS deriva a un técnico, los casos liberados, las actas firmadas y las firmas rechazadas; no reciben un aviso por cada ticket nuevo ni por cada mensaje. Los eventos «Ticket creado» y «Cambio de nivel» ya no existen.',
+        'Agente IA y plantillas de WhatsApp (super administrador): cómo responde ASIS y los mensajes automáticos.',
         'El despliegue, las variables y la arquitectura están en docs/MANUAL-CONFIGURACION.md y docs/railway.md.',
       ],
       figuras: [

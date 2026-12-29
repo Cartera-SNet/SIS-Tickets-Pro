@@ -5,7 +5,7 @@ import type { Request } from 'express';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AuthModule } from '../auth/auth.module';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
-import { dondeTickets, type Principal, type RolAcceso } from '../auth/reglas-acceso';
+import { dondeTickets, principalDe, type Principal } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
 
 @Injectable()
@@ -79,15 +79,8 @@ export class AuditoriaController {
   @Get('tickets/:id')
   @CualquierPermiso('tickets.ver_propios', 'tickets.ver_sede')
   ticket(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
-    const usuario = peticion.usuario!;
     return this.auditoria.deTicket(
-      {
-        id: usuario.id,
-        rol: usuario.rol as RolAcceso,
-        sedeId: usuario.sedeId,
-        niveles: usuario.niveles,
-        externa: usuario.externa,
-      },
+      principalDe(peticion),
       id,
     );
   }

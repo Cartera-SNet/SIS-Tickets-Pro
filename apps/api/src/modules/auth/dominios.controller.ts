@@ -44,7 +44,7 @@ class DominioPatchDto {
 /** Dominios que pueden ingresar con Google (solo quien administra usuarios). */
 @Controller('api/dominios')
 @UseGuards(SesionGuard, PermisoGuard)
-@CualquierPermiso('usuarios.administrar')
+@CualquierPermiso('externas.administrar')
 export class DominiosController {
   constructor(private readonly dominios: DominiosService) {}
 

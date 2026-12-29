@@ -28,6 +28,7 @@ export const MATRIZ_DEFECTO: FilaMatriz[] = [
   { evento: 'usuario_nuevo', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'casos_liberados', web: 'si', whatsapp: 'no', correo: 'no' },
   { evento: 'sin_asignar_largo', web: 'si', whatsapp: 'no', correo: 'no' },
+  { evento: 'ticket_cancelado', web: 'si', whatsapp: 'si', correo: 'si' },
 ];
 
 /** Eventos que ya no se envían: si una matriz guardada los trae, se ignoran (no la invalidan). */
@@ -41,6 +42,7 @@ const EVENTOS_NUEVOS = new Set([
   'usuario_nuevo',
   'casos_liberados',
   'sin_asignar_largo',
+  'ticket_cancelado',
 ]);
 
 /** Completa una matriz guardada con los eventos nuevos (con su valor por defecto). */

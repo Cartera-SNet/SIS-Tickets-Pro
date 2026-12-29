@@ -192,7 +192,10 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `correo_enviado` | (info) Salió un correo de aviso. `proveedor` dice `smtp` o `resend`. |
 | `correo_fallido` | (warn) El servicio de correo rechazó o no respondió. La cola lo reintenta. |
 | `correo_sin_configurar` | (warn) Había un correo en la cola pero falta configurar SMTP o Resend. |
-| `tickets_borrados` | Informativo: un administrador borró `cantidad` tickets (`numeros`). Quedan guardados en la base con quién los borró. |
+| `tickets_cancelados` | Informativo: un administrador canceló `cantidad` tickets (`numeros`). El motivo queda en cada ticket. |
+| `super_administradores` | Informativo: al arrancar, la marca de super administrador se igualó a la lista del código. `marcados` y `quitados` dicen cuántas cuentas cambiaron. |
+| `super_administradores_fallo` | Aviso: no se pudo revisar esa lista al arrancar (normalmente la base aún no respondía). Se reintenta en el próximo arranque. `causa` trae el motivo. |
+| `ingreso_sede_fallo` | Aviso: no se anotó la sede con la que entró una persona. Entra igual; su administrador podría no verla en Usuarios hasta su próximo ingreso. |
 | `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |
 | `nombres_normalizados_fallo` | Aviso: no se pudo revisar los nombres al arrancar (normalmente la base aún no respondía). No afecta el servicio; se reintenta en el próximo arranque. `causa` trae el motivo. |
 | `acta_logo_no_disponible` | Aviso: no se pudo leer el logo de la empresa para el acta. El acta se genera igual, con el nombre escrito. Revisa `apps/web/public/logos-empresas/empresas.json`. |

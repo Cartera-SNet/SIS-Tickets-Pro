@@ -199,6 +199,7 @@ model Sede {
   tickets          Ticket[]
   sesiones         Sesion[]
   dominios         DominioPermitido[]
+  empresasEsculapio CatalogoEmpresaEsculapio[]
 
   @@index([codigoEsculapio])
   @@index([empresaId])
@@ -269,6 +270,9 @@ model Area {
   descripcion       String?         @db.Text
   celularPermitido  Boolean?        @map("celular_permitido")
   sedeId            String?         @map("sede_id") @db.Uuid
+  /// Sede de Esculapio a la que pertenece (servidor + código). Vacío = común a todas las sedes de la empresa.
+  empresaServidor   String?         @map("empresa_servidor")
+  empresaCod        String?         @map("empresa_cod")
   sede              Sede?           @relation(fields: [sedeId], references: [id], onDelete: Restrict)
   activo            Boolean         @default(true)
   deletedAt         DateTime?       @map("deleted_at") @db.Timestamptz(6)
@@ -326,6 +330,8 @@ model Usuario {
   autorizacionWhatsapp       Boolean              @default(false) @map("autorizacion_whatsapp")
   autorizacionWhatsappVersion String?             @map("autorizacion_whatsapp_version")
   rol                        Rol
+  /// Ve y maneja todas las empresas. Lo define el código (auth/super-admin.ts), no la pantalla.
+  superAdmin                 Boolean              @default(false) @map("super_admin")
   esJefeArea                 Boolean              @default(false) @map("es_jefe_area")
   tipoPersonalId             String               @map("tipo_personal_id") @db.Uuid
   tipoPersonal               TipoPersonal         @relation(fields: [tipoPersonalId], references: [id], onDelete: Restrict)
@@ -347,6 +353,8 @@ model Usuario {
   /// Servidores y empresas de Esculapio a los que puede entrar. Vacío = todos (ver accesos-esculapio.ts).
   servidoresAsignados        UsuarioServidor[]
   empresasAsignadas          UsuarioEmpresaEsculapio[]
+  /// Sedes de Esculapio con las que ha entrado: dicen qué administrador la ve cuando no tiene empresas asignadas.
+  empresasIngreso            UsuarioEmpresaIngreso[]
   equiposACargo              Equipo[]             @relation("ResponsableEquipo")
   ticketsSolicitados         Ticket[]             @relation("SolicitanteTicket")
   ticketsAsignados           Ticket[]             @relation("ResponsableTicket")
@@ -406,14 +414,33 @@ model UsuarioEmpresaEsculapio {
 }
 
 /// Empresas que Esculapio ha devuelto en los ingresos, por servidor: de ahí elige el administrador.
+model UsuarioEmpresaIngreso {
+  usuarioId String   @map("usuario_id") @db.Uuid
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  servidor  String
+  cod       String
+  ultimo    DateTime @default(now()) @db.Timestamptz(6)
+
+  @@id([usuarioId, servidor, cod])
+  @@index([servidor, cod])
+  @@map("usuarios_empresas_ingreso")
+}
+
 model CatalogoEmpresaEsculapio {
   servidor String
   cod      String
   nombre   String
+  /// Sede o nombre comercial (p. ej. MALAMBO); distingue empresas que se llaman igual.
   sede     String?
   vistoEn  DateTime @default(now()) @map("visto_en") @db.Timestamptz(6)
+  /// Está en la lista oficial de empresas: solo estas salen en «Nuevo ticket».
+  oficial  Boolean  @default(false)
+  /// Empresa (sede del sistema) a la que pertenece. El código solo no alcanza: se repite entre servidores.
+  sedeId   String?  @map("sede_id") @db.Uuid
+  sedeSis  Sede?    @relation(fields: [sedeId], references: [id], onDelete: SetNull)
 
   @@id([servidor, cod])
+  @@index([sedeId])
   @@map("empresas_esculapio")
 }
 
@@ -503,6 +530,9 @@ model Equipo {
   modelo         String?
   sedeId         String             @map("sede_id") @db.Uuid
   sede           Sede               @relation(fields: [sedeId], references: [id], onDelete: Restrict)
+  /// Sede de Esculapio del equipo (servidor + código, p. ej. Campbell + CCM). Vacío en empresas externas.
+  empresaServidor String?           @map("empresa_servidor")
+  empresaCod      String?           @map("empresa_cod")
   areaId         String?            @map("area_id") @db.Uuid
   area           Area?              @relation(fields: [areaId], references: [id], onDelete: Restrict)
   ubicacionId    String?            @map("ubicacion_id") @db.Uuid
@@ -523,6 +553,7 @@ model Equipo {
 
   @@index([placa])
   @@index([serial])
+  @@index([empresaServidor, empresaCod])
   @@index([sedeId])
   @@index([empresaId])
   @@index([esquemaId])
@@ -572,6 +603,8 @@ model Ticket {
   calificacion                    Int?
   motivoDescarte                  String?        @map("motivo_descarte") @db.Text
   reglaDescarte                   String?        @map("regla_descarte")
+  /// Por qué lo canceló un administrador.
+  motivoCancelacion               String?        @map("motivo_cancelacion") @db.Text
   mensajeRedireccion              String?        @map("mensaje_redireccion") @db.Text
   /// Nulo si ASIS no participa (o si ya lo tiene un técnico).
   asisEstado                      EstadoAsis?    @map("asis_estado")

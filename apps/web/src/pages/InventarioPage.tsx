@@ -2,6 +2,7 @@ import { BotonArchivo } from '../ui/BotonArchivo';
 import { Button, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
+import { etiquetaEmpresa, etiquetaEmpresaConSede } from '../ui/empresa';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -20,6 +21,8 @@ type SedeInventario = {
   nombre: string;
   empresaId: string | null;
   empresa?: { nombre: string } | null;
+  /** Sus sedes de Esculapio (C30, CCM…). */
+  codigos?: CodigoSede[];
 };
 type Campo = {
   id?: string;
@@ -51,6 +54,7 @@ type Equipo = {
   estado: string;
   atributos: Record<string, unknown>;
   sede: { id: string; nombre: string } | null;
+  empresaCod?: string | null;
   empresa: { codigo: string; nombre: string } | null;
   responsable?: { id: string; nombre: string } | null;
 };
@@ -90,6 +94,20 @@ function consultaInventario(empresaId?: string, sedeId?: string) {
   return partes.length ? `?${partes.join('&')}` : '';
 }
 
+type CodigoSede = { servidor: string; cod: string; nombre: string; sede: string | null };
+
+/** La opción elegida guarda la empresa y, si tiene varias sedes, cuál: «id|servidor|código». */
+const claveSede = (id: string, codigo: CodigoSede) => `${id}|${codigo.servidor}|${codigo.cod}`;
+
+function datosDeSede(clave?: string) {
+  const [sedeId, empresaServidor, empresaCod] = (clave ?? '').split('|');
+  return { sedeId: sedeId || undefined, empresaServidor, empresaCod };
+}
+
+/** «CCM - Fundacion Campbell»; sin código, solo la empresa. */
+const sedeDeEquipo = (equipo: Equipo) =>
+  etiquetaEmpresa({ sedeNombre: equipo.sede?.nombre, sedeCodigo: equipo.empresaCod }) || '—';
+
 export function InventarioPage() {
   const { sedeId: sedeActiva } = useEmpresaActiva();
   const sesion = useOutletContext<Sesion | null>();
@@ -123,11 +141,28 @@ export function InventarioPage() {
   const opcionesSede = [
     ...sedesEmpresa.filter((sede) => sede.empresaId === empresaId),
     ...sedesEmpresa.filter((sede) => !sede.empresaId),
-  ].map((sede) => ({ value: sede.id, label: sede.nombre }));
+  ].flatMap((sede) => {
+    const codigos = sede.codigos ?? [];
+    if (codigos.length === 0) return [{ value: sede.id, label: sede.nombre }];
+    // Una empresa con varias sedes sale una vez por cada una: «CCM - Fundacion Campbell (Malambo)».
+    return codigos.map((codigo) => ({
+      value: claveSede(sede.id, codigo),
+      label: etiquetaEmpresaConSede({
+        nombre: codigo.nombre,
+        codigoEsculapio: codigo.cod,
+        sedeComercial: codigo.sede,
+      }),
+    }));
+  });
+  const unicaDe = (id?: string) => {
+    const propias = opcionesSede.filter((opcion) => id && opcion.value.split('|')[0] === id);
+    return propias.length === 1 ? propias[0]!.value : undefined;
+  };
   const sedePorDefecto =
-    (sedeActiva && sedesEmpresa.some((sede) => sede.id === sedeActiva) ? sedeActiva : undefined) ??
     (sesion?.externa ? (sesion.sedeId ?? undefined) : undefined) ??
-    (empresaActiva?.sedes?.length === 1 ? empresaActiva.sedes[0].id : undefined);
+    unicaDe(sedeActiva) ??
+    (opcionesSede.length === 1 ? opcionesSede[0]!.value : undefined) ??
+    (empresaActiva?.sedes?.length === 1 ? unicaDe(empresaActiva.sedes[0]!.id) : undefined);
   const sedeAlta = sedeEquipo ?? sedePorDefecto;
   const sedeCarga = sedeImport ?? sedePorDefecto;
 
@@ -157,7 +192,7 @@ export function InventarioPage() {
       case 'ESTADO':
         return equipo.estado ?? '';
       case 'SEDE':
-        return equipo.sede?.nombre ?? '';
+        return equipo.sede ? sedeDeEquipo(equipo) : '';
       default:
         return '';
     }
@@ -312,7 +347,7 @@ export function InventarioPage() {
     try {
       await api('/api/inventario/equipos', {
         method: 'POST',
-        body: { esquemaId, valores, sedeId: sedeAlta, responsableId: responsableEquipo },
+        body: { esquemaId, valores, ...datosDeSede(sedeAlta), responsableId: responsableEquipo },
       });
       avisar('Equipo registrado en el inventario.');
       formEquipo.resetFields();
@@ -385,7 +420,7 @@ export function InventarioPage() {
             mapeo,
             filas: preview.filas,
             guardarMapeo: puedeEditar,
-            sedeId: sedeCarga,
+            ...datosDeSede(sedeCarga),
             responsableId: responsableImport,
           },
         },
@@ -535,7 +570,7 @@ export function InventarioPage() {
                         <>
                           <td>{[equipo.placa, equipo.serial].filter(Boolean).join(' · ') || 'Sin ID'}</td>
                           <td>{equipo.tipo}</td>
-                          <td>{equipo.sede?.nombre ?? '—'}</td>
+                          <td>{sedeDeEquipo(equipo)}</td>
                           <td>{equipo.empresa?.codigo ?? '—'}</td>
                           <td>{equipo.estado}</td>
                         </>
@@ -625,7 +660,7 @@ export function InventarioPage() {
                     </tr>
                     <tr>
                       <th style={{ textAlign: 'left' }}>Sede</th>
-                      <td>{equipoSeleccionado.sede?.nombre ?? '—'}</td>
+                      <td>{sedeDeEquipo(equipoSeleccionado)}</td>
                     </tr>
                     <tr>
                       <th style={{ textAlign: 'left' }}>Responsable</th>
@@ -670,7 +705,7 @@ export function InventarioPage() {
                   />
                 </Form.Item>
                 <Form.Item label="Responsable (opcional)">
-                  <ResponsableEquipo sedeId={sedeAlta} value={responsableEquipo} onChange={setResponsableEquipo} />
+                  <ResponsableEquipo sedeId={sedeAlta?.split('|')[0]} value={responsableEquipo} onChange={setResponsableEquipo} />
                 </Form.Item>
                 {camposVisibles.filter((campo) => campo.rolSistema !== 'SEDE').map((campo) => (
                   <Form.Item
@@ -976,7 +1011,7 @@ export function InventarioPage() {
                     <label>
                       Responsable (opcional)
                       <ResponsableEquipo
-                        sedeId={sedeCarga ?? empresaActiva?.sedes?.[0]?.id}
+                        sedeId={sedeCarga?.split('|')[0] ?? empresaActiva?.sedes?.[0]?.id}
                         value={responsableImport}
                         onChange={setResponsableImport}
                       />

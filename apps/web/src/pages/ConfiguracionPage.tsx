@@ -14,12 +14,13 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useAlerta } from '../ui/alerta';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
+import { rutaPermitida } from '../navigation';
 import { useAvisarEnVista } from '../ui/avisar';
 import { PantallaVacia } from '../components/PantallaVacia';
 
 type Fallo = { id: string; nombre: string; reintentos: number; fecha: string };
 
-const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] = [
+const ENLACES: { to: string; titulo: string; nota: string; notaPropia?: string; icono: ReactNode }[] = [
   {
     to: '/inventario',
     titulo: 'Inventario por empresa',
@@ -30,12 +31,14 @@ const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] 
     to: '/configuracion/catalogos',
     titulo: 'Catálogos y tiempos',
     nota: 'Categorías, sedes, tipos de personal y ANS.',
+    notaPropia: 'Las áreas de tus sedes.',
     icono: <ApartmentOutlined />,
   },
   {
     to: '/configuracion/usuarios',
     titulo: 'Usuarios y roles',
     nota: 'Vincula Esculapio, correo y WhatsApp.',
+    notaPropia: 'Técnicos y solicitantes de tus empresas.',
     icono: <TeamOutlined />,
   },
   {
@@ -65,7 +68,7 @@ const ENLACES: { to: string; titulo: string; nota: string; icono: ReactNode }[] 
   {
     to: '/configuracion/historial',
     titulo: 'Historial de cambios',
-    nota: 'Roles, bajas, claves y tickets borrados.',
+    nota: 'Roles, bajas, claves y tickets cancelados.',
     icono: <HistoryOutlined />,
   },
   {
@@ -108,30 +111,23 @@ export function ConfiguracionPage() {
       <div className="pagina-cabecera">
         <div>
           <h1>Configuración</h1>
-          <p>Administración de catálogos, usuarios, avisos y el agente.</p>
+          <p>{puede ? 'Administración de catálogos, usuarios, avisos y el agente.' : 'Lo que puedes ajustar en tus empresas.'}</p>
         </div>
       </div>
 
       <div className="config-rejilla">
-        {ENLACES.map((enlace) => (
+        {ENLACES.filter((enlace) => rutaPermitida(enlace.to, sesion?.permisos ?? [])).map((enlace) => (
           <Link key={enlace.to} className="enlace-config enlace-config-rico" to={enlace.to}>
             <span className="enlace-config-icono" aria-hidden="true">
               {enlace.icono}
             </span>
             <span className="enlace-config-texto">
               <strong>{enlace.titulo}</strong>
-              <small>{enlace.nota}</small>
+              <small>{!puede && enlace.notaPropia ? enlace.notaPropia : enlace.nota}</small>
             </span>
           </Link>
         ))}
       </div>
-
-      {!puede && (
-        <article className="panel-tarjeta">
-          <h2>Permisos</h2>
-          <p>El resto de parámetros queda para quien tenga permiso de configuración.</p>
-        </article>
-      )}
 
       {puede && (
         <article className="panel-tarjeta">

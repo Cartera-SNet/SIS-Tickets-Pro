@@ -1,10 +1,12 @@
-import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { empresaDe, sedeDeAlcance, type Ambito } from '../auth/alcance-empresa';
+import { deArea, deEquipo, deOrden, dePersona } from '../auth/ambito';
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { Principal } from '../auth/reglas-acceso';
 import { ActasService } from '../actas/actas.module';
 import { AvisosService } from '../notificaciones/avisos.service';
+import { nombreDeSede } from '../inventario/coincidencias';
 import {
   dentroDeAnticipacion,
   faltanObligatorios,
@@ -29,6 +31,22 @@ function leerPlan(valor: unknown): PlanGuardado {
   };
 }
 
+/** Técnicos que atienden la sede del equipo: los de esa sede o, si no tienen sedes asignadas, los de su empresa. */
+function dondeAtiendenEquipo(equipo: {
+  sedeId: string;
+  empresaServidor: string | null;
+  empresaCod: string | null;
+}): Prisma.UsuarioWhereInput {
+  const empresa = empresaDe(equipo);
+  if (!empresa) return { sedeId: equipo.sedeId };
+  return {
+    OR: [
+      dePersona([empresa]),
+      { sedeId: equipo.sedeId, empresasAsignadas: { none: {} }, servidoresAsignados: { none: {} } },
+    ],
+  };
+}
+
 @Injectable()
 export class PreventivoService {
   constructor(
@@ -37,9 +55,9 @@ export class PreventivoService {
     private readonly avisos: AvisosService,
   ) {}
 
-  equipos(sedeId?: string) {
+  equipos(ambito?: Ambito) {
     return this.prisma.equipo.findMany({
-      where: { deletedAt: null, ...(sedeId ? { sedeId } : {}) },
+      where: { deletedAt: null, ...deEquipo(ambito) },
       orderBy: { placa: 'asc' },
       take: 100,
       select: {
@@ -53,6 +71,7 @@ export class PreventivoService {
         empresaId: true,
         esquemaId: true,
         atributos: true,
+        empresaCod: true,
         sede: { select: { id: true, nombre: true } },
         area: { select: { id: true, nombre: true } },
         ubicacion: { select: { nombre: true } },
@@ -63,8 +82,8 @@ export class PreventivoService {
     });
   }
 
-  async tiposInventario(sedeId?: string) {
-    const deLaSede = sedeId ? { sedeId } : {};
+  async tiposInventario(ambito?: Ambito) {
+    const deLaSede = deEquipo(ambito);
     const filas = await this.prisma.equipo.findMany({
       where: { deletedAt: null, ...deLaSede },
       select: { tipo: true },
@@ -159,10 +178,10 @@ export class PreventivoService {
       equipoIds?: string[];
       anticipacionDias?: number;
     },
-    sedeId?: string,
+    ambito?: Ambito,
   ) {
     const tipo = entrada.tipoEquipo.trim();
-    const deLaSede = sedeId ? { sedeId } : {};
+    const deLaSede = deEquipo(ambito);
     const equipos = await this.prisma.equipo.count({
       where: { deletedAt: null, ...deLaSede, tipo: { equals: tipo, mode: 'insensitive' } },
     });
@@ -185,11 +204,11 @@ export class PreventivoService {
       where: { deletedAt: null, ...deLaSede, tipo: { equals: tipo, mode: 'insensitive' } },
       select: { tipo: true },
     });
-    // Una persona de empresa externa solo crea planes para equipos de su empresa.
+    // Con límite (empresa externa o administrador de unas sedes) el plan es solo para sus equipos.
     let equipoIds = entrada.equipoIds ?? [];
-    if (sedeId) {
+    if (ambito) {
       const propios = await this.prisma.equipo.findMany({
-        where: { deletedAt: null, sedeId, tipo: { equals: tipo, mode: 'insensitive' } },
+        where: { deletedAt: null, ...deLaSede, tipo: { equals: tipo, mode: 'insensitive' } },
         select: { id: true },
       });
       const idsPropios = propios.map((fila) => fila.id);
@@ -216,7 +235,7 @@ export class PreventivoService {
     });
   }
 
-  async planes(sedeId?: string) {
+  async planes(ambito?: Ambito) {
     const planes = await this.prisma.planPreventivo.findMany({
       where: { deletedAt: null },
       orderBy: { nombre: 'asc' },
@@ -236,7 +255,7 @@ export class PreventivoService {
         const equiposCubiertos = await this.prisma.equipo.count({
           where: {
             deletedAt: null,
-            ...(sedeId ? { sedeId } : {}),
+            ...deEquipo(ambito),
             tipo: { equals: plan.tipoEquipo, mode: 'insensitive' },
             ...(detalle.equipoIds.length ? { id: { in: detalle.equipoIds } } : {}),
             ...(detalle.areaIds.length ? { areaId: { in: detalle.areaIds } } : {}),
@@ -246,10 +265,10 @@ export class PreventivoService {
       }),
     );
     // Con una empresa elegida (o fija) solo salen los planes que cubren equipos de esa empresa.
-    return sedeId ? conteo.filter((plan) => plan.equiposCubiertos > 0) : conteo;
+    return ambito ? conteo.filter((plan) => plan.equiposCubiertos > 0) : conteo;
   }
 
-  async generar(ahora = new Date(), sedeId?: string) {
+  async generar(ahora = new Date(), ambito?: Ambito) {
     const parametros = await this.parametros();
     const anticipacionGlobal = parametros.anticipacionOrdenesDias;
     const planes = await this.prisma.planPreventivo.findMany({ where: { activo: true, deletedAt: null } });
@@ -260,7 +279,7 @@ export class PreventivoService {
       const equipos = await this.prisma.equipo.findMany({
         where: {
           deletedAt: null,
-          ...(sedeId ? { sedeId } : {}),
+          ...deEquipo(ambito),
           tipo: { equals: plan.tipoEquipo, mode: 'insensitive' },
           ...(detalle.equipoIds.length ? { id: { in: detalle.equipoIds } } : {}),
           ...(detalle.areaIds.length ? { areaId: { in: detalle.areaIds } } : {}),
@@ -288,7 +307,7 @@ export class PreventivoService {
             rol: 'TECNICO',
             activo: true,
             deletedAt: null,
-            sedeId: equipo.sedeId,
+            ...dondeAtiendenEquipo(equipo),
             niveles: { some: { nivel: 'N2' } },
           },
           select: { id: true },
@@ -331,16 +350,22 @@ export class PreventivoService {
     return { creadas, anticipacion: anticipacionGlobal };
   }
 
-  async calendario(mes: string, sedeId?: string) {
+  async calendario(mes: string, ambito?: Ambito) {
     const [anio, numero] = mes.split('-').map(Number);
     const inicio = new Date(anio, (numero || 1) - 1, 1);
     const fin = new Date(anio, numero || 1, 1);
     const ordenes = await this.prisma.ordenPreventiva.findMany({
-      where: { fechaProgramada: { gte: inicio, lt: fin }, ...(sedeId ? { equipo: { sedeId } } : {}) },
+      where: { fechaProgramada: { gte: inicio, lt: fin }, ...deOrden(ambito) },
       orderBy: { fechaProgramada: 'asc' },
       include: {
         equipo: {
-          select: { tipo: true, placa: true, sede: { select: { nombre: true } }, area: { select: { nombre: true } } },
+          select: {
+            tipo: true,
+            placa: true,
+            empresaCod: true,
+            sede: { select: { nombre: true } },
+            area: { select: { nombre: true } },
+          },
         },
         tecnico: { select: { nombre: true } },
         actas: { select: { estado: true } },
@@ -353,7 +378,7 @@ export class PreventivoService {
       estado: orden.actas.some((acta) => acta.estado === 'CERRADO_CON_ACTA' || acta.estado === 'CERRADO_SIN_FIRMA')
         ? 'CERRADA_CON_ACTA'
         : orden.estado,
-      sede: orden.equipo.sede?.nombre ?? '',
+      sede: nombreDeSede(orden.equipo),
       area: orden.equipo.area?.nombre ?? '',
       tipo: orden.equipo.tipo,
       placa: orden.equipo.placa,
@@ -361,9 +386,9 @@ export class PreventivoService {
     }));
   }
 
-  async orden(id: string, sedeId?: string) {
+  async orden(id: string, ambito?: Ambito) {
     const orden = await this.prisma.ordenPreventiva.findFirst({
-      where: { id, ...(sedeId ? { equipo: { sedeId } } : {}) },
+      where: { id, ...deOrden(ambito) },
       include: {
         plan: true,
         equipo: {
@@ -467,7 +492,11 @@ export class PreventivoService {
   async vencer(ahora = new Date()) {
     const vencidas = await this.prisma.ordenPreventiva.findMany({
       where: { fechaProgramada: { lt: ahora }, estado: { in: ['PROGRAMADA', 'ASIGNADA', 'REPROGRAMADA'] } },
-      select: { id: true, numero: true, equipo: { select: { sedeId: true } } },
+      select: {
+        id: true,
+        numero: true,
+        equipo: { select: { sedeId: true, empresaServidor: true, empresaCod: true } },
+      },
     });
     if (!vencidas.length) {
       return { vencidas: 0 };
@@ -476,16 +505,17 @@ export class PreventivoService {
       where: { id: { in: vencidas.map((orden) => orden.id) } },
       data: { estado: 'VENCIDA' },
     });
-    // Cada empresa externa solo se entera de las órdenes de sus equipos; el grupo recibe todas.
-    const porEmpresa = new Map<string, string[]>();
-    for (const orden of vencidas) {
-      const lista = porEmpresa.get(orden.equipo.sedeId) ?? [];
-      lista.push(orden.numero);
-      porEmpresa.set(orden.equipo.sedeId, lista);
+    // Cada administrador se entera solo de las órdenes de los equipos de su empresa o de sus sedes.
+    const porEmpresa = new Map<string, { equipo: (typeof vencidas)[number]['equipo']; numeros: string[] }>();
+    for (const { equipo, numero } of vencidas) {
+      const clave = [equipo.sedeId, equipo.empresaServidor, equipo.empresaCod].join('|');
+      const grupo = porEmpresa.get(clave) ?? { equipo, numeros: [] };
+      grupo.numeros.push(numero);
+      porEmpresa.set(clave, grupo);
     }
     const destinatarios = new Map<string, Set<string>>();
-    for (const [sedeId, numeros] of porEmpresa) {
-      for (const id of await this.avisos.idsAdministradores([], sedeId)) {
+    for (const { equipo, numeros } of porEmpresa.values()) {
+      for (const id of await this.avisos.idsAdministradores([], equipo.sedeId, empresaDe(equipo))) {
         const propios = destinatarios.get(id) ?? new Set<string>();
         numeros.forEach((numero) => propios.add(numero));
         destinatarios.set(id, propios);
@@ -506,7 +536,7 @@ export class PreventivoService {
   async correctivo(actor: Principal, ordenId: string, titulo: string, descripcion: string) {
     const orden = await this.prisma.ordenPreventiva.findFirst({
       where: { id: ordenId, ...this.deSuEmpresa(actor) },
-      include: { equipo: true },
+      include: { equipo: { include: { sede: { select: { nombre: true } } } } },
     });
     if (!orden) {
       throw new HttpException({ code: 'not_found', message: 'No se encontró la orden.' }, HttpStatus.NOT_FOUND);
@@ -530,6 +560,9 @@ export class PreventivoService {
         titulo: titulo.trim(),
         descripcion: descripcion.trim(),
         sedeId: orden.equipo.sedeId,
+        empresaServidor: orden.equipo.empresaServidor,
+        empresaCod: orden.equipo.empresaCod,
+        empresaNombre: orden.equipo.empresaCod ? orden.equipo.sede.nombre : null,
         ubicacionId: orden.equipo.ubicacionId,
         equipoId: orden.equipoId,
         prioridadId: prioridad.id,
@@ -550,9 +583,9 @@ export class PreventivoService {
     return { id: ticket.id, numero: ticket.numero };
   }
 
-  async historialEquipo(equipoId: string, sedeId?: string) {
+  async historialEquipo(equipoId: string, ambito?: Ambito) {
     const equipo = await this.prisma.equipo.findFirst({
-      where: { id: equipoId, deletedAt: null, ...(sedeId ? { sedeId } : {}) },
+      where: { id: equipoId, deletedAt: null, ...deEquipo(ambito) },
       select: {
         id: true,
         placa: true,
@@ -561,6 +594,7 @@ export class PreventivoService {
         marca: true,
         modelo: true,
         estado: true,
+        empresaCod: true,
         sede: { select: { nombre: true } },
         area: { select: { nombre: true } },
         empresa: { select: { codigo: true, nombre: true } },
@@ -599,11 +633,11 @@ export class PreventivoService {
     };
   }
 
-  async medir(desde: string, hasta: string, sedeId?: string) {
+  async medir(desde: string, hasta: string, ambito?: Ambito) {
     const inicio = new Date(desde);
     const fin = new Date(hasta);
     const ordenes = await this.prisma.ordenPreventiva.findMany({
-      where: { fechaProgramada: { gte: inicio, lt: fin }, ...(sedeId ? { equipo: { sedeId } } : {}) },
+      where: { fechaProgramada: { gte: inicio, lt: fin }, ...deOrden(ambito) },
       include: { actas: { select: { estado: true } } },
     });
     const conActa = ordenes.filter((orden) =>
@@ -612,7 +646,8 @@ export class PreventivoService {
     return { programadas: ordenes.length, conActa, porcentaje: cumplimiento(ordenes.length, conActa) };
   }
 
-  async registrarDelegado(actorId: string, delegadoId: string, areaId: string) {
+  async registrarDelegado(quien: Principal, delegadoId: string, areaId: string) {
+    const actorId = quien.id;
     const actor = await this.prisma.usuario.findUnique({ where: { id: actorId } });
     if (!actor?.esJefeArea && actor?.rol !== 'ADMINISTRADOR') {
       throw new HttpException(
@@ -623,6 +658,7 @@ export class PreventivoService {
     if (actor.esJefeArea && actor.rol !== 'ADMINISTRADOR' && actor.areaId !== areaId) {
       throw new HttpException({ code: 'forbidden', message: 'Solo puedes delegar en tu área.' }, HttpStatus.FORBIDDEN);
     }
+    await this.exigirDelegacion(quien, delegadoId, areaId);
     return this.prisma.delegadoArea.upsert({
       where: { delegadoId_areaId: { delegadoId, areaId } },
       update: { activo: true, jefeId: actorId },
@@ -630,21 +666,38 @@ export class PreventivoService {
     });
   }
 
-  delegados(areaId?: string, sedeId?: string) {
+  /** Un administrador con límite solo delega entre su gente y en sus áreas. */
+  private async exigirDelegacion(quien: Principal, delegadoId: string, areaId: string): Promise<void> {
+    const ambito = quien.rol === 'ADMINISTRADOR' ? sedeDeAlcance(quien) : undefined;
+    if (!ambito) return;
+    const suGente = typeof ambito === 'string' ? { sedeId: ambito } : dePersona(ambito.empresas);
+    const [persona, area] = await Promise.all([
+      this.prisma.usuario.count({ where: { id: delegadoId, deletedAt: null, ...suGente } }),
+      this.prisma.area.count({ where: { id: areaId, ...deArea(ambito) } }),
+    ]);
+    if (!persona || !area) {
+      throw new HttpException(
+        { code: 'forbidden', message: 'Solo puedes delegar en las personas y áreas de tus empresas.' },
+        HttpStatus.FORBIDDEN,
+      );
+    }
+  }
+
+  delegados(areaId?: string, ambito?: Ambito) {
     return this.prisma.delegadoArea.findMany({
       where: {
         activo: true,
         delegado: { deletedAt: null },
         ...(areaId ? { areaId } : {}),
-        ...(sedeId ? { area: { sedeId } } : {}),
+        ...(ambito ? { area: deArea(ambito) } : {}),
       },
       include: { delegado: { select: { nombre: true } }, area: { select: { nombre: true } } },
     });
   }
 
-  /** Las órdenes que puede tocar quien actúa: las de su empresa si es de una empresa externa. */
-  private deSuEmpresa(actor: Principal): { equipo?: { sedeId: string } } {
-    return actor.externa ? { equipo: { sedeId: sedeDeAlcance(actor)! } } : {};
+  /** Las órdenes que puede tocar quien actúa: las de su empresa externa o las de las sedes que maneja. */
+  private deSuEmpresa(actor: Principal): Prisma.OrdenPreventivaWhereInput {
+    return deOrden(sedeDeAlcance(actor));
   }
 
   private async siguiente(prefijo: string): Promise<string> {

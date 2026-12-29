@@ -1,16 +1,19 @@
 import { registrar } from '../../common/log/registro';
 import type { PrismaService } from '../../prisma/prisma.service';
+import { empresaDe, type EmpresaCod } from './alcance-empresa';
 
 export type AvisoCasosLiberados = (datos: {
   persona: string;
   numeros: string[];
   actorId: string;
   sedeId: string | null;
+  /** Cada caso con su sede de Esculapio, para avisar solo a quien la maneja. */
+  casos?: { numero: string; empresa: EmpresaCod | null }[];
 }) => void;
 
 /**
  * Los casos abiertos de quien ya no atiende vuelven a «sin asignar» y se avisa a los administradores
- * (los del grupo y, si la persona es de una empresa externa, los de esa empresa).
+ * que los manejan (y, si la persona es de una empresa externa, a los de esa empresa).
  */
 export async function liberarCasosDe(
   prisma: PrismaService,
@@ -24,7 +27,7 @@ export async function liberarCasosDe(
       deletedAt: null,
       estado: { notIn: ['CERRADO', 'CERRADO_CON_ACTA', 'CERRADO_SIN_FIRMA', 'CANCELADO', 'DESCARTADO'] },
     },
-    select: { id: true, numero: true, estado: true },
+    select: { id: true, numero: true, estado: true, empresaServidor: true, empresaCod: true },
   });
   if (abiertos.length === 0) return;
   for (const ticket of abiertos) {
@@ -47,5 +50,11 @@ export async function liberarCasosDe(
     persona: persona.id,
     cantidad: abiertos.length,
   });
-  avisar?.({ persona: persona.nombre, numeros: abiertos.map((fila) => fila.numero), actorId, sedeId: persona.sedeId });
+  avisar?.({
+    persona: persona.nombre,
+    numeros: abiertos.map((fila) => fila.numero),
+    actorId,
+    sedeId: persona.sedeId,
+    casos: abiertos.map((fila) => ({ numero: fila.numero, empresa: empresaDe(fila) })),
+  });
 }

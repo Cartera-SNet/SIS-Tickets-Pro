@@ -173,3 +173,105 @@ describe('empresas de Esculapio con el mismo nombre (C30 y CCSO)', () => {
     ]);
   });
 });
+
+describe('el mismo código en varios servidores («CM»)', () => {
+  const sedes = [
+    { id: 'baru', nombre: 'Inversiones Medicas Baru S.A.S.', codigoEsculapio: 'CM' },
+    { id: 'campbell', nombre: 'Fundacion Campbell', codigoEsculapio: 'C30' },
+    { id: 'reina', nombre: 'Fundación Maria Reina', codigoEsculapio: 'CM' },
+    { id: 'valle', nombre: 'Inversiones Médicas Valle Salud S.A.S', codigoEsculapio: 'CVS' },
+    { id: 'sabana', nombre: 'TECNOLOGIA DIAGNOSTICA DE LA SABANA SAS.', codigoEsculapio: 'TDSA' },
+    { id: 'manual', nombre: 'Bodega', codigoEsculapio: null },
+  ];
+  const fila = (servidor: string, cod: string, nombre: string, sedeId: string | null, oficial = true, sede = '') => ({
+    servidor,
+    cod,
+    nombre,
+    sede: sede || null,
+    sedeId,
+    oficial,
+  });
+  const catalogo = [
+    fila('Baru', 'CM', 'Inversiones Medicas Baru S.A.S.', 'baru'),
+    fila('Campbell', 'C30', 'Fundacion Campbell', 'campbell'),
+    fila('Campbell', 'CCM', 'Fundacion Campbell', 'campbell', true, 'MALAMBO'),
+    fila('Campbell', 'CM', 'Fundación Campbell', 'campbell', false),
+    fila('Campbell', 'SANI', 'SANITHELP S.A.S.', null, false),
+    fila('Maria Reina SNet', 'CM', 'Fundación Maria Reina', 'reina'),
+    fila('Maria Reina SNet', 'TDSA', 'TECNOLOGIA DIAGNOSTICA DE LA SABANA SAS.', 'sabana', false),
+    fila('Valle Salud', 'CM', 'Inversiones Médicas Valle Salud S.A.S', 'valle'),
+  ];
+  const ccm = { servidor: 'Campbell', cod: 'CCM', nombre: 'Fundacion Campbell' };
+
+  it('cada «CM» cae en su propia empresa y nunca en la de otro servidor', () => {
+    expect(sedeDeEmpresa({ cod: 'CM', nombre: 'Fundación Maria Reina' }, sedes)).toBe('reina');
+    expect(sedeDeEmpresa({ cod: 'CM', nombre: 'Fundación Campbell' }, sedes)).toBe('campbell');
+    expect(sedeDeEmpresa({ cod: 'CM', nombre: 'Otra que no existe' }, sedes)).toBeNull();
+    // Sin nombre, un código repetido no se adivina.
+    expect(sedeDeEmpresa({ cod: 'CM', nombre: 'CM' }, sedes)).toBeNull();
+    expect(sedeDeEmpresa({ cod: 'C30', nombre: '' }, sedes)).toBe('campbell');
+  });
+
+  it('el administrador ve exactamente la lista oficial, con su sede, más las empresas que no son de Esculapio', () => {
+    const lista = empresasParaCrear({ rol: 'ADMINISTRADOR', sedeId: 'campbell' }, sedes, [], ccm, [ccm], catalogo);
+    expect(lista.map((e) => [e.servidor, e.cod, e.sedeId])).toEqual([
+      ['Baru', 'CM', 'baru'],
+      ['Campbell', 'C30', 'campbell'],
+      ['Campbell', 'CCM', 'campbell'],
+      ['Maria Reina SNet', 'CM', 'reina'],
+      ['Valle Salud', 'CM', 'valle'],
+      [null, null, 'manual'],
+    ]);
+    expect(lista.find((e) => e.porDefecto)).toMatchObject({ cod: 'CCM', sedeComercial: 'MALAMBO' });
+  });
+
+  it('al solicitante no le salen las que no están en la lista, pero siempre la de su sesión', () => {
+    const suyas = [ccm, { ...ccm, cod: 'CM', nombre: 'Fundación Campbell' }, { ...ccm, cod: 'SANI', nombre: 'SANITHELP S.A.S.' }];
+    const persona = { rol: 'SOLICITANTE', sedeId: 'campbell' };
+    expect(empresasParaCrear(persona, sedes, [], ccm, suyas, catalogo).map((e) => e.cod)).toEqual(['CCM']);
+    const conSani = empresasParaCrear(persona, sedes, [], suyas[2]!, suyas, catalogo);
+    expect(conSani.map((e) => [e.cod, e.sedeId])).toEqual([
+      ['SANI', 'campbell'],
+      ['CCM', 'campbell'],
+    ]);
+  });
+
+  it('con empresas asignadas solo salen esas, aunque la sesión sea anterior a la asignación', () => {
+    const c30 = { servidor: 'Campbell', cod: 'C30', nombre: 'Fundacion Campbell' };
+    const persona = {
+      rol: 'SOLICITANTE',
+      sedeId: 'campbell',
+      servidoresAsignados: [{ servidor: 'Campbell' }],
+      empresasAsignadas: [{ servidor: 'Campbell', empresaCod: 'CCM' }],
+    };
+    const lista = empresasParaCrear(persona, sedes, empresasDeAtencion(persona, catalogo), c30, [c30, ccm], catalogo);
+    expect(lista.map((e) => e.cod)).toEqual(['CCM']);
+    // Como solo tiene una, no se le pregunta y el ticket queda en esa, no en la de la sesión.
+    expect(empresaDelTicket(lista, undefined, c30)?.cod).toBe('CCM');
+  });
+
+  it('con un servidor asignado salen solo las empresas de ese servidor', () => {
+    const persona = { rol: 'TECNICO', sedeId: 'campbell', servidoresAsignados: [{ servidor: 'Baru' }] };
+    const lista = empresasParaCrear(persona, sedes, empresasDeAtencion(persona, catalogo), ccm, [ccm], catalogo);
+    expect(lista.map((e) => `${e.servidor}:${e.cod}`)).toEqual(['Baru:CM']);
+  });
+
+  it('una sede de prueba o fuera de la lista no sale a nadie', () => {
+    const conNorte = [...sedes, { id: 'norte', nombre: 'Sede Norte', codigoEsculapio: '01' }];
+    for (const rol of ['ADMINISTRADOR', 'TECNICO', 'SOLICITANTE']) {
+      for (const sesion of [ccm, null]) {
+        const lista = empresasParaCrear({ rol, sedeId: 'campbell' }, conNorte, [], sesion, [], catalogo);
+        expect(lista.some((e) => e.sedeId === 'norte')).toBe(false);
+      }
+    }
+  });
+
+  it('al asignar, la empresa del ticket se busca con su servidor', () => {
+    const delTecnico = [
+      { servidor: 'Baru', cod: 'CM', nombre: 'Inversiones Medicas Baru S.A.S.' },
+      { servidor: 'Baru', cod: 'CMBR', nombre: 'Centro Medico Baru' },
+    ];
+    expect(elegirEmpresa(delTecnico, undefined, 'CM', 'Baru')).toEqual({ ok: true, empresa: delTecnico[0] });
+    expect(elegirEmpresa(delTecnico, undefined, 'CM', 'Valle Salud')).toMatchObject({ ok: false });
+  });
+});

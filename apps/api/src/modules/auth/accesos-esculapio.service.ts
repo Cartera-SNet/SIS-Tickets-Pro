@@ -13,6 +13,8 @@ import { registrar } from '../../common/log/registro';
 import type { Entorno } from '../../config/entorno';
 import { ENTORNO } from '../../config/entorno.token';
 import { PrismaService } from '../../prisma/prisma.service';
+import { sedeDeEmpresa } from '../tickets/empresa-atencion';
+import { estaEnAlcance, paraFiltro, type EmpresaCod } from './alcance-empresa';
 
 function malPedido(message: string): HttpException {
   return new HttpException({ code: 'validation_error', message }, HttpStatus.BAD_REQUEST);
@@ -147,7 +149,12 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
       lista.map((empresa) =>
         this.prisma.catalogoEmpresaEsculapio.upsert({
           where: { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } },
-          update: { nombre: empresa.nombre?.trim() || empresa.cod, sede: empresa.sede?.trim() || null, vistoEn: ahora },
+          // Si Esculapio no manda la sede, se conserva la de la lista oficial.
+          update: {
+            nombre: empresa.nombre?.trim() || empresa.cod,
+            sede: empresa.sede?.trim() || undefined,
+            vistoEn: ahora,
+          },
           create: {
             servidor: empresa.servidor,
             cod: empresa.cod,
@@ -159,41 +166,63 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
     );
   }
 
-  /** Cada empresa del catálogo existe como sede, para poder verla en el inicio aunque aún no tenga tickets. */
-  private async asegurarSedes(lista: { cod: string; nombre: string; sede: string }[]) {
-    const vistas = new Set<string>();
-    for (const empresa of lista) {
-      const nombre = empresa.nombre?.trim() || empresa.sede?.trim() || empresa.cod;
-      const llave = `${empresa.cod}|${nombre.toLowerCase()}`;
-      if (vistas.has(llave)) continue;
-      vistas.add(llave);
-      try {
-        const existente = await this.prisma.sede.findFirst({
-          where: {
-            deletedAt: null,
-            esExterna: false,
-            OR: [{ codigoEsculapio: empresa.cod }, { nombre: { equals: nombre, mode: 'insensitive' } }],
-          },
-          select: { id: true },
-        });
-        if (existente) continue;
-        await this.prisma.sede.create({
-          data: { nombre, codigoEsculapio: empresa.cod, ubicaciones: { create: { nombre: 'General' } } },
-        });
-      } catch (error) {
-        registrar('warn', 'No se pudo crear la sede de una empresa del catálogo.', {
-          evento: 'catalogo_esculapio_sede_fallo',
-          empresa: empresa.cod,
-          causa: error instanceof Error ? error.message : String(error),
-        });
+  /**
+   * Cada empresa del catálogo existe como sede, para poder verla en el inicio aunque aún no tenga tickets, y queda
+   * enlazada a ella por servidor y código. Si hay lista oficial, no se crean sedes para empresas que no están en ella.
+   */
+  private async asegurarSedes(lista: { servidor: string; cod: string; nombre: string; sede: string }[]) {
+    try {
+      const [sedes, catalogo] = await Promise.all([
+        this.prisma.sede.findMany({
+          where: { deletedAt: null, esExterna: false },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
+        }),
+        this.prisma.catalogoEmpresaEsculapio.findMany({
+          select: { servidor: true, cod: true, sedeId: true, oficial: true },
+        }),
+      ]);
+      const hayLista = catalogo.some((fila) => fila.oficial);
+      for (const empresa of lista) {
+        const nombre = empresa.nombre?.trim() || empresa.sede?.trim() || empresa.cod;
+        const fila = catalogo.find((item) => item.servidor === empresa.servidor && item.cod === empresa.cod);
+        let sedeId = sedeDeEmpresa({ cod: empresa.cod, nombre, sedeId: fila?.sedeId }, sedes);
+        try {
+          if (!sedeId) {
+            if (hayLista && !fila?.oficial) continue;
+            const creada = await this.prisma.sede.create({
+              data: { nombre, codigoEsculapio: empresa.cod, ubicaciones: { create: { nombre: 'General' } } },
+              select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
+            });
+            sedes.push(creada);
+            sedeId = creada.id;
+          }
+          if (fila?.sedeId === sedeId) continue;
+          await this.prisma.catalogoEmpresaEsculapio.update({
+            where: { servidor_cod: { servidor: empresa.servidor, cod: empresa.cod } },
+            data: { sedeId },
+          });
+        } catch (error) {
+          this.avisarSede(error, empresa.cod);
+        }
       }
+    } catch (error) {
+      this.avisarSede(error, null);
     }
+  }
+
+  private avisarSede(error: unknown, empresa: string | null) {
+    registrar('warn', 'No se pudo crear la sede de una empresa del catálogo.', {
+      evento: 'catalogo_esculapio_sede_fallo',
+      empresa,
+      causa: error instanceof Error ? error.message : String(error),
+    });
   }
 
   /** Lo que el administrador puede elegir: servidores de Esculapio y las empresas vistas en cada uno. */
   async catalogo(): Promise<{
     servidores: string[];
-    empresas: { servidor: string; cod: string; nombre: string }[];
+    empresas: { servidor: string; cod: string; nombre: string; sede?: string | null }[];
     avisos: { servidoresCaidos: string[]; motivo: string | null };
   }> {
     await this.actualizarCatalogo().catch(() => undefined);
@@ -206,10 +235,25 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
     } catch {
       // Si Esculapio no responde, se usan los servidores ya conocidos.
     }
-    const empresas = await this.prisma.catalogoEmpresaEsculapio.findMany({
+    const todas = await this.prisma.catalogoEmpresaEsculapio.findMany({
       orderBy: [{ servidor: 'asc' }, { nombre: 'asc' }],
-      select: { servidor: true, cod: true, nombre: true },
+      select: { servidor: true, cod: true, nombre: true, sede: true, oficial: true },
     });
+    // Se ofrecen las de la lista oficial; una que ya esté asignada a alguien se conserva para poder quitarla.
+    const enUso = todas.some((empresa) => empresa.oficial)
+      ? await this.prisma.usuarioEmpresaEsculapio.findMany({
+          distinct: ['servidor', 'empresaCod'],
+          select: { servidor: true, empresaCod: true },
+        })
+      : null;
+    const empresas = todas
+      .filter(
+        (empresa) =>
+          !enUso ||
+          empresa.oficial ||
+          enUso.some((fila) => fila.servidor === empresa.servidor && fila.empresaCod === empresa.cod),
+      )
+      .map(({ oficial: _oficial, ...empresa }) => empresa);
     for (const empresa of empresas) nombres.add(empresa.servidor);
     const asignados = await this.prisma.usuarioServidor.findMany({
       distinct: ['servidor'],
@@ -289,6 +333,67 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
     });
   }
 
+  /** Lo que un administrador puede asignar: solo las sedes que maneja. */
+  async catalogoDe(alcance: EmpresaCod[]) {
+    const empresas = await this.prisma.catalogoEmpresaEsculapio.findMany({
+      where: { OR: paraFiltro(alcance) },
+      orderBy: [{ servidor: 'asc' }, { nombre: 'asc' }],
+      select: { servidor: true, cod: true, nombre: true, sede: true },
+    });
+    return {
+      servidores: [...new Set(empresas.map((empresa) => empresa.servidor))],
+      empresas,
+      avisos: { servidoresCaidos: [] as string[], motivo: null },
+    };
+  }
+
+  /**
+   * Un administrador asigna solo entre sus sedes. Las que la persona tiene con otro administrador no se tocan: si aún
+   * no tenía nada asignado, se conservan aquellas con las que ya ha entrado.
+   */
+  async guardarDeSusSedes(usuarioId: string, pedidas: unknown, alcance: EmpresaCod[], actor: string) {
+    const elegidas = this.leerEmpresas(pedidas);
+    if (elegidas.some((empresa) => !estaEnAlcance(alcance, empresa))) {
+      throw malPedido('Solo puedes asignar tus empresas.');
+    }
+    const persona = await this.prisma.usuario.findFirst({
+      where: { id: usuarioId, deletedAt: null },
+      select: {
+        externa: true,
+        empresasAsignadas: { select: { servidor: true, empresaCod: true } },
+        empresasIngreso: { select: { servidor: true, cod: true } },
+      },
+    });
+    if (!persona) throw new NotFoundException({ code: 'not_found', message: 'No se encontró la persona.' });
+    if (persona.externa) throw malPedido('Las personas de empresas externas no usan servidores de Esculapio.');
+    const previas = persona.empresasAsignadas.length
+      ? persona.empresasAsignadas.map((fila) => ({ servidor: fila.servidor, cod: fila.empresaCod }))
+      : persona.empresasIngreso.map(({ servidor, cod }) => ({ servidor, cod }));
+    const empresas = [...previas.filter((empresa) => !estaEnAlcance(alcance, empresa)), ...elegidas];
+    // Vacío significa «todas»: un administrador de unas sedes no puede dar eso.
+    if (empresas.length === 0) throw malPedido('Deja al menos una empresa.');
+    await this.reemplazar(usuarioId, empresas);
+    registrar('info', 'Accesos de Esculapio de una persona cambiados.', {
+      evento: 'accesos_esculapio_cambiados',
+      usuarioId,
+      actor,
+      empresas: empresas.length,
+    });
+  }
+
+  /** Deja a la persona con exactamente estas empresas (y los servidores de ellas). */
+  async reemplazar(usuarioId: string, empresas: EmpresaCod[]) {
+    const servidores = [...new Set(empresas.map((empresa) => empresa.servidor))];
+    await this.prisma.$transaction([
+      this.prisma.usuarioServidor.deleteMany({ where: { usuarioId } }),
+      this.prisma.usuarioEmpresaEsculapio.deleteMany({ where: { usuarioId } }),
+      this.prisma.usuarioServidor.createMany({ data: servidores.map((servidor) => ({ usuarioId, servidor })) }),
+      this.prisma.usuarioEmpresaEsculapio.createMany({
+        data: empresas.map(({ servidor, cod }) => ({ usuarioId, servidor, empresaCod: cod })),
+      }),
+    ]);
+  }
+
   private leerServidores(valor: unknown): string[] {
     if (!Array.isArray(valor) || valor.length > 50) throw malPedido('Elige los servidores de la lista.');
     const lista = valor.map((item) => (typeof item === 'string' ? item.trim() : ''));
@@ -296,7 +401,7 @@ export class AccesosEsculapioService implements OnApplicationBootstrap {
     return [...new Set(lista)];
   }
 
-  private leerEmpresas(valor: unknown): EmpresaElegida[] {
+  leerEmpresas(valor: unknown): EmpresaElegida[] {
     if (!Array.isArray(valor) || valor.length > 500) throw malPedido('Elige las empresas de la lista.');
     const vistas = new Set<string>();
     const lista: EmpresaElegida[] = [];

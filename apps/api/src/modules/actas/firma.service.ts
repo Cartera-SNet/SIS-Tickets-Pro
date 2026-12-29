@@ -7,7 +7,8 @@ import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ReposoService } from '../reposo/reposo.service';
-import { sedeDeAlcance } from '../auth/alcance-empresa';
+import { empresaDe, sedeDeAlcance } from '../auth/alcance-empresa';
+import { deActa } from '../auth/ambito';
 import { codigoSeis, hashToken, tokenOpaco } from '../auth/cripto';
 import type { Principal } from '../auth/reglas-acceso';
 import { ConfiguracionService } from '../configuracion/configuracion.service';
@@ -550,7 +551,11 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     }
     await this.historial(acta, destino.id, 'acta_cerrada', { codigo, hash, ticketEstado: 'CERRADO_CON_ACTA' });
     const tecnicosDelActa = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
-    const adminsActa = await this.avisos.idsAdministradores([destino.id, ...tecnicosDelActa], acta.ticket?.sedeId);
+    const adminsActa = await this.avisos.idsAdministradores(
+      [destino.id, ...tecnicosDelActa],
+      acta.ticket?.sedeId,
+      empresaDe(acta.ticket ?? acta.orden?.equipo),
+    );
     await this.avisos.avisar({
       evento: 'acta_cerrada',
       usuarios: [destino.id, ...tecnicosDelActa, ...adminsActa],
@@ -608,7 +613,11 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     // Antes nadie se enteraba: el técnico y los administradores reciben el aviso al instante.
     const tecnicos = acta.firmas.filter((firma) => firma.rol === 'TECNICO').map((firma) => firma.firmanteId);
     if (acta.ticket?.responsableId) tecnicos.push(acta.ticket.responsableId);
-    const admins = await this.avisos.idsAdministradores([destino.id], acta.ticket?.sedeId ?? acta.orden?.equipo.sedeId);
+    const admins = await this.avisos.idsAdministradores(
+      [destino.id],
+      acta.ticket?.sedeId ?? acta.orden?.equipo.sedeId,
+      empresaDe(acta.ticket ?? acta.orden?.equipo),
+    );
     await this.avisos
       .avisar({
         evento: 'firma_rechazada',
@@ -708,12 +717,12 @@ export class FirmaService implements OnModuleInit, OnModuleDestroy {
     return persona;
   }
 
-  /** Una persona de una empresa externa solo toca las actas de su empresa. */
+  /** Cada quien toca solo las actas de su empresa (externos) o de las sedes que maneja (administradores del grupo). */
   private async asegurarEmpresa(actor: Principal, actaId: string): Promise<void> {
-    if (!actor.externa) return;
-    const sede = sedeDeAlcance(actor)!;
+    const ambito = sedeDeAlcance(actor);
+    if (!ambito) return;
     const propia = await this.prisma.acta.findFirst({
-      where: { id: actaId, OR: [{ ticket: { sedeId: sede } }, { orden: { equipo: { sedeId: sede } } }] },
+      where: { AND: [{ id: actaId }, deActa(ambito)] },
       select: { id: true },
     });
     if (!propia) {

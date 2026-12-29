@@ -91,6 +91,10 @@ export type Sesion = {
   faltaPerfil: boolean;
   /** Cuenta de una empresa externa (entra con correo o usuario y clave propia). */
   externa?: boolean;
+  /** Ve y maneja todas las empresas. */
+  superAdmin?: boolean;
+  /** Sedes de Esculapio que maneja un administrador que no es super; vacío o nulo = sin este límite. */
+  alcance?: { servidor: string; cod: string }[] | null;
   /** Verdadero si entró con clave temporal y debe crear la suya. */
   debeCambiarClave?: boolean;
   puedeEntrar: boolean;

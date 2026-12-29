@@ -20,6 +20,7 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { IsBoolean, IsIn, IsInt, IsOptional, IsString, IsUUID, MaxLength, Min, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { memoryStorage } from 'multer';
+import { sedeDeAlcance } from '../auth/alcance-empresa';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { SesionGuard } from '../auth/sesion.guard';
 import { CatalogosService } from './catalogos.service';
@@ -61,6 +62,17 @@ class AreaDto {
   @IsOptional()
   @IsUUID()
   sedeId?: string;
+
+  /** Sede de Esculapio (p. ej. Campbell + CCM) si el área es solo de esa sede. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaServidor?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  empresaCod?: string;
 
   @IsOptional()
   @IsString()
@@ -148,15 +160,28 @@ export class CatalogosController {
   }
 
   @Get('sedes')
-  sedes() {
-    return this.catalogos.sedes();
+  sedes(@Req() peticion: Request) {
+    const { alcance } = peticion.usuario!;
+    return this.catalogos.sedes(alcance ? { empresas: alcance } : undefined);
+  }
+
+  /** Sedes de Esculapio para elegir en Áreas y en «Nueva persona». */
+  @Get('sedes-esculapio')
+  @CualquierPermiso('areas.editar', 'usuarios.administrar')
+  sedesEsculapio(@Req() peticion: Request) {
+    return this.catalogos.sedesEsculapio(peticion.usuario!.alcance);
   }
 
   /** Empresas entre las que la persona puede cambiar su vista (junto a su nombre). */
   @Get('empresas-activas')
   empresasActivas(@Req() peticion: Request) {
     const usuario = peticion.usuario!;
-    return this.catalogos.empresasActivas({ id: usuario.id, rol: usuario.rol, externa: usuario.externa });
+    return this.catalogos.empresasActivas({
+      id: usuario.id,
+      rol: usuario.rol,
+      externa: usuario.externa,
+      alcance: usuario.alcance,
+    });
   }
 
   @Post('sedes')
@@ -207,19 +232,35 @@ export class CatalogosController {
   areas(@Req() peticion: Request) {
     const sedeId =
       typeof peticion.query.sedeId === 'string' && peticion.query.sedeId ? peticion.query.sedeId : undefined;
-    return this.catalogos.areas(sedeId);
+    const texto = (clave: string) => (typeof peticion.query[clave] === 'string' ? String(peticion.query[clave]) : '');
+    const empresa = { servidor: texto('servidor'), cod: texto('cod') };
+    const { alcance } = peticion.usuario!;
+    return this.catalogos.areas({
+      sedeId,
+      empresa: empresa.servidor && empresa.cod ? empresa : undefined,
+      ambito: alcance ? { empresas: alcance } : undefined,
+    });
   }
 
   @Post('areas')
-  @CualquierPermiso('catalogos.editar')
-  crearArea(@Body() cuerpo: AreaDto) {
-    return this.catalogos.crearArea(cuerpo.nombre, cuerpo.sedeId, cuerpo.descripcion);
+  @CualquierPermiso('areas.editar')
+  crearArea(@Req() peticion: Request, @Body() cuerpo: AreaDto) {
+    const empresa =
+      cuerpo.empresaServidor && cuerpo.empresaCod
+        ? { servidor: cuerpo.empresaServidor, cod: cuerpo.empresaCod }
+        : undefined;
+    return this.catalogos.crearArea(
+      cuerpo.nombre,
+      { sedeId: cuerpo.sedeId, empresa },
+      cuerpo.descripcion,
+      peticion.usuario!.alcance,
+    );
   }
 
   @Delete('areas/:id')
-  @CualquierPermiso('catalogos.editar')
-  eliminarArea(@Param('id', ParseUUIDPipe) id: string) {
-    return this.catalogos.eliminarArea(id);
+  @CualquierPermiso('areas.editar')
+  eliminarArea(@Req() peticion: Request, @Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogos.eliminarArea(id, peticion.usuario!.alcance);
   }
 
   @Get('tipos-personal')
@@ -252,8 +293,9 @@ export class CatalogosController {
 
   @Get('equipos')
   equipos(@Req() peticion: Request) {
-    const sede = peticion.usuario!.rol === 'ADMINISTRADOR' ? null : peticion.usuario!.sedeId;
-    return this.catalogos.equipos(sede);
+    const usuario = peticion.usuario!;
+    const ambito = sedeDeAlcance(usuario) ?? (usuario.rol === 'ADMINISTRADOR' ? undefined : usuario.sedeId);
+    return this.catalogos.equipos(ambito ?? undefined);
   }
 
   @Post('esculapio/sincronizar')

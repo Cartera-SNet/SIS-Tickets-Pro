@@ -14,6 +14,7 @@ const DE_TICKET = new Set([
   'tecnico',
   'descartado',
   'informacion_usuario',
+  'cancelado',
 ]);
 
 const DE_ACTA = /^(acta_pendiente|acta_cerrada|firma_rechazada|recordatorio_firma_\w+)$/;
