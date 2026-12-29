@@ -47,9 +47,9 @@ function armar(personas: Persona[]) {
     crearCuenta: jest.fn(async () => ({ id: 'nueva' })),
     accesoNuevo: jest.fn(),
   };
-  const auth = { alLiberarCasos: (datos: unknown) => liberados.push(datos) };
+  const auth = { alLiberarCasos: (datos: unknown) => liberados.push(datos), cambiarAprobacion: jest.fn() };
   const servicio = new MiEmpresaService(prisma as never, externas as never, auth as never);
-  return { servicio, niveles, cambios, sesionesBorradas, liberados, externas };
+  return { servicio, niveles, cambios, sesionesBorradas, liberados, externas, auth };
 }
 
 const ADMIN = { id: 'admin', sedeId: 's1', externa: true };
@@ -63,6 +63,14 @@ const persona = (id: string, rol = 'SOLICITANTE', sedeId = 's1'): Persona => ({
 });
 
 describe('administrador de una empresa externa: sus personas', () => {
+  it('aprueba el ingreso solo de personas de su empresa', async () => {
+    const { servicio, auth } = armar([persona('p1'), persona('p2', 'SOLICITANTE', 's2')]);
+    await servicio.aprobar(ADMIN, 'p1', 'APROBADO');
+    expect(auth.cambiarAprobacion).toHaveBeenCalledWith('p1', 'APROBADO', 'admin');
+    await expect(servicio.aprobar(ADMIN, 'p2', 'APROBADO')).rejects.toMatchObject({ status: 404 });
+    expect(auth.cambiarAprobacion).toHaveBeenCalledTimes(1);
+  });
+
   it('no sirve para quien no es de una empresa externa', async () => {
     const { servicio } = armar([]);
     await expect(servicio.resumen({ id: 'g', sedeId: 's1', externa: false })).rejects.toMatchObject({ status: 403 });

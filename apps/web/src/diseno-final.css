@@ -712,6 +712,13 @@ th[aria-sort='descending'] .th-flecha { opacity: 1; }
 .franja-aviso .anticon { color: #d99a06; font-size: 1.1rem; }
 :root[data-tema='claro'] .franja-aviso { background: #fff7de; border-color: #e5c15a; color: #5a4300; }
 
+.franja-pendientes > span:not(.anticon) { flex: 1; min-width: 0; }
+.aprobacion-botones { display: flex; justify-content: center; gap: 0.6rem; }
+.aprobacion-botones .ant-btn { min-width: 7rem; margin-inline-start: 0 !important; }
+.chip-boton { font-family: inherit; cursor: pointer; white-space: nowrap; }
+.chip-boton:hover,
+.chip-boton:focus-visible { text-decoration: underline; }
+
 .c-nowrap { white-space: nowrap; }
 
 /* Botones de la barra de filtros: «Filtrar» y «Limpiar» miden lo mismo. */

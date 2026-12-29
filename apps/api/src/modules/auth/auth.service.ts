@@ -68,6 +68,7 @@ export class AuthService implements OnApplicationBootstrap {
     nombre: string;
     usuarioEsculapio: string | null;
     sedeId: string | null;
+    porAprobar?: boolean;
   }) => void;
 
   /** Lo registra el tiempo real para cortar las conexiones de una sesión cerrada. */
@@ -661,6 +662,7 @@ export class AuthService implements OnApplicationBootstrap {
     nombre: string;
     usuarioEsculapio: string | null;
     sedeId: string | null;
+    estadoAprobacion?: string;
   }) {
     try {
       this.alCrearUsuario?.({
@@ -668,6 +670,7 @@ export class AuthService implements OnApplicationBootstrap {
         nombre: usuario.nombre,
         usuarioEsculapio: usuario.usuarioEsculapio,
         sedeId: usuario.sedeId,
+        porAprobar: usuario.estadoAprobacion === 'PENDIENTE',
       });
     } catch {
       // El aviso a los administradores nunca debe impedir el ingreso.
@@ -971,14 +974,35 @@ export class AuthService implements OnApplicationBootstrap {
     });
   }
 
-  async cambiarAprobacion(usuarioId: string, estado: 'APROBADO' | 'RECHAZADO') {
-    return this.enBase(() =>
-      this.prisma.usuario.update({
+  async cambiarAprobacion(usuarioId: string, estado: 'APROBADO' | 'RECHAZADO', actorId?: string) {
+    if (actorId === usuarioId) {
+      throw new ForbiddenException({ code: 'forbidden', message: 'No puedes cambiar tu propia cuenta.' });
+    }
+    return this.enBase(async () => {
+      const previo = await this.prisma.usuario.findUnique({
+        where: { id: usuarioId },
+        select: { estadoAprobacion: true },
+      });
+      if (!previo) {
+        throw new HttpException({ code: 'not_found', message: 'No se encontró a la persona.' }, HttpStatus.NOT_FOUND);
+      }
+      const actualizado = await this.prisma.usuario.update({
         where: { id: usuarioId },
         data: { estadoAprobacion: estado },
         select: { id: true, estadoAprobacion: true },
-      }),
-    );
+      });
+      if (actorId) {
+        await this.prisma.historial.create({
+          data: {
+            usuarioId: actorId,
+            tipo: 'usuario',
+            datosPrevios: { estadoAprobacion: previo.estadoAprobacion },
+            datosNuevos: { usuarioId, estadoAprobacion: estado },
+          },
+        });
+      }
+      return actualizado;
+    });
   }
 
   async abrirSesion(

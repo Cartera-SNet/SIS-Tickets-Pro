@@ -110,7 +110,7 @@ export function sedeDeEmpresa(empresa: { cod: string; nombre: string }, sedes: S
 /**
  * Empresas (con su código de Esculapio) para las que una persona puede abrir un ticket.
  * - Externa: ninguna (siempre la suya, sin elegir).
- * - Administrador del grupo: las sedes del grupo.
+ * - Administrador del grupo: las empresas de Esculapio de cada sede del grupo (o la sede si no tiene ninguna).
  * - Técnico o solicitante: la empresa con la que entró más las que tiene asignadas; el técnico sin
  *   empresas asignadas ve las sedes del grupo.
  */
@@ -120,6 +120,7 @@ export function empresasParaCrear(
   asignadas: EmpresaAtencion[],
   deLaSesion: { servidor: string | null; cod: string; nombre: string } | null,
   disponibles: { servidor: string | null; cod: string; nombre: string }[] = [],
+  catalogo: Catalogo = [],
 ): EmpresaParaCrear[] {
   if (persona.externa) return [];
   const comoSede = (sede: SedeConNombre): EmpresaParaCrear => ({
@@ -131,7 +132,54 @@ export function empresasParaCrear(
     codigoEsculapio: sede.codigoEsculapio ?? null,
     porDefecto: sede.id === persona.sedeId,
   });
-  if (persona.rol === 'ADMINISTRADOR') return sedes.filter((sede) => !sede.esExterna).map(comoSede);
+  if (persona.rol === 'ADMINISTRADOR') {
+    const delGrupo = sedes.filter((sede) => !sede.esExterna);
+    const conocidas = new Map<string, { servidor: string | null; cod: string; nombre: string }>();
+    const igual = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    const sesion =
+      deLaSesion && !deLaSesion.servidor
+        ? { ...deLaSesion, servidor: catalogo.find((fila) => fila.cod === deLaSesion.cod)?.servidor ?? null }
+        : deLaSesion;
+    for (const empresa of [...(sesion ? [sesion] : []), ...disponibles, ...catalogo]) {
+      const clave = `${empresa.servidor ?? ''}|${empresa.cod}`;
+      const repetida = [...conocidas.values()].some((otra) => otra.cod === empresa.cod && igual(otra.nombre, empresa.nombre));
+      if (!conocidas.has(clave) && !repetida) conocidas.set(clave, empresa);
+    }
+    // El mismo código puede ser otra empresa en otro servidor: solo entra si se llama igual que la sede.
+    const sedeDelAdmin = (empresa: { servidor: string | null; cod: string; nombre: string }) => {
+      const sedeId = sedeDeEmpresa(empresa, delGrupo);
+      const sede = delGrupo.find((fila) => fila.id === sedeId);
+      if (!sede) return null;
+      const otroServidor = Boolean(sesion?.servidor && empresa.servidor && empresa.servidor !== sesion.servidor);
+      if (otroServidor && !igual(empresa.nombre, sede.nombre)) return null;
+      return sede.id;
+    };
+    const resultado: EmpresaParaCrear[] = [];
+    for (const sede of delGrupo) {
+      const suyas = [...conocidas.entries()].filter(([, empresa]) => sedeDelAdmin(empresa) === sede.id);
+      if (suyas.length === 0) {
+        resultado.push(comoSede(sede));
+        continue;
+      }
+      suyas.sort(([, a], [, b]) => a.cod.localeCompare(b.cod));
+      const preferida =
+        suyas.find(([, e]) => sesion && e.cod === sesion.cod && (e.servidor ?? '') === (sesion.servidor ?? '')) ??
+        suyas.find(([, e]) => e.cod === sede.codigoEsculapio) ??
+        suyas[0]!;
+      for (const [clave, empresa] of suyas) {
+        resultado.push({
+          clave,
+          sedeId: sede.id,
+          nombre: empresa.nombre,
+          servidor: empresa.servidor,
+          cod: empresa.cod,
+          codigoEsculapio: empresa.cod,
+          porDefecto: sede.id === persona.sedeId && clave === preferida[0],
+        });
+      }
+    }
+    return resultado;
+  }
   const lista: EmpresaParaCrear[] = [];
   const agregar = (empresa: { servidor: string | null; cod: string; nombre: string }, porDefecto: boolean) => {
     const clave = `${empresa.servidor ?? ''}|${empresa.cod}`;
@@ -159,7 +207,7 @@ export function empresasParaCrear(
 /** Empresa que queda guardada en el ticket: la elegida si es válida; si no, la de la sesión. */
 export function empresaDelTicket(
   permitidas: EmpresaParaCrear[],
-  elegida: { servidor?: string; cod?: string } | undefined,
+  elegida: { servidor?: string; cod?: string; sedeId?: string } | undefined,
   deLaSesion: { servidor: string | null; cod: string; nombre: string } | null,
 ): { servidor: string | null; cod: string; nombre: string } | null {
   if (elegida?.cod) {
@@ -167,6 +215,14 @@ export function empresaDelTicket(
       (fila) => fila.cod === elegida.cod && (fila.servidor ?? '') === (elegida.servidor ?? ''),
     );
     return encontrada ? { servidor: encontrada.servidor, cod: encontrada.cod!, nombre: encontrada.nombre } : null;
+  }
+  if (elegida?.sedeId) {
+    // Se eligió una sede sin código: la empresa de la sesión solo sirve si es de esa sede.
+    const deEsaSede = permitidas.filter((fila) => fila.sedeId === elegida.sedeId);
+    if (deLaSesion && deEsaSede.some((fila) => fila.cod === deLaSesion.cod)) return deLaSesion;
+    const propia = deEsaSede.find((fila) => fila.cod || fila.codigoEsculapio);
+    if (!propia) return null;
+    return { servidor: propia.servidor, cod: (propia.cod ?? propia.codigoEsculapio)!, nombre: propia.nombre };
   }
   return deLaSesion;
 }

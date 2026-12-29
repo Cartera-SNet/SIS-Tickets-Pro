@@ -10,6 +10,13 @@ import { useEffect, useRef, useState } from 'react';
 import { etiquetaEmpresa } from '../ui/empresa';
 import { useAlerta } from '../ui/alerta';
 import { useOrdenTabla } from '../ui/orden';
+import {
+  ChipAprobacion,
+  FranjaPendientes,
+  useAprobacionIngreso,
+  type EstadoAprobacion,
+  type PersonaPorAprobar,
+} from '../components/AprobacionIngreso';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, api } from '../api/http';
@@ -34,7 +41,16 @@ type Usuario = {
   createdAt?: string;
   /** Vacío mientras el administrador no le ha asignado un rol. */
   rolAsignadoEn?: string | null;
+  estadoAprobacion?: EstadoAprobacion;
+  correoGoogle?: string | null;
 };
+
+const porAprobar = (usuario: Usuario): PersonaPorAprobar => ({
+  id: usuario.id,
+  nombre: usuario.nombre,
+  correo: usuario.correoGoogle,
+  empresa: usuario.sede?.nombre,
+});
 
 type CatalogoEsculapio = {
   servidores: string[];
@@ -64,6 +80,11 @@ export function UsuariosPage() {
   const [edicion, setEdicion] = useState<{ usuario: Usuario; activo: boolean; esJefeArea: boolean } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [sinRolTotal, setSinRolTotal] = useState(0);
+  const [pendientes, setPendientes] = useState<PersonaPorAprobar[]>([]);
+  const aprobacion = useAprobacionIngreso(
+    (id) => `/api/usuarios/${id}/aprobacion`,
+    () => cargar(),
+  );
   const primeraCarga = useRef(true);
   const [catalogo, setCatalogo] = useState<CatalogoEsculapio>({ servidores: [], empresas: [] });
 
@@ -87,6 +108,9 @@ export function UsuariosPage() {
     // Cuántas personas esperan rol (se cuenta aparte para que el número no cambie al buscar).
     api<Usuario[]>('/api/usuarios?sinRol=1')
       .then((lista) => setSinRolTotal(lista.length))
+      .catch(() => undefined);
+    api<Usuario[]>('/api/usuarios?pendientes=1')
+      .then((lista) => setPendientes(lista.map(porAprobar)))
       .catch(() => undefined);
   }
 
@@ -287,6 +311,7 @@ export function UsuariosPage() {
           </Button>
         </Popover>
       </div>
+      <FranjaPendientes pendientes={pendientes} alRevisar={aprobacion.revisar} />
       <article className="tabla-caja">
         {usuarios.length === 0 ? (
           <PantallaVacia
@@ -328,9 +353,18 @@ export function UsuariosPage() {
                         <div className="usuario-sede">{usuario.externa ? 'Externo' : 'Grupo'}</div>
                       </td>
                       <td>
-                        <span className={usuario.activo ? 'chip chip-ok chip-estado' : 'chip chip-peligro chip-estado'}>
-                          {usuario.activo ? 'Activo' : 'Inactivo'}
-                        </span>
+                        {usuario.activo && usuario.estadoAprobacion && usuario.estadoAprobacion !== 'APROBADO' ? (
+                          <ChipAprobacion
+                            estado={usuario.estadoAprobacion}
+                            alRevisar={() => aprobacion.revisar(porAprobar(usuario))}
+                          />
+                        ) : (
+                          <span
+                            className={usuario.activo ? 'chip chip-ok chip-estado' : 'chip chip-peligro chip-estado'}
+                          >
+                            {usuario.activo ? 'Activo' : 'Inactivo'}
+                          </span>
+                        )}
                       </td>
                       <td data-etiqueta="Rol">
                         <Select
@@ -414,6 +448,8 @@ export function UsuariosPage() {
           </>
         )}
       </article>
+
+      {aprobacion.modal}
 
       <Modal
         open={edicion !== null}

@@ -69,6 +69,7 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
     nombre: string;
     usuarioEsculapio: string | null;
     sedeId: string | null;
+    porAprobar?: boolean;
   }): Promise<void> {
     const sede = usuario.sedeId
       ? await this.prisma.sede.findUnique({ where: { id: usuario.sedeId }, select: { nombre: true } })
@@ -77,7 +78,7 @@ export class AvisoUsuarioNuevo implements OnModuleInit {
     await this.avisarAdministradores(usuario.sedeId, {
       evento: 'usuario_nuevo',
       titulo: 'Nuevo usuario',
-      cuerpo: `${quien}${sede ? ` (${sede.nombre})` : ''} entró por primera vez. Asígnale un rol.`,
+      cuerpo: `${quien}${sede ? ` (${sede.nombre})` : ''} entró por primera vez. ${usuario.porAprobar ? 'Revisa si puede entrar.' : 'Asígnale un rol.'}`,
       clave: (destino) => `usuario_nuevo:${usuario.id}:${destino}`,
       enlaceGrupo: '/configuracion/usuarios',
       enlaceEmpresa: '/mi-empresa',

@@ -185,7 +185,7 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `catalogo_empresas_error` | Aviso: no se pudo guardar la lista de empresas que devolvió Esculapio. El ingreso sigue; revisa la base (`causa`). |
 | `agente_ia_sin_respuesta` | Aviso: el asistente no pudo consultar el modelo. `causa` trae lo que respondió el proveedor (clave mala, sin saldo, modelo que no existe o no acepta imágenes). Revisa `LLM_PROVIDER`, `LLM_API_KEY` y `LLM_MODEL` (y `LLM_BASE_URL` si no usas Anthropic). |
 | `asis_ticket_sin_respuesta` | (warn) ASIS no pudo consultar el modelo al atender un ticket de un solicitante; el caso pasa a un técnico. `causa` trae lo que respondió el proveedor. Revisa `LLM_*`. |
-| `asis_ticket_error` | (error) Falló la atención de ASIS en un ticket. Trae `ticketId` y la causa; el caso queda para un técnico. |
+| `asis_ticket_error` | (error) Falló la atención de ASIS en un ticket. Trae `ticketId` y la causa; el caso queda para un técnico. Sin `ticketId`, falló la revisión de casos que esperan a ASIS. |
 | `aviso_usuario_nuevo_fallo` | (warn) No se pudo avisar a los administradores que entró un usuario nuevo. La persona entra igual. `causa` trae el motivo. |
 | `tickets_borrados` | Informativo: un administrador borró `cantidad` tickets (`numeros`). Quedan guardados en la base con quién los borró. |
 | `nombres_normalizados` | Informativo: al arrancar, se corrigieron las mayúsculas de `cambiados` nombres de personas ya guardados («ANIBAL CASTRO» → «Anibal Castro»). Aparece una vez y no se repite. |

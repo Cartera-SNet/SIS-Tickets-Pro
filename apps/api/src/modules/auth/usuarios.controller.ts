@@ -56,8 +56,8 @@ export class UsuariosController {
 
   @Post(':id/aprobacion')
   @CualquierPermiso('usuarios.administrar')
-  aprobar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AprobarDto) {
-    return this.auth.cambiarAprobacion(id, cuerpo.estado);
+  aprobar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AprobarDto, @Req() peticion: Request) {
+    return this.auth.cambiarAprobacion(id, cuerpo.estado, peticion.usuario!.id);
   }
 
   /** Servidores de Esculapio y empresas que se pueden asignar a una persona. */
@@ -119,7 +119,12 @@ export class UsuariosController {
   /** Los que no tienen rol asignado van primero y, después, los más recientes. */
   @Get()
   @CualquierPermiso('usuarios.administrar')
-  async listar(@Query('q') q?: string, @Query('sinRol') sinRol?: string, @Query('estado') estado?: string) {
+  async listar(
+    @Query('q') q?: string,
+    @Query('sinRol') sinRol?: string,
+    @Query('estado') estado?: string,
+    @Query('pendientes') pendientes?: string,
+  ) {
     const texto = typeof q === 'string' ? q.trim().slice(0, 60) : '';
     // Por defecto solo las personas activas; «inactivos» y «todos» sirven para volver a activarlas.
     const segunEstado =
@@ -132,6 +137,7 @@ export class UsuariosController {
       where: {
         ...segunEstado,
         ...(sinRol === '1' ? { rolAsignadoEn: null } : {}),
+        ...(pendientes === '1' ? { estadoAprobacion: 'PENDIENTE' as const } : {}),
         ...(texto
           ? {
               OR: [
@@ -152,6 +158,7 @@ export class UsuariosController {
         nombre: true,
         rol: true,
         activo: true,
+        estadoAprobacion: true,
         esJefeArea: true,
         celular: true,
         correoGoogle: true,
@@ -318,6 +325,8 @@ export function describirCambio(
   }
   if (typeof nuevos.activo === 'boolean')
     partes.push(nuevos.activo ? 'Se activó la cuenta.' : 'Se desactivó la cuenta.');
+  if (nuevos.estadoAprobacion === 'APROBADO') partes.push('Se aprobó el ingreso.');
+  if (nuevos.estadoAprobacion === 'RECHAZADO') partes.push('Se rechazó el ingreso.');
   if (nuevos.niveles !== undefined) partes.push('Cambió los niveles de atención.');
   if (nuevos.servidores !== undefined || nuevos.empresas !== undefined)
     partes.push('Cambió sus servidores o empresas.');

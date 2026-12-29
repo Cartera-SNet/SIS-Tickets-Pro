@@ -298,7 +298,7 @@ export class TicketsService {
     }
     const empresaTicket = empresaDelTicket(
       permitidas,
-      { servidor: entrada.empresaServidor, cod: entrada.empresaCod },
+      { servidor: entrada.empresaServidor, cod: entrada.empresaCod, sedeId: entrada.sedeId },
       empresaSesion,
     );
     const sedeDeLaEmpresa = empresaTicket
@@ -310,7 +310,8 @@ export class TicketsService {
       where: { id: solicitanteId },
       select: { id: true, nombre: true, sedeId: true },
     });
-    const elegida = entrada.sedeId || (entrada.empresaCod ? sedeDeLaEmpresa : undefined);
+    const sedeElegida = entrada.empresaCod ? undefined : entrada.sedeId;
+    const elegida = sedeElegida || (entrada.empresaCod ? sedeDeLaEmpresa : undefined);
     const sedesPermitidas = new Set(
       elegida ? [elegida] : [solicitante?.sedeId, ...permitidas.map((fila) => fila.sedeId)].filter(Boolean),
     );
@@ -341,7 +342,7 @@ export class TicketsService {
           select: { sedeId: true },
         });
         // La empresa elegida al crear manda; si no hay, la de la persona.
-        const sedeDestino = entrada.sedeId || sedeDeLaEmpresa || solicitante?.sedeId;
+        const sedeDestino = sedeElegida || sedeDeLaEmpresa || solicitante?.sedeId;
         if (sedeDestino) {
           ubicacion = await tx.ubicacion.findFirst({
             where: { sedeId: sedeDestino, deletedAt: null, activo: true },
@@ -523,12 +524,16 @@ export class TicketsService {
       orderBy: { nombre: 'asc' },
       select: { id: true, nombre: true, codigoEsculapio: true, esExterna: true },
     });
+    const esAdmin = persona.rol === 'ADMINISTRADOR' && !persona.externa;
     const catalogo =
-      persona.servidoresAsignados.length || persona.empresasAsignadas.length
-        ? await this.prisma.catalogoEmpresaEsculapio.findMany({ select: { servidor: true, cod: true, nombre: true } })
+      esAdmin || persona.servidoresAsignados.length || persona.empresasAsignadas.length
+        ? await this.prisma.catalogoEmpresaEsculapio.findMany({
+            orderBy: [{ servidor: 'asc' }, { cod: 'asc' }],
+            select: { servidor: true, cod: true, nombre: true },
+          })
         : [];
     const asignadas = empresasDeAtencion(persona, catalogo);
-    return empresasParaCrear(persona, sedes, asignadas, empresaSesion, disponibles);
+    return empresasParaCrear(persona, sedes, asignadas, empresaSesion, disponibles, esAdmin ? catalogo : []);
   }
 
   async cambiarEstado(
@@ -1104,6 +1109,12 @@ export class TicketsService {
 
   async revisarPlazos() {
     const ahora = new Date();
+    await this.asis.vencerEsperas(ahora).catch((error: unknown) =>
+      registrar('error', 'No se pudieron revisar los casos que esperan a ASIS.', {
+        evento: 'asis_ticket_error',
+        causa: error instanceof Error ? error.message : String(error),
+      }),
+    );
     const horasConfirmacion = await this.configuracion.numero('plazo_confirmacion_horas', 24);
     const abiertos = await this.prisma.ticket.findMany({
       where: {

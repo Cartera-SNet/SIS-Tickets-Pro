@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req, R
 import { IsArray, IsBoolean, IsEmail, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
 import type { Request, Response } from 'express';
 import { leerEntorno } from '../../config/entorno';
+import { AprobarDto } from '../auth/auth.dto';
 import { CualquierPermiso, PermisoGuard } from '../auth/permiso.guard';
 import { ipCliente } from '../auth/reglas-acceso';
 import { SesionGuard } from '../auth/sesion.guard';
@@ -214,6 +215,12 @@ export class MiEmpresaController {
   @CualquierPermiso('usuarios.empresa')
   cambiar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: PersonaEmpresaCambioDto, @Req() peticion: Request) {
     return this.miEmpresa.cambiar(peticion.usuario!, id, cuerpo);
+  }
+
+  @Post('personas/:id/aprobacion')
+  @CualquierPermiso('usuarios.empresa')
+  aprobar(@Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: AprobarDto, @Req() peticion: Request) {
+    return this.miEmpresa.aprobar(peticion.usuario!, id, cuerpo.estado);
   }
 
   @Post('personas/:id/acceso')

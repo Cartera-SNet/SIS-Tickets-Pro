@@ -98,7 +98,10 @@ describe('ASIS atiende un ticket', () => {
     await servicio.iniciar('u1', 't1');
     await esperar();
     await esperar();
-    expect(prisma.ticket.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { asisEstado: 'DERIVADO' } });
+    expect(prisma.ticket.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
     expect(mensajesCreados[0]!.contenido).toContain('ya fue enviada a un técnico');
     const aviso = avisados.find((a) => a.evento === 'tecnico_solicitado');
     expect(aviso?.usuarios).toEqual(['a1', 'a2']);
@@ -110,7 +113,10 @@ describe('ASIS atiende un ticket', () => {
     await esperar();
     await esperar();
     expect(enviados).toHaveLength(0);
-    expect(prisma.ticket.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { asisEstado: 'DERIVADO' } });
+    expect(prisma.ticket.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
   });
 
   it('si el modelo falla, el caso va a un técnico y la persona lo sabe', async () => {
@@ -118,7 +124,10 @@ describe('ASIS atiende un ticket', () => {
     await servicio.iniciar('u1', 't1');
     await esperar();
     await esperar();
-    expect(prisma.ticket.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { asisEstado: 'DERIVADO' } });
+    expect(prisma.ticket.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
     expect(mensajesCreados[0]!.contenido).toContain('No pude revisar tu caso');
   });
 
@@ -128,7 +137,10 @@ describe('ASIS atiende un ticket', () => {
     await esperar();
     await esperar();
     expect(enviados).toHaveLength(0);
-    expect(prisma.ticket.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { asisEstado: 'DERIVADO' } });
+    expect(prisma.ticket.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
   });
 
   it('no manda contraseñas al modelo: pide quitarlas', async () => {
@@ -147,7 +159,10 @@ describe('ASIS atiende un ticket', () => {
     await servicio.iniciar('u1', 't1');
     await esperar();
     await esperar();
-    expect(prisma.ticket.update).toHaveBeenCalledWith({ where: { id: 't1' }, data: { asisEstado: 'DERIVADO' } });
+    expect(prisma.ticket.updateMany).toHaveBeenCalledWith({
+      where: { id: 't1', asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
   });
 
   it('el modelo siempre recibe turnos que empiezan y terminan con la persona', async () => {
@@ -219,6 +234,39 @@ describe('pedir técnico y «ya quedó»', () => {
   it('no cierra un caso que ya tiene técnico', async () => {
     const { servicio } = montar({ ticket: { asisEstado: null, responsableId: 'x' as never } });
     await expect(servicio.resuelto('u1', 't1')).rejects.toMatchObject({ status: 409 });
+  });
+});
+
+describe('esperas de ASIS', () => {
+  const ahora = new Date('2026-12-29T15:00:00Z');
+  const hace = (minutos: number) => new Date(ahora.getTime() - minutos * 60_000);
+
+  function conCaso(autorTipo: string, minutos: number) {
+    const armado = montar();
+    (armado.prisma.ticket as Record<string, unknown>).findMany = jest.fn(async () => [
+      { ...ticketBase, sedeId: null, fechaCreacion: hace(600), mensajes: [{ autorTipo, fecha: hace(minutos) }] },
+    ]);
+    return armado;
+  }
+
+  it('si ASIS no responde en 10 minutos, el caso pasa a un técnico', async () => {
+    const { servicio, mensajesCreados } = conCaso('USUARIO', 11);
+    expect(await servicio.vencerEsperas(ahora)).toBe(1);
+    expect(mensajesCreados[0]!.contenido).toContain('No pude revisar tu caso');
+  });
+
+  it('a la persona se le esperan dos horas', async () => {
+    expect(await conCaso('AGENTE_IA', 60).servicio.vencerEsperas(ahora)).toBe(0);
+    const { servicio, mensajesCreados } = conCaso('AGENTE_IA', 121);
+    expect(await servicio.vencerEsperas(ahora)).toBe(1);
+    expect(mensajesCreados[0]!.contenido).toContain('no recibí respuesta');
+  });
+
+  it('no deriva un caso que ya fue asignado', async () => {
+    const { servicio, prisma, mensajesCreados } = conCaso('USUARIO', 30);
+    prisma.ticket.updateMany.mockResolvedValueOnce({ count: 0 });
+    expect(await servicio.vencerEsperas(ahora)).toBe(0);
+    expect(mensajesCreados).toHaveLength(0);
   });
 });
 

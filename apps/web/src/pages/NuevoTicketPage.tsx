@@ -10,6 +10,7 @@ import { enMayusculas } from '../ui/asis';
 import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 import { etiquetaEmpresa } from '../ui/empresa';
+import { IMPACTOS, datosDeImpacto, type Impacto } from '../ui/impacto';
 
 type EmpresaCrear = {
   clave: string;
@@ -55,7 +56,13 @@ export function NuevoTicketPage() {
       .catch((error: unknown) => alertar(error instanceof ErrorHttp ? error.message : 'No se cargaron las áreas.'));
   }, [sedeParaAreas, alertar, form]);
 
-  async function enviar(valores: { titulo: string; descripcion: string; areaId?: string; empresaClave?: string }) {
+  async function enviar(valores: {
+    titulo: string;
+    descripcion: string;
+    areaId?: string;
+    empresaClave?: string;
+    impacto?: Impacto;
+  }) {
     setEnviando(true);
     try {
       const empresa = empresas.length > 1 ? empresas.find((fila) => fila.clave === valores.empresaClave) : undefined;
@@ -72,6 +79,7 @@ export function NuevoTicketPage() {
           equipoNombre: local?.nombre || undefined,
           equipoSerial: local?.serial || undefined,
           titulo: valores.titulo.trim(),
+          ...datosDeImpacto(valores.impacto),
         },
       });
       // Cuando termina de subir las fotos, ASIS lee la solicitud (así también ve las imágenes).
@@ -128,6 +136,8 @@ export function NuevoTicketPage() {
         {empresas.length > 1 && (
           <Form.Item name="empresaClave" label="Empresa" rules={[{ required: true, message: 'Elige la empresa' }]}>
             <Select
+              showSearch
+              optionFilterProp="label"
               placeholder="Elige la empresa"
               options={empresas.map((fila) => ({
                 value: fila.clave,
@@ -155,6 +165,17 @@ export function NuevoTicketPage() {
           rules={[{ required: true, min: 8, message: 'Cuéntanos un poco más' }]}
         >
           <Input.TextArea rows={3} placeholder="Describe el problema o la solicitud…" />
+        </Form.Item>
+
+        <Form.Item
+          name="impacto"
+          label="¿Cómo te afecta?"
+          rules={[{ required: true, message: 'Elige cómo te afecta' }]}
+        >
+          <Select
+            placeholder="Elige una opción"
+            options={IMPACTOS.map(({ value, label }) => ({ value, label }))}
+          />
         </Form.Item>
 
         <Form.Item name="areaId" label="Área (opcional)">

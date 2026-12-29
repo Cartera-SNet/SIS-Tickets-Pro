@@ -410,3 +410,11 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Conversaciones de IA:** `agente-ia/alcance-conversaciones.ts`. Administrador del grupo: todas. Administrador externo: las de su empresa. Técnico: las suyas y las de sus tickets. Solicitante: las suyas.
 - **Correo de la cuenta:** `POST /api/auth/perfil` ya no cambia `correoNotificaciones`. En las cuentas externas ese correo lo registra el administrador y sirve para entrar. Google busca primero `correoGoogle` y, si no hay, una cuenta sin `correoGoogle` con ese correo; la cuenta debe ser de la misma empresa del dominio. Esculapio identifica por `usuarioEsculapio`; solo enlaza por correo una cuenta antigua del grupo que tenga ese `correoGoogle` y no tenga `usuarioEsculapio`.
 - **Despliegue:** no hay migraciones ni variables nuevas en Railway.
+
+## 37. Aprobar ingresos, empresa del ticket, plazo de ASIS y prioridad
+
+- **Aprobar ingresos:** quien entra por primera vez con Google queda pendiente mientras `gmail_requiere_aprobacion` no sea `false`. El administrador del grupo lo aprueba o rechaza en Configuración → Usuarios; el administrador de la empresa externa, en «Mi empresa» (`POST /api/mi-empresa/personas/:id/aprobacion`). Arriba de la lista sale un aviso con «Revisar», y el estado «Por aprobar» o «Rechazado» también abre la ventana. Cada decisión queda en el Historial de cambios.
+- **Empresa del ticket del administrador:** en «Nuevo ticket» el administrador del grupo ve las empresas de Esculapio conocidas de cada sede del grupo. El ticket guarda la elegida. Si una sede no tiene empresa en el catálogo, se muestra la sede y se guarda su código.
+- **Plazo de ASIS:** si ASIS no responde en 10 minutos o la persona deja de contestar por 2 horas, el caso pasa a Asignación. La revisión corre cada 10 minutos. Si ASIS falla, el caso pasa de inmediato.
+- **Prioridad:** «Nuevo ticket» pide «¿Cómo te afecta?». «Puedo seguir trabajando» = baja; «Afecta a varias personas, pero pueden trabajar» = media; «No puedo trabajar» = alta; «Toda el área está detenida» = crítica.
+- **Despliegue:** no hay migraciones ni variables nuevas en Railway. Los casos que ya estaban esperando con ASIS pasan a Asignación en la primera revisión.

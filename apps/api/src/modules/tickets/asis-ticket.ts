@@ -7,6 +7,25 @@ export const TEXTO_TECNICO_PEDIDO = 'Listo, pedí un técnico para tu caso. Te a
 export const TEXTO_RESUELTO = 'Qué bueno que quedó. Cerré tu caso; si vuelve a pasar, crea uno nuevo.';
 export const TEXTO_SIN_RESPUESTA =
   'No pude revisar tu caso en este momento, así que ya quedó enviado a un técnico. Te avisaremos cuando quede asignado.';
+export const TEXTO_ABANDONADO =
+  'Como no recibí respuesta, envié tu caso a un técnico. Te avisaremos cuando quede asignado.';
+
+/** Minutos que se espera a ASIS antes de pasar el caso a un técnico. */
+export const MINUTOS_ESPERA_ASIS = 10;
+/** Minutos que se espera a la persona antes de pasar el caso a un técnico. */
+export const MINUTOS_ESPERA_PERSONA = 120;
+
+/** Por qué un caso atendido por ASIS ya debe pasar a un técnico (null = todavía se espera). */
+export function vencimientoAsis(
+  ultimo: { autorTipo: string; fecha: Date } | null,
+  creado: Date,
+  ahora: Date,
+): 'sin_respuesta' | 'abandonado' | null {
+  const minutos = (ahora.getTime() - (ultimo?.fecha ?? creado).getTime()) / 60_000;
+  if (ultimo?.autorTipo === 'AGENTE_IA') return minutos >= MINUTOS_ESPERA_PERSONA ? 'abandonado' : null;
+  return minutos >= MINUTOS_ESPERA_ASIS ? 'sin_respuesta' : null;
+}
+
 export const TEXTO_CREDENCIAL = 'Por favor no escribas contraseñas ni códigos. Cuéntame el problema sin esos datos.';
 export const TEXTO_PACIENTE =
   'Por favor no escribas datos de pacientes. Cuéntame solo qué pasa con el equipo o el programa.';

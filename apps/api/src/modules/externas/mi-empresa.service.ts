@@ -128,6 +128,13 @@ export class MiEmpresaService {
     return actualizada;
   }
 
+  /** Aprueba o rechaza a quien entró por primera vez con Google. */
+  async aprobar(actor: AdministradorEmpresa, personaId: string, estado: 'APROBADO' | 'RECHAZADO') {
+    const empresa = await this.empresaDe(actor);
+    await this.personaPropia(actor, empresa.id, personaId);
+    return this.auth.cambiarAprobacion(personaId, estado, actor.id);
+  }
+
   /** Enlace nuevo o clave temporal para una persona de la empresa. */
   async accesoNuevo(actor: AdministradorEmpresa, personaId: string, modo: ModoAcceso) {
     const empresa = await this.empresaDe(actor);

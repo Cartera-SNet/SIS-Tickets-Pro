@@ -52,7 +52,7 @@ export function RequireSession() {
   if (estado === 'pendiente') {
     return (
       <>
-        <PendientePage />
+        <PendientePage rechazada={sesion?.estadoAprobacion === 'RECHAZADO'} />
         {modalNombre}
       </>
     );

@@ -12,7 +12,10 @@ import {
   PROMPT_ASIS_TICKET,
   indicacionDeTurno,
   saludoDeAsis,
+  MINUTOS_ESPERA_ASIS,
+  TEXTO_ABANDONADO,
   TEXTO_CREDENCIAL,
+  vencimientoAsis,
   TEXTO_DERIVADO,
   TEXTO_PACIENTE,
   TEXTO_RESUELTO,
@@ -277,6 +280,8 @@ export class AsisTicketService {
       await this.derivar(ticket, 'modelo');
       return;
     }
+    const actual = await this.cargar(ticket.id);
+    if (actual?.asisEstado !== 'ATENDIENDO') return;
     await this.publicar(ticket, decision.mensaje);
   }
 
@@ -304,12 +309,56 @@ export class AsisTicketService {
     await this.publicar(ticket, limpiarMensajeAsis(`${articulo.pasos} ¿Te funcionó? Cuéntame cómo te fue.`));
   }
 
-  private async derivar(ticket: TicketAsis, motivo: string, texto = TEXTO_DERIVADO): Promise<void> {
-    await this.prisma.ticket.update({ where: { id: ticket.id }, data: { asisEstado: 'DERIVADO' } });
+  /** Pasa a un técnico los casos donde ASIS no respondió o la persona dejó la conversación. */
+  async vencerEsperas(ahora: Date = new Date()): Promise<number> {
+    const limite = new Date(ahora.getTime() - MINUTOS_ESPERA_ASIS * 60_000);
+    const casos = await this.prisma.ticket.findMany({
+      where: {
+        deletedAt: null,
+        asisEstado: 'ATENDIENDO',
+        responsableId: null,
+        estado: { in: ['NUEVO', 'ESCALADO', 'REABIERTO'] },
+        fechaCreacion: { lt: limite },
+        mensajes: { none: { fecha: { gte: limite } } },
+      },
+      orderBy: { fechaCreacion: 'asc' },
+      select: {
+        id: true,
+        numero: true,
+        titulo: true,
+        descripcion: true,
+        estado: true,
+        asisEstado: true,
+        responsableId: true,
+        solicitanteId: true,
+        sedeId: true,
+        fechaCreacion: true,
+        solicitante: { select: { nombre: true } },
+        mensajes: { orderBy: { fecha: 'desc' }, take: 1, select: { autorTipo: true, fecha: true } },
+      },
+    });
+    let derivados = 0;
+    for (const caso of casos) {
+      const motivo = vencimientoAsis(caso.mensajes[0] ?? null, caso.fechaCreacion, ahora);
+      if (!motivo) continue;
+      const texto = motivo === 'abandonado' ? TEXTO_ABANDONADO : TEXTO_SIN_RESPUESTA;
+      if (await this.derivar(caso, motivo, texto)) derivados += 1;
+    }
+    return derivados;
+  }
+
+  private async derivar(ticket: TicketAsis, motivo: string, texto = TEXTO_DERIVADO): Promise<boolean> {
+    // Solo si ASIS sigue a cargo: mientras pensaba, el caso pudo asignarse o cerrarse.
+    const cambiado = await this.prisma.ticket.updateMany({
+      where: { id: ticket.id, asisEstado: 'ATENDIENDO', responsableId: null, deletedAt: null },
+      data: { asisEstado: 'DERIVADO' },
+    });
+    if (cambiado.count === 0) return false;
     await this.historial(ticket, null, 'asis_derivado', { asisEstado: 'DERIVADO', motivo });
     await this.publicar(ticket, texto);
     await this.avisarAdministradores(ticket, `${ticket.numero} necesita un técnico`);
     this.emitirEstado(ticket, 'DERIVADO');
+    return true;
   }
 
   private async armarConversacion(
@@ -463,5 +512,9 @@ export class AsisTicketService {
       ticketId,
       causa: describirError(error).mensaje,
     });
+    // El caso no se queda esperando: pasa a un técnico.
+    void this.cargar(ticketId)
+      .then((ticket) => (ticket ? this.derivar(ticket, 'error', TEXTO_SIN_RESPUESTA) : false))
+      .catch(() => undefined);
   }
 }

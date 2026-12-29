@@ -121,6 +121,31 @@ describe('empresas de Esculapio con el mismo nombre (C30 y CCSO)', () => {
     expect(admin.every((fila) => fila.cod === null)).toBe(true);
   });
 
+  it('el administrador elige empresas de Esculapio y el ticket guarda la elegida', () => {
+    const catalogo = [
+      c30,
+      ccso,
+      { servidor: 'Campbell', cod: 'C31', nombre: 'Clinica Norte' },
+      { servidor: 'Otro', cod: 'C31', nombre: 'Otra empresa' },
+      { servidor: 'Otro', cod: 'C30', nombre: 'Fundacion Campbell' },
+    ];
+    const admin = empresasParaCrear({ rol: 'ADMINISTRADOR', sedeId: 's1' }, sedes, [], ccso, [], catalogo);
+    expect(admin.map((fila) => [fila.servidor, fila.cod, fila.sedeId, fila.porDefecto])).toEqual([
+      ['Campbell', 'C30', 's1', false],
+      ['Campbell', 'CCSO', 's1', true],
+      ['Campbell', 'C31', 's2', false],
+    ]);
+    expect(empresaDelTicket(admin, { servidor: 'Campbell', cod: 'C31' }, ccso)?.cod).toBe('C31');
+    expect(empresaDelTicket(admin, { sedeId: 's2' }, ccso)?.cod).toBe('C31');
+  });
+
+  it('si se elige otra sede sin empresa conocida, no queda la empresa de la sesión', () => {
+    const admin = empresasParaCrear({ rol: 'ADMINISTRADOR', sedeId: 's1' }, sedes, [], c30);
+    expect(empresaDelTicket(admin, { sedeId: 's2' }, c30)).toEqual({ servidor: null, cod: 'C31', nombre: 'Clinica Norte' });
+    const sinCodigo = empresasParaCrear({ rol: 'ADMINISTRADOR', sedeId: 's1' }, [{ id: 's9', nombre: 'Nueva' }], [], c30);
+    expect(empresaDelTicket(sinCodigo, { sedeId: 's9' }, c30)).toBeNull();
+  });
+
   it('al crear queda la empresa elegida si es válida, o la de la sesión', () => {
     const permitidas = empresasParaCrear({ rol: 'TECNICO', sedeId: 's1' }, sedes, [c30, ccso], null);
     expect(empresaDelTicket(permitidas, { servidor: 'Campbell', cod: 'CCSO' }, null)?.cod).toBe('CCSO');

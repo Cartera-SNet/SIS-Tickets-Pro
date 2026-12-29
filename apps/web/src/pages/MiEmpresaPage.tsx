@@ -2,6 +2,13 @@ import { Button, Input, Modal, Radio, Select } from 'antd';
 import { useCallback, useEffect, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { CamposRolPersona, NIVELES_OPCIONES, type RolPersona } from '../components/CamposRolPersona';
+import {
+  ChipAprobacion,
+  FranjaPendientes,
+  useAprobacionIngreso,
+  type EstadoAprobacion,
+  type PersonaPorAprobar,
+} from '../components/AprobacionIngreso';
 import { PantallaVacia } from '../components/PantallaVacia';
 import { useAlerta } from '../ui/alerta';
 import { useAvisarEnVista } from '../ui/avisar';
@@ -13,6 +20,7 @@ type Persona = {
   correoNotificaciones: string | null;
   usuarioLocal: string | null;
   activo: boolean;
+  estadoAprobacion?: EstadoAprobacion;
   rol: RolPersona;
   niveles: string[];
   estadoAcceso: 'ACTIVA' | 'CLAVE_TEMPORAL' | 'INVITADA' | 'SIN_ACCESO';
@@ -71,6 +79,16 @@ export function MiEmpresaPage() {
   useEffect(cargar, [cargar]);
 
   const personas = datos?.personas ?? [];
+  const aprobacion = useAprobacionIngreso((id) => `/api/mi-empresa/personas/${id}/aprobacion`, cargar);
+  const porAprobar = (persona: Persona): PersonaPorAprobar => ({
+    id: persona.id,
+    nombre: persona.nombre,
+    correo: persona.correoNotificaciones,
+    empresa: datos?.empresa.nombre,
+  });
+  const pendientes = personas
+    .filter((persona) => persona.activo && persona.rol !== 'ADMINISTRADOR' && persona.estadoAprobacion === 'PENDIENTE')
+    .map(porAprobar);
   const { ordenadas, titulo } = useOrdenTabla(personas, {
     nombre: (fila) => fila.nombre,
     rol: (fila) => fila.rol,
@@ -186,6 +204,7 @@ export function MiEmpresaPage() {
         </Button>
       </div>
 
+      <FranjaPendientes pendientes={pendientes} alRevisar={aprobacion.revisar} />
       <article className="tabla-caja">
         {datos && personas.length === 0 ? (
           <PantallaVacia
@@ -261,9 +280,16 @@ export function MiEmpresaPage() {
                         </span>
                       </td>
                       <td data-etiqueta="Estado">
-                        <span className={persona.activo ? 'chip chip-ok' : 'chip chip-peligro'}>
-                          {persona.activo ? 'Activa' : 'Inactiva'}
-                        </span>
+                        {!esAdmin && persona.activo && persona.estadoAprobacion && persona.estadoAprobacion !== 'APROBADO' ? (
+                          <ChipAprobacion
+                            estado={persona.estadoAprobacion}
+                            alRevisar={() => aprobacion.revisar(porAprobar(persona))}
+                          />
+                        ) : (
+                          <span className={persona.activo ? 'chip chip-ok' : 'chip chip-peligro'}>
+                            {persona.activo ? 'Activa' : 'Inactiva'}
+                          </span>
+                        )}
                       </td>
                       <td className="acciones-externas">
                         {!esAdmin && (
@@ -288,6 +314,8 @@ export function MiEmpresaPage() {
           </div>
         )}
       </article>
+
+      {aprobacion.modal}
 
       <Modal
         open={form !== null}

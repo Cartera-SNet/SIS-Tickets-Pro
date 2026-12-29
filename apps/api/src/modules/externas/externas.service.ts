@@ -85,6 +85,7 @@ export class ExternasService {
         correoNotificaciones: true,
         usuarioLocal: true,
         activo: true,
+        estadoAprobacion: true,
         debeCambiarClave: true,
         claveHash: true,
         rol: true,
