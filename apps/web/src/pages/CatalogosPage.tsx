@@ -5,6 +5,7 @@ import { useAlerta } from '../ui/alerta';
 import { ConfigSubnav } from '../components/ConfigSubnav';
 import { ErrorHttp, type Sesion, api } from '../api/http';
 import { etiquetaEmpresaConSede } from '../ui/empresa';
+import { LISTA_EMPRESAS, empresasPorServidor } from '../ui/empresas-por-servidor';
 import { useAvisarEnVista } from '../ui/avisar';
 
 type Categoria = { id: string; nombre: string };
@@ -188,14 +189,13 @@ export function CatalogosPage() {
     }
   }
 
-  const opcionesSede = sedesEsculapio.map((sede) => ({ value: claveDe(sede), label: nombreDe(sede) }));
-
+  const sedesDeLista = sedesEsculapio.map((sede) => ({ ...sede, value: claveDe(sede) }));
   const opcionesDonde: SelectProps['options'] = completo
     ? [
         { label: 'Toda la empresa', options: sedes.map((item) => ({ value: item.id, label: item.nombre })) },
-        { label: 'Solo una sede', options: opcionesSede },
+        ...empresasPorServidor(sedesDeLista, 'Solo una sede · '),
       ]
-    : opcionesSede;
+    : empresasPorServidor(sedesDeLista);
 
   function dondeSirve(area: Area): string {
     if (!area.empresaCod) return area.sede ? `${area.sede.nombre} · todas sus sedes` : 'Todas las empresas';
@@ -225,9 +225,8 @@ export function CatalogosPage() {
         </Form.Item>
         <Form.Item name="donde" rules={completo ? undefined : [{ required: true, message: 'Elige la sede' }]}>
           <Select
+            {...LISTA_EMPRESAS}
             allowClear={completo}
-            showSearch
-            optionFilterProp="label"
             aria-label="Dónde sirve el área"
             placeholder={completo ? 'Todas las empresas' : 'Elige la sede'}
             style={{ minWidth: 300 }}

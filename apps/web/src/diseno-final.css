@@ -583,6 +583,34 @@
   max-height: min(24rem, 60vh) !important;
 }
 
+/* ===== Listas de empresas separadas por servidor ===== */
+.ant-select-dropdown.lista-empresas .ant-select-item-option {
+  min-height: 1.8rem;
+  padding-block: 0.2rem;
+  line-height: 1.45rem;
+}
+.ant-select-dropdown.lista-empresas .ant-select-item-option-content {
+  white-space: normal;
+}
+/* El nombre del servidor se queda arriba mientras se baja por sus empresas. */
+:root .ant-select-dropdown.lista-empresas .ant-select-item-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 0;
+  padding: 0.35rem 0.8rem;
+  background: linear-gradient(var(--etq-fondo), var(--etq-fondo)), var(--lista-fondo);
+  color: var(--etq-texto);
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.grupo-servidor {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 /* ===== Asunto de la bandeja: usa todo el espacio libre antes de la categoría ===== */
 @media (min-width: 761px) {
   .tabla-tarjetas td.c-asunto {

@@ -93,10 +93,10 @@ export class NotificacionesController {
     if (!propia) {
       return { leida: false };
     }
-    await this.prisma.lecturaNotificacion.upsert({
-      where: { notificacionId_usuarioId: { notificacionId: id, usuarioId: peticion.usuario!.id } },
-      update: {},
-      create: { notificacionId: id, usuarioId: peticion.usuario!.id },
+    // Dos toques seguidos llegan a la vez: con skipDuplicates el segundo no falla.
+    await this.prisma.lecturaNotificacion.createMany({
+      data: [{ notificacionId: id, usuarioId: peticion.usuario!.id }],
+      skipDuplicates: true,
     });
     const previa = await this.prisma.notificacionEntrega.findFirst({ where: { notificacionId: id, canal: 'WEB' } });
     if (previa) {

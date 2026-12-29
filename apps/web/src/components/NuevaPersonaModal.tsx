@@ -1,8 +1,8 @@
-import { Input, Modal, Select, type SelectProps } from 'antd';
+import { Input, Modal, Select } from 'antd';
 import { useEffect, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { useAvisarEnVista } from '../ui/avisar';
-import { etiquetaEmpresaConSede } from '../ui/empresa';
+import { LISTA_EMPRESAS, empresasPorServidor } from '../ui/empresas-por-servidor';
 import { CamposRolPersona, type RolPersona } from './CamposRolPersona';
 
 type Empresa = { servidor: string; cod: string; nombre: string; sede?: string | null };
@@ -78,23 +78,7 @@ export function NuevaPersonaModal({
     }
   }
 
-  const servidores = [...new Set(empresas.map((empresa) => empresa.servidor))];
-  const opcionesDe = (servidor: string) =>
-    empresas
-      .filter((empresa) => empresa.servidor === servidor)
-      .map((empresa) => ({
-        value: claveDe(empresa),
-        label: etiquetaEmpresaConSede({
-          nombre: empresa.nombre,
-          codigoEsculapio: empresa.cod,
-          sedeComercial: empresa.sede,
-        }),
-      }));
-  // Con varios servidores, las empresas salen agrupadas bajo el nombre de cada uno.
-  const opciones: SelectProps['options'] =
-    servidores.length > 1
-      ? servidores.map((servidor) => ({ label: servidor, options: opcionesDe(servidor) }))
-      : opcionesDe(servidores[0] ?? '');
+  const opciones = empresasPorServidor(empresas.map((empresa) => ({ ...empresa, value: claveDe(empresa) })));
   const marcar = (vacio: boolean) => (intento && vacio ? 'error' : undefined);
 
   return (
@@ -149,9 +133,8 @@ export function NuevaPersonaModal({
         <label>
           <span>Empresas</span>
           <Select
+            {...LISTA_EMPRESAS}
             mode="multiple"
-            showSearch
-            optionFilterProp="label"
             placeholder="Elige al menos una"
             status={marcar(form.empresas.length === 0)}
             value={form.empresas}

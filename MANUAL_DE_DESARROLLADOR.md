@@ -143,10 +143,13 @@ Todo va a la tabla `historial` (sin migración): `usuario` (creación/rol/activo
 - `components/EmpresaAsignarModal.tsx` (`useElegirEmpresa`): ventana centrada para elegir la empresa del ticket; devuelve `{}` si no hay nada que elegir, la elección, o `null` si se cancela. Se usa en Asignación y en el detalle del ticket (asignar, tomar y escalar).
 - Tablas de datos de personas externas: la de «Personas» junta correo y usuario en una celda (`.celda-sub`) para verse compacta.
 
+**Listas de empresas:** toda lista para elegir empresas de Esculapio usa `empresasPorServidor` y `{...LISTA_EMPRESAS}` de `ui/empresas-por-servidor.tsx`. El nombre visible de cada servidor se ajusta en `NOMBRES`.
+
 ## 12. Registro de cambios (lo más nuevo arriba)
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-29 | Las listas de empresas (Nuevo ticket, Usuarios, Nueva persona, Áreas e Inventario) salen separadas por servidor, con el servidor fijo arriba y buscador sin tildes (`ui/empresas-por-servidor.tsx`). Marcar dos veces seguidas un aviso como leído ya no da error 500. |
 | 2026-12-29 | Super administrador y administradores por sede: `victor.yepes` y `jogaza` ven todo; los demás administradores solo sus sedes (servidor + código) en todas las pantallas; «Cancelar ticket» con motivo reemplaza a «Borrar»; «Nueva persona» en Usuarios; inventario y áreas por sede. Migración `20261229170000_super_admin_y_sedes`. |
 | 2026-12-29 | Empresas por servidor + código: «Nuevo ticket» muestra solo las 37 empresas de la lista oficial, con su sede; «CM - Fundación Campbell» ya no guarda el ticket en Baru y vuelven a salir Maria Reina y Valle Salud; el ingreso, la empresa activa, la asignación y el Excel de inventario dejan de confundir empresas con el mismo código (`sedeDeEmpresa`, `sedeDelIngreso`, `buscarSede`). Migración `20261229150000_empresas_oficiales`. |
 | 2026-12-29 | Inventario, preventivo, avisos y reportes: crear e importar equipos reconoce sedes y áreas por nombre; empresas de inventario vinculadas a sedes; responsable por equipo; ticket enlazado al inventario; cada aviso guarda su enlace; correo real por SMTP o Resend; contadores del inicio y ANS iguales a las listas y al Excel. Migración `20261229103000_notificaciones_enlace`. |

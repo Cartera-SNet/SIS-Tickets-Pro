@@ -2,7 +2,8 @@ import { BotonArchivo } from '../ui/BotonArchivo';
 import { Button, Form, Input, InputNumber, Select, Switch } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { useAlerta } from '../ui/alerta';
-import { etiquetaEmpresa, etiquetaEmpresaConSede } from '../ui/empresa';
+import { etiquetaEmpresa } from '../ui/empresa';
+import { LISTA_EMPRESAS, empresasPorServidor } from '../ui/empresas-por-servidor';
 import { useEmpresaActiva } from '../ui/empresa-activa';
 import { Link, useOutletContext } from 'react-router-dom';
 import { ErrorHttp, type Sesion, api } from '../api/http';
@@ -138,30 +139,24 @@ export function InventarioPage() {
   const puedeRegistrar = puedeEditar || Boolean(sesion?.permisos.includes('preventivo.ejecutar'));
   const empresaActiva = empresas.find((item) => item.id === empresaId) ?? null;
   const sedesEmpresa = sedes.filter((sede) => !sede.empresaId || sede.empresaId === empresaId);
-  const opcionesSede = [
+  const sedesDeLista = [
     ...sedesEmpresa.filter((sede) => sede.empresaId === empresaId),
     ...sedesEmpresa.filter((sede) => !sede.empresaId),
   ].flatMap((sede) => {
     const codigos = sede.codigos ?? [];
-    if (codigos.length === 0) return [{ value: sede.id, label: sede.nombre }];
+    if (codigos.length === 0) return [{ value: sede.id, nombre: sede.nombre }];
     // Una empresa con varias sedes sale una vez por cada una: «CCM - Fundacion Campbell (Malambo)».
-    return codigos.map((codigo) => ({
-      value: claveSede(sede.id, codigo),
-      label: etiquetaEmpresaConSede({
-        nombre: codigo.nombre,
-        codigoEsculapio: codigo.cod,
-        sedeComercial: codigo.sede,
-      }),
-    }));
+    return codigos.map((codigo) => ({ ...codigo, value: claveSede(sede.id, codigo) }));
   });
+  const opcionesSede = empresasPorServidor(sedesDeLista);
   const unicaDe = (id?: string) => {
-    const propias = opcionesSede.filter((opcion) => id && opcion.value.split('|')[0] === id);
+    const propias = sedesDeLista.filter((opcion) => id && opcion.value.split('|')[0] === id);
     return propias.length === 1 ? propias[0]!.value : undefined;
   };
   const sedePorDefecto =
     (sesion?.externa ? (sesion.sedeId ?? undefined) : undefined) ??
     unicaDe(sedeActiva) ??
-    (opcionesSede.length === 1 ? opcionesSede[0]!.value : undefined) ??
+    (sedesDeLista.length === 1 ? sedesDeLista[0]!.value : undefined) ??
     (empresaActiva?.sedes?.length === 1 ? unicaDe(empresaActiva.sedes[0]!.id) : undefined);
   const sedeAlta = sedeEquipo ?? sedePorDefecto;
   const sedeCarga = sedeImport ?? sedePorDefecto;
@@ -691,9 +686,8 @@ export function InventarioPage() {
               <Form layout="vertical" form={formEquipo} onFinish={(valores) => void crearEquipo(valores)}>
                 <Form.Item label="Sede" required>
                   <Select
-                    showSearch
+                    {...LISTA_EMPRESAS}
                     aria-label="Sede del equipo"
-                    optionFilterProp="label"
                     placeholder="Elige la sede"
                     value={sedeAlta}
                     disabled={Boolean(sesion?.externa)}
@@ -995,9 +989,8 @@ export function InventarioPage() {
                     <label>
                       Sede de respaldo
                       <Select
-                        showSearch
+                        {...LISTA_EMPRESAS}
                         allowClear
-                        optionFilterProp="label"
                         placeholder="Se usa si el Excel no trae una sede conocida"
                         value={sedeCarga}
                         disabled={Boolean(sesion?.externa)}

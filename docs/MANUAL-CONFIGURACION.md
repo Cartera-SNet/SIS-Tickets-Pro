@@ -449,12 +449,13 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 
 ## 41. Lista oficial de empresas
 
-- **Qué es:** las 37 empresas del mapeo de IPS, cada una con su servidor, código, nombre y sede. Están en `empresas_esculapio` con `oficial = true`. En «Nuevo ticket» solo salen esas, por ejemplo «CCM - Fundacion Campbell (Malambo)».
+- **Qué es:** las 37 empresas del mapeo de IPS (`docs/Mapeo_IPS_Empresas.xlsx`; C30, BNOA, SBLG y JM llevan además la sede CAMPBELL), cada una con su servidor, código, nombre y sede. Están en `empresas_esculapio` con `oficial = true`. En «Nuevo ticket» solo salen esas, por ejemplo «CCM - Fundacion Campbell (Malambo)».
 - **Por qué servidor y código:** el código se repite. «CM» es Inversiones Medicas Baru en Baru, Fundación Maria Reina en Maria Reina e Inversiones Médicas Valle Salud en Valle Salud. Antes se buscaba solo por código y la persona o el ticket podía quedar en otra empresa.
 - **Empresa del sistema:** `empresas_esculapio.sede_id` une cada una con su empresa (`sedes`). Varias pueden ser de la misma: C30, CCM, CCSO, BNOA, SBLG y JM son de Fundacion Campbell; CVO y TO, de Unidad Médica de Trauma del Valle (mismo NIT).
 - **Fuera de la lista:** CM y SANI de Campbell, y TDSA de Maria Reina. No salen en «Nuevo ticket». Quien ingrese con una de ellas puede entrar y crear tickets para esa.
 - **Quién ve qué:** el super administrador ve las 37 y cada administrador, las suyas (sección 42). Un técnico o solicitante con servidores o empresas asignados en «Usuarios, áreas y roles» ve solo esas, y el cambio vale de inmediato en «Nuevo ticket». Si dice «Todos» y «Todas», ve las que Esculapio le da en el servidor con el que ingresó.
-- **Agregar una empresa:** se hace con una migración nueva, igual a `20261229150000_empresas_oficiales`. Si Esculapio devuelve una empresa nueva, se guarda, pero no sale en «Nuevo ticket» hasta agregarla.
+- **Cómo se ven:** todas las listas de empresas salen separadas por servidor y ordenadas por código. «Maria Reina SNet» se muestra como «Maria Reina».
+- **Agregar una empresa:** se hace con una migración nueva, igual a `20261229150000_empresas_oficiales`, y se actualiza también el Excel. El Excel es la referencia: cambiarlo solo no cambia la app. Si Esculapio devuelve una empresa nueva, se guarda, pero no sale en «Nuevo ticket» hasta agregarla.
 - **Despliegue:** la migración corre sola y se puede repetir sin daño. Crea Fundación Maria Reina, que no existía. No hay variables nuevas en Railway.
 
 ## 42. Super administrador, administradores por sede y cancelar tickets

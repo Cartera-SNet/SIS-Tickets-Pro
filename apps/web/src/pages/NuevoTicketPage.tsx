@@ -10,6 +10,7 @@ import { enMayusculas } from '../ui/asis';
 import { useAvisarEnVista } from '../ui/avisar';
 import { ListaArchivosElegidos, MAX_ARCHIVOS, ZonaArchivos } from '../ui/ZonaArchivos';
 import { etiquetaEmpresa, etiquetaEmpresaConSede } from '../ui/empresa';
+import { LISTA_EMPRESAS, empresasPorServidor } from '../ui/empresas-por-servidor';
 import { IMPACTOS, datosDeImpacto, type Impacto } from '../ui/impacto';
 
 type EmpresaCrear = {
@@ -148,13 +149,17 @@ export function NuevoTicketPage() {
         {empresas.length > 1 && (
           <Form.Item name="empresaClave" label="Empresa" rules={[{ required: true, message: 'Elige la empresa' }]}>
             <Select
-              showSearch
-              optionFilterProp="label"
+              {...LISTA_EMPRESAS}
               placeholder="Elige la empresa"
-              options={empresas.map((fila) => ({
-                value: fila.clave,
-                label: etiquetaEmpresaConSede(fila),
-              }))}
+              options={empresasPorServidor(
+                empresas.map((fila) => ({
+                  value: fila.clave,
+                  servidor: fila.servidor,
+                  cod: fila.codigoEsculapio ?? fila.cod,
+                  nombre: fila.nombre,
+                  sede: fila.sedeComercial,
+                })),
+              )}
             />
           </Form.Item>
         )}

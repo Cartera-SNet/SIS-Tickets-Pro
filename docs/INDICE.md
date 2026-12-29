@@ -8,6 +8,7 @@
 | [`MANUAL-CONFIGURACION.md`](./MANUAL-CONFIGURACION.md) | Desarrollo y administración técnica | Variables, ingreso (Esculapio, empresas externas, Google), usuarios, super administrador, administradores por sede, cancelar tickets, ASIS, inicio, alerta de 502. |
 | [`ERRORES-QUE-TUMBAN-EL-SITIO.md`](./ERRORES-QUE-TUMBAN-EL-SITIO.md) | Toda persona o IA que cambie la base o el arranque | Error 502 por migración dañada (Prisma P3009), cómo evitarlo y repararlo, y otros errores de arranque. |
 | [`railway.md`](./railway.md) | Despliegue | Pasos en Railway, variables y «Cómo leer el log». |
+| [`Mapeo_IPS_Empresas.xlsx`](./Mapeo_IPS_Empresas.xlsx) | Desarrollo y administración | Lista oficial de las 37 empresas: código, nombre, sede, NIT y servidor. |
 | [`asistente-conocimiento.md`](./asistente-conocimiento.md) | Desarrollo | Cómo se entrena a ASIS. |
 | [`despliegue-proxy.md`](./despliegue-proxy.md) | Despliegue | Proxy y staging. |
 | [`PENDIENTES.md`](./PENDIENTES.md), [`PLAN-DE-MEJORA.md`](./PLAN-DE-MEJORA.md) | Gestión | Lo que falta y mejoras futuras. |

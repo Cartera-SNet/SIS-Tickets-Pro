@@ -4849,7 +4849,6 @@ input.campo-mayusculas {
   font-size: 0.88rem;
 }
 /* Lista de empresas en Usuarios: filas compactas para que se vea completa, sin barra de desplazamiento. */
-.usuarios-popup-empresas .ant-select-item { min-height: 1.7rem; padding-block: 0.1rem; line-height: 1.5rem; }
 
 
 /* ---------- Mi empresa (administrador de empresa externa) ---------- */
