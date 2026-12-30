@@ -1,8 +1,9 @@
-import { ArrowUpOutlined, CloseOutlined, DesktopOutlined, FileAddOutlined } from '@ant-design/icons';
+import { ArrowUpOutlined, CloseOutlined, DesktopOutlined, FileAddOutlined, PictureOutlined } from '@ant-design/icons';
 import { Button, Input } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorHttp, api } from '../api/http';
 import { capturarPantalla, puedeCapturarPantalla } from '../lib/capturar-pantalla';
+import { fotoComoJpeg } from '../lib/foto-evidencia';
 
 type Burbuja = { id: string; lado: 'usuario' | 'agente'; texto: string; imagen?: string };
 
@@ -22,18 +23,21 @@ export function ChatAsistente({
   onCerrar: () => void;
   onSupervision: () => void;
 }) {
-  const [capacidades, setCapacidades] = useState({ ia: false, pantalla: false });
+  const [capacidades, setCapacidades] = useState({ ia: false, pantalla: false, foto: false });
   const [hilo, setHilo] = useState<Burbuja[]>([]);
   const [texto, setTexto] = useState('');
   const [foto, setFoto] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [capturando, setCapturando] = useState(false);
   const fin = useRef<HTMLDivElement>(null);
+  const archivoFoto = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api<{ ia: boolean; pantalla: boolean }>('/api/agente/capacidades')
-      .then((cuerpo) => setCapacidades({ ia: cuerpo.ia === true, pantalla: cuerpo.pantalla === true }))
-      .catch(() => setCapacidades({ ia: false, pantalla: false }));
+    api<{ ia: boolean; pantalla: boolean; foto: boolean }>('/api/agente/capacidades')
+      .then((cuerpo) =>
+        setCapacidades({ ia: cuerpo.ia === true, pantalla: cuerpo.pantalla === true, foto: cuerpo.foto === true }),
+      )
+      .catch(() => setCapacidades({ ia: false, pantalla: false, foto: false }));
   }, []);
 
   useEffect(() => {
@@ -51,7 +55,7 @@ export function ChatAsistente({
     }
     const imagen = crearCaso ? '' : foto;
     const historial = hilo.map((burbuja) => ({ lado: burbuja.lado, texto: burbuja.texto }));
-    agregar('usuario', crearCaso ? mensaje || 'Abrir un caso' : mensaje || 'Mira mi pantalla.', imagen || undefined);
+    agregar('usuario', crearCaso ? mensaje || 'Abrir un caso' : mensaje || 'Mira la foto del fallo.', imagen || undefined);
     setTexto('');
     setFoto('');
     setEnviando(true);
@@ -82,6 +86,15 @@ export function ChatAsistente({
     }
   }
 
+  async function elegirFoto(archivo: File | undefined) {
+    if (!archivo) return;
+    try {
+      setFoto(await fotoComoJpeg(archivo));
+    } catch (error) {
+      agregar('agente', error instanceof Error ? error.message : 'No pude leer la foto. Descríbeme lo que ves.');
+    }
+  }
+
   if (!visible) {
     return null;
   }
@@ -103,7 +116,7 @@ export function ChatAsistente({
       <div className="chat-flotante-cuerpo chat-flotante-hilo">
         {burbujas.map((burbuja) => (
           <div key={burbuja.id} className={`fab-burbuja ${burbuja.lado}`}>
-            {burbuja.imagen && <img src={burbuja.imagen} alt="Pantalla que enviaste" />}
+            {burbuja.imagen && <img src={burbuja.imagen} alt="Foto que enviaste" />}
             {burbuja.texto}
           </div>
         ))}
@@ -113,8 +126,8 @@ export function ChatAsistente({
       <div className="chat-flotante-composer">
         {foto && (
           <div className="chat-foto">
-            <img src={foto} alt="Foto de tu pantalla, aún sin enviar" />
-            <p>Aún no se ha enviado. Revisa que no se vean datos de pacientes, contraseñas ni documentos.</p>
+            <img src={foto} alt="Foto del fallo, aún sin enviar" />
+            <p>Aún no se ha enviado. Revisa que se vea el fallo y que no aparezcan datos de pacientes, contraseñas ni documentos.</p>
             <Button size="small" onClick={() => setFoto('')}>
               Quitar la foto
             </Button>
@@ -135,6 +148,30 @@ export function ChatAsistente({
             }}
           />
           <div className="chat-caja-barra">
+            {capacidades.foto && (
+              <>
+                <input
+                  ref={archivoFoto}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  hidden
+                  onChange={(evento) => {
+                    const archivo = evento.target.files?.[0];
+                    evento.target.value = '';
+                    void elegirFoto(archivo);
+                  }}
+                />
+                <Button
+                  size="small"
+                  shape="round"
+                  icon={<PictureOutlined />}
+                  disabled={enviando}
+                  onClick={() => archivoFoto.current?.click()}
+                >
+                  Foto
+                </Button>
+              </>
+            )}
             {capacidades.ia && capacidades.pantalla && puedeCapturarPantalla() && (
               <Button size="small" shape="round" icon={<DesktopOutlined />} disabled={enviando} onClick={() => void mostrarPantalla()}>
                 Mi pantalla

@@ -148,11 +148,11 @@ Sin estas variables el asistente (ASIS) funciona como antes. Para encenderlo con
 
 Si el asistente no responde, mira el log: la línea `agente_ia_sin_respuesta` trae lo que contestó Anthropic (`401` clave mala o sin permiso, `404` modelo que no existe, `429` demasiadas consultas o sin saldo).
 
-**Antes de poner `AGENTE_PANTALLA=si`:** el requerimiento (sección 7) dice que las imágenes no se envían al modelo porque el entorno es clínico y pueden contener datos de pacientes (Ley 1581/2012). Debe autorizarlo quien responde por esos datos. Con la IA encendida, el texto de las consultas también sale hacia el proveedor.
+Con `LLM_MODE=real`, el chat de ASIS deja adjuntar una foto del fallo de TI. Esa foto sí se envía al modelo y no se guarda en la base ni en el log. «Mi pantalla» sigue siendo aparte: **antes de poner `AGENTE_PANTALLA=si`**, quien responde por los datos debe autorizarlo, porque la captura puede mostrar lo que haya abierto en el equipo. El texto de las consultas también sale hacia el proveedor.
 
-El tope de consultas diario y mensual se cambia en Configuración → Agente IA. La imagen no se guarda en la base ni en el log.
+El tope de consultas diario y mensual se cambia en Configuración → Agente IA.
 
-Solo cambia el chat de la web. WhatsApp sigue igual.
+WhatsApp también acepta una foto JPG o PNG del fallo y se la pasa a ASIS cuando el modelo está encendido. Si no puede bajarla, el log trae `whatsapp_foto_no_leida`.
 
 En `docs/variables-railway.example.env` está la lista completa de variables, con los secretos como «pega aquí».
 
@@ -186,6 +186,7 @@ Cada evento importante sale como una línea de JSON con `level` (`info`, `warn` 
 | `accesos_esculapio_cambiados` | Info: un administrador cambió los servidores o empresas de Esculapio de una persona. Trae `usuarioId`, `actor`, y cuántos servidores y empresas quedaron. |
 | `catalogo_empresas_error` | Aviso: no se pudo guardar la lista de empresas que devolvió Esculapio. El ingreso sigue; revisa la base (`causa`). |
 | `agente_ia_sin_respuesta` | Aviso: el asistente no pudo consultar el modelo. `causa` trae lo que respondió el proveedor (clave mala, sin saldo, modelo que no existe o no acepta imágenes). Revisa `LLM_PROVIDER`, `LLM_API_KEY` y `LLM_MODEL` (y `LLM_BASE_URL` si no usas Anthropic). |
+| `whatsapp_foto_no_leida` | Aviso: llegó una foto por WhatsApp y no se pudo bajar de Meta, o no era JPG/PNG de hasta 2,5 MB. ASIS pide la foto otra vez o que cuenten la falla. |
 | `asis_ticket_sin_respuesta` | (warn) ASIS no pudo consultar el modelo al atender un ticket de un solicitante; el caso pasa a un técnico. `causa` trae lo que respondió el proveedor. Revisa `LLM_*`. |
 | `asis_ticket_error` | (error) Falló la atención de ASIS en un ticket. Trae `ticketId` y la causa; el caso queda para un técnico. Sin `ticketId`, falló la revisión de casos que esperan a ASIS. |
 | `aviso_usuario_nuevo_fallo` | (warn) No se pudo avisar a los administradores que entró un usuario nuevo. La persona entra igual. `causa` trae el motivo. |

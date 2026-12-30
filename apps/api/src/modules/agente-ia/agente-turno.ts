@@ -31,7 +31,8 @@ export function decidirTurno(entrada: {
   hayArticulo: boolean;
   yaEscalado: boolean;
 }): DecisionAgente {
-  if (entrada.esImagen || CLINICO.test(entrada.texto)) {
+  // Una foto del fallo del equipo no es un dato clínico. Solo se detiene si el texto lo menciona.
+  if (CLINICO.test(entrada.texto)) {
     return { tipo: 'privacidad' };
   }
   if (CREDENCIAL.test(entrada.texto)) {

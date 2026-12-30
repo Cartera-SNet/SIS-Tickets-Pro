@@ -117,6 +117,8 @@ Los permisos viven en `packages/shared/src/index.ts` (`PERMISOS`, `PERMISOS_POR_
 
 `agente-ia/` y `tickets/asis-ticket*`. Debe ir directo al punto: máximo 60 palabras y 3 pasos en el chat del ticket, sin inventar; los textos base están en `agente-experto.ts` (`PROMPT_EXPERTO`), `conocimiento-ti.ts` y `asis-ticket.ts`. Los proveedores limitan `max_tokens` (`proveedores.ts`). Entrenamiento: `docs/asistente-conocimiento.md`.
 
+**Fotos de evidencia:** el personal de la IPS puede enviar una foto del fallo (equipo, red, impresora o mensaje de error) en el ticket, en el chat de ASIS (botón «Foto», con el modelo encendido) y por WhatsApp. ASIS la mira si hay modelo. «Mi pantalla» sigue pidiendo `AGENTE_PANTALLA=si`. Si el texto nombra datos de pacientes, la foto no se envía al modelo. La foto del chat y la de WhatsApp no se guardan; la del ticket sí, como evidencia. JPG o PNG, hasta 2,5 MB en WhatsApp.
+
 **Plazo de ASIS:** `AsisTicketService.vencerEsperas` corre dentro de `revisarPlazos`. Si ASIS no responde en 10 minutos (`MINUTOS_ESPERA_ASIS`) o la persona no contesta en 2 horas (`MINUTOS_ESPERA_PERSONA`), el caso pasa a `DERIVADO` y aparece en Asignación. Un error inesperado de ASIS también lo deriva. `derivar` solo cambia casos que siguen en `ATENDIENDO` y sin responsable.
 
 ## 9. Avisos y notificaciones
@@ -149,6 +151,7 @@ Todo va a la tabla `historial` (sin migración): `usuario` (creación/rol/activo
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-30 | ASIS acepta fotos de evidencia del fallo de TI en el chat web y por WhatsApp. Una foto ya no se trata como dato de paciente; si el texto nombra un paciente, no se envía al modelo. Sin migración. |
 | 2026-12-29 | Las listas de empresas (Nuevo ticket, Usuarios, Nueva persona, Áreas e Inventario) salen separadas por servidor, con el servidor fijo arriba y buscador sin tildes (`ui/empresas-por-servidor.tsx`). Marcar dos veces seguidas un aviso como leído ya no da error 500. |
 | 2026-12-29 | Super administrador y administradores por sede: `victor.yepes` y `jogaza` ven todo; los demás administradores solo sus sedes (servidor + código) en todas las pantallas; «Cancelar ticket» con motivo reemplaza a «Borrar»; «Nueva persona» en Usuarios; inventario y áreas por sede. Migración `20261229170000_super_admin_y_sedes`. |
 | 2026-12-29 | Empresas por servidor + código: «Nuevo ticket» muestra solo las 37 empresas de la lista oficial, con su sede; «CM - Fundación Campbell» ya no guarda el ticket en Baru y vuelven a salir Maria Reina y Valle Salud; el ingreso, la empresa activa, la asignación y el Excel de inventario dejan de confundir empresas con el mismo código (`sedeDeEmpresa`, `sedeDelIngreso`, `buscarSede`). Migración `20261229150000_empresas_oficiales`. |

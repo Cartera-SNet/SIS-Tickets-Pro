@@ -3342,6 +3342,7 @@ canvas.hoja-firma-espacio {
 
 .chat-caja-barra {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   margin-top: 0.2667rem;

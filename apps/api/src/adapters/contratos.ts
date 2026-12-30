@@ -28,6 +28,8 @@ export interface EsculapioClient {
 export interface WhatsAppProvider {
   readonly modo: 'mock' | 'real';
   enviarTexto(destino: string, texto: string): Promise<{ id: string }>;
+  /** Baja una foto de evidencia. Null si no es JPG/PNG o no se pudo leer. */
+  descargarImagen(idMedia: string): Promise<{ mime: 'image/jpeg' | 'image/png'; datos: Buffer } | null>;
 }
 
 export type ParteMensaje = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };

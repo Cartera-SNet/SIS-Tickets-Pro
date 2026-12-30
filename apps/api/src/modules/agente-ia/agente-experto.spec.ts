@@ -1,5 +1,5 @@
 import type { LlmProvider, MensajeLlm } from '../../adapters/contratos';
-import { imagenValida, inicioDeDiaYMes, limpiarHistorial, pideAbrirCaso } from './agente-experto';
+import { imagenDesdeBytes, imagenValida, inicioDeDiaYMes, limpiarHistorial, pideAbrirCaso } from './agente-experto';
 import { AgenteService } from './agente.service';
 
 const IMAGEN = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
@@ -26,17 +26,28 @@ function montar(opciones: { modo?: 'mock' | 'real'; pantalla?: boolean; usados?:
 }
 
 describe('experto en TI', () => {
-  it('no envía la pantalla si no está activada', async () => {
+  it('envía la foto de evidencia aunque mostrar pantalla esté apagado', async () => {
+    const { servicio, enviados } = montar({ pantalla: false });
+    await servicio.conversarWeb(usuario, { texto: 'la impresora no imprime', imagen: IMAGEN });
+    expect(JSON.stringify(enviados[0])).toContain('image_url');
+  });
+
+  it('con datos de paciente no envía la foto al modelo', async () => {
     const { servicio, enviados } = montar();
-    const respuesta = await servicio.conversarWeb(usuario, { texto: 'mira', imagen: IMAGEN });
-    expect(respuesta).toContain('no está activado');
+    const respuesta = await servicio.conversarWeb(usuario, {
+      texto: 'el paciente Juan no aparece',
+      imagen: IMAGEN,
+    });
+    expect(respuesta).toContain('paciente');
     expect(enviados).toHaveLength(0);
   });
 
-  it('envía la imagen cuando está activada', async () => {
-    const { servicio, enviados } = montar({ pantalla: true });
-    await servicio.conversarWeb(usuario, { texto: '', imagen: IMAGEN });
-    expect(JSON.stringify(enviados[0])).toContain('image_url');
+  it('sin modelo pide que describan la foto', async () => {
+    const { servicio, enviados } = montar({ modo: 'mock' });
+    const respuesta = await servicio.atenderFoto(usuario, '', { mime: 'image/jpeg', datos: Buffer.from('/9j/4AAQSkZJRg==', 'base64') });
+    expect(respuesta).toContain('Recibí la foto');
+    expect(enviados).toHaveLength(0);
+    expect(imagenDesdeBytes('image/gif', Buffer.from('abc'))).toBeNull();
   });
 
   it('no manda datos de pacientes al modelo, ni en el mensaje ni en el historial', async () => {

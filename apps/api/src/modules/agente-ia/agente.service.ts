@@ -6,6 +6,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { TicketsService } from '../tickets/tickets.service';
 import {
   PROMPT_EXPERTO,
+  imagenDesdeBytes,
   imagenValida,
   inicioDeDiaYMes,
   limpiarHistorial,
@@ -31,9 +32,9 @@ export class AgenteService {
   ) {}
 
   /** Qué puede hacer el chat web según cómo esté configurado el servidor. */
-  capacidades(): { ia: boolean; pantalla: boolean } {
+  capacidades(): { ia: boolean; pantalla: boolean; foto: boolean } {
     const ia = this.llm.modo === 'real';
-    return { ia, pantalla: ia && this.opciones.pantalla };
+    return { ia, pantalla: ia && this.opciones.pantalla, foto: ia };
   }
 
   /**
@@ -45,27 +46,27 @@ export class AgenteService {
     entrada: { texto: string; historial?: unknown; imagen?: string; crearCaso?: boolean },
   ): Promise<string> {
     const texto = entrada.texto.trim();
-    if (entrada.imagen && !this.capacidades().pantalla) {
-      return 'Mostrar la pantalla no está activado. No envié la imagen; descríbeme lo que ves.';
-    }
     if (!this.capacidades().ia) {
+      if (entrada.imagen && texto.length < 2) {
+        return 'Recibí la foto. Cuéntame qué falla del equipo o del programa. No envíes fotos donde se vean datos de pacientes.';
+      }
       return texto.length < 2
         ? 'Cuéntame el problema del equipo o la red (sin datos de pacientes).'
-        : this.atender(usuario.id, texto, false);
+        : this.atender(usuario.id, texto);
     }
     const historial = limpiarHistorial(entrada.historial);
     if (entrada.crearCaso || pideAbrirCaso(texto)) {
       return this.abrirCaso(usuario.id, historial, texto);
     }
     if (entrada.imagen && !imagenValida(entrada.imagen)) {
-      return 'No pude leer la imagen. Vuelve a mostrar la pantalla.';
+      return 'No pude leer la foto. Envíala en JPG o PNG, sin datos de pacientes.';
     }
     if (texto.length < 2 && !entrada.imagen) {
       return 'Cuéntame qué pasa con el equipo o la red (sin contraseñas ni datos de pacientes).';
     }
     // Datos sensibles y pedidos que no son soporte siguen las reglas de siempre, sin pasar por el modelo.
     if (contieneDatoSensible(texto) || esFueraDeSoporte(texto)) {
-      return this.atender(usuario.id, texto, false);
+      return this.atender(usuario.id, texto);
     }
     return this.preguntarAlExperto(usuario, texto, historial, entrada.imagen);
   }
@@ -98,7 +99,7 @@ export class AgenteService {
         role: turno.lado === 'usuario' ? 'user' : 'assistant',
         content: textoSinSecretos(turno.texto),
       }));
-    const pregunta = textoSinSecretos(texto) || 'Mira mi pantalla y dime qué pasa y qué hago.';
+    const pregunta = textoSinSecretos(texto) || 'Mira la foto del fallo y dime qué pasa y qué hago.';
     const actual: MensajeLlm = {
       role: 'user',
       content: imagen
@@ -170,7 +171,39 @@ export class AgenteService {
       : 'No pude abrir el caso desde aquí porque no tienes un puesto registrado. Créalo en «Nuevo ticket».';
   }
 
-  async atender(usuarioId: string, textoOriginal: string, esImagen: boolean): Promise<string> {
+  /**
+   * Foto que llega por WhatsApp. Con modelo, ASIS la mira. Sin modelo, pide que cuenten la falla.
+   * Si el texto trae datos de pacientes, la foto no se envía.
+   */
+  async atenderFoto(
+    usuario: { id: string; rol: string },
+    textoOriginal: string,
+    foto: { mime: string; datos: Buffer } | null,
+  ): Promise<string> {
+    const texto = textoOriginal.trim();
+    if (contieneDatoSensible(texto) === 'privacidad') {
+      return this.atender(usuario.id, texto);
+    }
+    const imagen = foto ? imagenDesdeBytes(foto.mime, foto.datos) : null;
+    if (!imagen) {
+      if (texto.length < 2) {
+        return 'No pude leer la foto. Envíala de nuevo en JPG o PNG, o cuéntame qué falla del equipo.';
+      }
+      const resto = this.capacidades().ia
+        ? await this.conversarWeb(usuario, { texto })
+        : await this.atender(usuario.id, texto);
+      return `No pude leer la foto. ${resto}`;
+    }
+    if (this.capacidades().ia) {
+      return this.conversarWeb(usuario, { texto, imagen });
+    }
+    if (texto.length < 2) {
+      return 'Recibí la foto. Cuéntame en una frase qué falla del equipo o del programa. No envíes fotos donde se vean datos de pacientes.';
+    }
+    return this.atender(usuario.id, texto);
+  }
+
+  async atender(usuarioId: string, textoOriginal: string): Promise<string> {
     const texto = textoSinSecretos(textoOriginal);
     const [umbralFila, intentosFila, redireccion] = await Promise.all([
       this.prisma.configuracion.findUnique({ where: { clave: 'umbral_confianza_agente' } }),
@@ -180,12 +213,12 @@ export class AgenteService {
     const umbral = Number(umbralFila?.valor ?? 0.7);
     const maxIntentos = Number(intentosFila?.valor ?? 2);
     const confianza = clasificarConfianza(texto);
-    const articulo = esImagen ? null : await this.buscarPublicado(texto);
+    const articulo = await this.buscarPublicado(texto);
     const intentosGuia = await this.contarGuias(usuarioId);
     const yaEscalado = await this.tieneEscalado(usuarioId);
     const decision = decidirTurno({
       texto,
-      esImagen,
+      esImagen: false,
       confianza,
       umbral,
       intentosGuia,

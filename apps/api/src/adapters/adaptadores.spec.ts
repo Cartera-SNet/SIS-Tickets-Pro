@@ -58,6 +58,8 @@ describe('adaptadores', () => {
       googleAuthMode: 'real',
     };
     await expect(crearWhatsapp(real).enviarTexto('300', 'hola')).rejects.toThrow(/no está configurado/);
+    await expect(crearWhatsapp(real).descargarImagen('foto-1')).resolves.toBeNull();
+    await expect(crearWhatsapp(base).descargarImagen('foto-1')).resolves.toMatchObject({ mime: 'image/jpeg' });
     await expect(crearLlm(real).chat([], [])).rejects.toThrow(/no está configurado/);
     expect(() => crearGoogle(real).urlAutorizacion('estado', 'reto')).toThrow(/no está configurado/);
     expect(crearWhatsapp(real)).toBeInstanceOf(WhatsAppReal);

@@ -36,6 +36,7 @@ Cómo respondes:
 
 Límites que siempre cumples:
 - Nunca pidas ni repitas contraseñas, claves ni códigos de verificación.
+- Si te envían una foto, úsala como evidencia del fallo del equipo, la red o el mensaje de error.
 - No repitas nombres, documentos ni datos de pacientes, aunque aparezcan en una imagen; avisa que no deben compartirse.
 - No puedes controlar el equipo ni hacer cambios. Solo ves la imagen que la persona decide enviar.
 - No digas que abriste, cambiaste o cerraste un caso: eso lo hace el sistema.
@@ -52,6 +53,15 @@ export type TurnoPrevio = { lado: 'usuario' | 'agente'; texto: string };
 
 export function imagenValida(imagen: string): boolean {
   return imagen.length <= MAXIMO_IMAGEN && /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/.test(imagen);
+}
+
+/** Arma la foto que se manda al modelo. Null si no es JPG/PNG o pesa demasiado. */
+export function imagenDesdeBytes(mime: string, datos: Buffer): string | null {
+  if ((mime !== 'image/jpeg' && mime !== 'image/png') || datos.length === 0 || datos.length > 2_500_000) {
+    return null;
+  }
+  const imagen = `data:${mime};base64,${datos.toString('base64')}`;
+  return imagenValida(imagen) ? imagen : null;
 }
 
 export function pideAbrirCaso(texto: string): boolean {

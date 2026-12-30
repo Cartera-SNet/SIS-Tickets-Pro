@@ -10,6 +10,11 @@ export class WhatsAppMock implements WhatsAppProvider {
     }
     return { id: `mock-${destino.length}-${texto.length}` };
   }
+
+  async descargarImagen(idMedia: string): Promise<{ mime: 'image/jpeg' | 'image/png'; datos: Buffer } | null> {
+    if (!idMedia) return null;
+    return { mime: 'image/jpeg', datos: Buffer.from('/9j/4AAQSkZJRg==', 'base64') };
+  }
 }
 
 export class WhatsAppReal implements WhatsAppProvider {
@@ -46,6 +51,35 @@ export class WhatsAppReal implements WhatsAppProvider {
       }
       const cuerpo = (await respuesta.json()) as { messages?: { id: string }[] };
       return { id: cuerpo.messages?.[0]?.id ?? 'sin-id' };
+    } finally {
+      clearTimeout(temporizador);
+    }
+  }
+
+  async descargarImagen(idMedia: string): Promise<{ mime: 'image/jpeg' | 'image/png'; datos: Buffer } | null> {
+    if (!this.token || !idMedia) return null;
+    const controlador = new AbortController();
+    const temporizador = setTimeout(() => controlador.abort(), 15_000);
+    try {
+      const meta = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(idMedia)}`, {
+        headers: { Authorization: `Bearer ${this.token}` },
+        signal: controlador.signal,
+      });
+      if (!meta.ok) return null;
+      const cuerpo = (await meta.json()) as { url?: string; mime_type?: string; file_size?: number };
+      const mime = cuerpo.mime_type === 'image/png' ? 'image/png' : cuerpo.mime_type === 'image/jpeg' ? 'image/jpeg' : null;
+      if (!mime || !cuerpo.url?.startsWith('https://')) return null;
+      if (typeof cuerpo.file_size === 'number' && cuerpo.file_size > 2_500_000) return null;
+      const archivo = await fetch(cuerpo.url, {
+        headers: { Authorization: `Bearer ${this.token}` },
+        signal: controlador.signal,
+      });
+      if (!archivo.ok) return null;
+      const datos = Buffer.from(await archivo.arrayBuffer());
+      if (datos.length === 0 || datos.length > 2_500_000) return null;
+      return { mime, datos };
+    } catch {
+      return null;
     } finally {
       clearTimeout(temporizador);
     }

@@ -100,6 +100,8 @@ Pantalla **Configuración**:
 
 Cuando un solicitante crea un ticket, ASIS lo lee primero («Quién atiende: Asistente de IA»). Decide: si es algo sencillo da 3 pasos como máximo, sin comandos ni herramientas técnicas; si requiere técnico, avisa a la mesa y no intenta resolver. ASIS siempre se presenta en su primer mensaje. El solicitante puede tocar «Ya quedó» (cierra el caso) desde la primera respuesta, y «Pedir un técnico» aparece después de la segunda respuesta de ASIS (el administrador recibe el aviso `tecnico_solicitado`). Mientras no haya técnico asignado, «Quién atiende» muestra «Asistente de IA». Al asignarse un técnico, ASIS se retira y el solicitante recibe el aviso con su nombre. Sin modelo configurado (`LLM_*`), ASIS solo usa los artículos de la base de conocimiento; si no hay uno que sirva, el caso pasa a un técnico. Respeta los topes `tope_diario_agente` y `tope_mensual_agente`. Los tickets sin título (anteriores a este cambio) piden un título al solicitante al ingresar.
 
+La persona puede adjuntar una foto del fallo (equipo, red, impresora o mensaje de error) al crear el ticket o en la conversación. Con el modelo encendido, ASIS mira esa foto. En el chat flotante, técnicos y administradores tienen el botón «Foto». «Mi pantalla» sigue aparte y solo aparece con `AGENTE_PANTALLA=si`.
+
 Cambios de catálogo afectan el próximo ticket creado; no reescriben historial.
 
 ---
@@ -471,3 +473,12 @@ En **Configuración → Usuarios, áreas y roles** las columnas **Servidor** y *
 - **Inventario:** cada equipo guarda su sede. El Excel acepta «CCM» o «CCM - Fundacion Campbell». Una fila con una sede que el administrador no maneja no se importa.
 - **Áreas:** las que ya existen son comunes a su empresa y las cambia el super administrador. Cada administrador agrega y quita las de sus sedes.
 - **Despliegue:** la migración `20261229170000_super_admin_y_sedes` corre sola y se puede repetir sin daño. No hay variables nuevas en Railway. Si ya hay administradores nombrados que no son super, asígneles sus empresas en Usuarios; mientras tanto manejan solo aquella con la que entran.
+
+## 43. Fotos de evidencia para ASIS
+
+- Quienes usan la mesa son el personal de las IPS. Una foto sirve para mostrar el fallo de un equipo, la red, una impresora o un mensaje de error.
+- Con `LLM_MODE=real`, el chat de ASIS muestra «Foto» y WhatsApp acepta una foto JPG o PNG. ASIS la mira y no la guarda.
+- Una foto ya no se rechaza solo por ser foto. Si el texto habla de un paciente, la foto no se envía al modelo y ASIS pide contar el problema sin esos datos.
+- «Mi pantalla» no cambia: sigue apagada salvo `AGENTE_PANTALLA=si`.
+- Si WhatsApp no puede bajar la foto, el log trae `whatsapp_foto_no_leida` y ASIS pide la foto otra vez o que cuenten la falla.
+- No hay migración ni variable nueva. Hace falta que el modelo acepte imágenes (`LLM_MODEL`).

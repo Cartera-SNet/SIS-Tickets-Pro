@@ -13,7 +13,7 @@ describe('turno del agente', () => {
 
   it('no manda datos clínicos ni contraseñas al modelo', () => {
     expect(decidirTurno({ ...base, texto: 'el paciente Juan tiene diagnóstico X' }).tipo).toBe('privacidad');
-    expect(decidirTurno({ ...base, texto: 'foto', esImagen: true }).tipo).toBe('privacidad');
+    expect(decidirTurno({ ...base, texto: 'la impresora no imprime', esImagen: true }).tipo).not.toBe('privacidad');
     expect(decidirTurno({ ...base, texto: 'mi contraseña es secreta123' }).tipo).toBe('credencial');
     expect(textoSinSecretos('mi contraseña es secreta123')).not.toContain('secreta123');
   });

@@ -25,6 +25,7 @@ import { esHerramientaCerrada, firmaMetaValida, soloPlantilla } from './firma-me
 import { AvisosService } from '../notificaciones/avisos.service';
 import { NotificacionesModule } from '../notificaciones/notificaciones.module';
 import { AgenteIaModule } from '../agente-ia/agente-ia.module';
+import { registrar } from '../../common/log/registro';
 import { AgenteService } from '../agente-ia/agente.service';
 import { POLITICA_REINTENTO } from '../auth/reglas-acceso';
 
@@ -58,7 +59,13 @@ export class WhatsappService {
       entry?: {
         changes?: {
           value?: {
-            messages?: { id: string; from: string; type: string; text?: { body: string } }[];
+            messages?: {
+              id: string;
+              from: string;
+              type: string;
+              text?: { body: string };
+              image?: { id?: string; caption?: string };
+            }[];
             statuses?: { id: string; status: string }[];
           };
         }[];
@@ -77,7 +84,12 @@ export class WhatsappService {
             duplicados += 1;
             continue;
           }
-          await this.responder(mensaje.from, mensaje.type, mensaje.text?.body ?? '');
+          await this.responder(
+            mensaje.from,
+            mensaje.type,
+            mensaje.text?.body ?? mensaje.image?.caption ?? '',
+            mensaje.image?.id,
+          );
           atendidos += 1;
         }
       }
@@ -178,7 +190,7 @@ export class WhatsappService {
     }
   }
 
-  private async responder(telefono: string, tipo: string, texto: string) {
+  private async responder(telefono: string, tipo: string, texto: string, idMedia?: string) {
     const usuario = await this.prisma.usuario.findFirst({
       where: { celular: telefono, celularVerificado: true, deletedAt: null },
     });
@@ -186,7 +198,23 @@ export class WhatsappService {
       await this.whatsapp.enviarTexto(telefono, INSTRUCCIONES);
       return;
     }
-    const respuesta = await this.agente.atender(usuario.id, texto, tipo === 'image' || tipo === 'document');
+    if (tipo === 'document' || tipo === 'video' || tipo === 'audio' || tipo === 'sticker') {
+      await this.whatsapp.enviarTexto(
+        telefono,
+        'Puedes enviar una foto del fallo del equipo o del mensaje de error. Este archivo no lo reviso por aquí.',
+      );
+      return;
+    }
+    if (tipo === 'image') {
+      const foto = idMedia ? await this.whatsapp.descargarImagen(idMedia) : null;
+      if (!foto) {
+        registrar('warn', 'No se pudo leer una foto de WhatsApp.', { evento: 'whatsapp_foto_no_leida' });
+      }
+      const respuesta = await this.agente.atenderFoto({ id: usuario.id, rol: usuario.rol }, texto, foto);
+      await this.whatsapp.enviarTexto(telefono, respuesta);
+      return;
+    }
+    const respuesta = await this.agente.atender(usuario.id, texto);
     await this.whatsapp.enviarTexto(telefono, respuesta);
   }
 
