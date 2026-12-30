@@ -88,7 +88,7 @@ Cómo pedir ayuda, seguir sus casos y confirmar cuando se los solucionan.
 
 ### ASIS en su ticket
 
-- Apenas crea un ticket, ASIS lo lee y es el primero en atenderlo. En «Quién atiende» verá «Asistente de IA».
+- Apenas crea un ticket, ASIS lee lo que usted escribió y cómo le afecta, y es el primero en atenderlo. No le vuelve a preguntar eso. En «Quién atiende» verá «Asistente de IA».
 - Si es algo sencillo, ASIS le da unos pasos fáciles por la conversación del ticket. Puede responderle, enviar una foto del fallo o pegar una captura con Ctrl+V.
 - ASIS siempre se presenta en su primer mensaje. Si ya quedó, toque «Ya quedó» y cerramos su solicitud.
 - Si no se resuelve, cuéntele a ASIS cómo le fue. Cuando ASIS le responde por segunda vez aparece «Pedir un técnico»: avisamos a la mesa de ayuda.
@@ -202,7 +202,7 @@ Cómo atender los casos que te asignan, escalarlos, cerrarlos con acta y llevar 
 - Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
 - Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
 - ASIS responde con guías de manuales oficiales (Windows, Office, Outlook, OneDrive, Teams) y buenas prácticas de mesa de servicio: primero le dice que entendió, luego un paso a la vez y cómo sabrá si funcionó.
-- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
+- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó, toma de ahí si puede seguir trabajando, y un técnico lo atiende.
 - Puede tocar «Foto» y elegir una foto del fallo: el equipo, la impresora, un cable o el mensaje de error.
 - «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
 - Antes de enviar una foto, revise que se vea el fallo y que no aparezcan datos de pacientes, contraseñas o documentos privados.
@@ -362,7 +362,7 @@ Cómo repartir los casos, vigilar los tiempos y administrar usuarios, catálogos
 - Es el ícono del robot, abajo a la derecha, disponible en cualquier pantalla. Al entrar le da la bienvenida con un mensaje.
 - Pregúntele por su computador, la red, el internet, la impresora o las aplicaciones. Le explica qué revisar, paso a paso.
 - ASIS responde con guías de manuales oficiales (Windows, Office, Outlook, OneDrive, Teams) y buenas prácticas de mesa de servicio: primero le dice que entendió, luego un paso a la vez y cómo sabrá si funcionó.
-- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó y un técnico lo atiende.
+- Si no logra resolverlo, toque «Abrir caso»: ASIS crea el ticket con lo que usted le contó, toma de ahí si puede seguir trabajando, y un técnico lo atiende.
 - Puede tocar «Foto» y elegir una foto del fallo: el equipo, la impresora, un cable o el mensaje de error.
 - «Mi pantalla» (solo si la mesa lo activó y desde un computador): usted elige qué mostrar, se toma una sola foto y la revisa antes de enviarla. No queda grabando ni maneja su equipo.
 - Antes de enviar una foto, revise que se vea el fallo y que no aparezcan datos de pacientes, contraseñas o documentos privados.

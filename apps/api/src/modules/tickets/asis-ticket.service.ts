@@ -6,6 +6,7 @@ import { describirError, registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
 import { inicioDeDiaYMes } from '../agente-ia/agente-experto';
 import { GUIA_DE_ATENCION_CASO, buscarTemas, textoDeConocimiento } from '../agente-ia/conocimiento-ti';
+import { textoDeImpacto } from './ans';
 import { contieneDatoSensible, textoSinSecretos } from '../agente-ia/agente-turno';
 import { AvisosService } from '../notificaciones/avisos.service';
 import { TiempoRealGateway } from '../notificaciones/tiempo-real.gateway';
@@ -44,6 +45,9 @@ type TicketAsis = {
   sedeId: string | null;
   empresaServidor: string | null;
   empresaCod: string | null;
+  impactoPuedeTrabajar: boolean | null;
+  impactoPersonas: number | null;
+  prioridad: { codigo: string } | null;
   solicitante: { nombre: string };
 };
 
@@ -241,7 +245,12 @@ export class AsisTicketService {
       await this.publicar(ticket, TEXTO_PACIENTE);
       return;
     }
-    if (primera && requiereTecnicoDeEntrada(`${ticket.titulo}\n${descripcionDePersona(ticket.descripcion)}`)) {
+    // Con modelo, ASIS lee el caso. Sin modelo, lo que claramente necesita técnico no se adivina con un artículo.
+    if (
+      primera &&
+      this.llm.modo !== 'real' &&
+      requiereTecnicoDeEntrada(`${ticket.titulo}\n${descripcionDePersona(ticket.descripcion)}`)
+    ) {
       await this.derivar(ticket, 'regla');
       return;
     }
@@ -337,6 +346,9 @@ export class AsisTicketService {
         sedeId: true,
         empresaServidor: true,
         empresaCod: true,
+        impactoPuedeTrabajar: true,
+        impactoPersonas: true,
+        prioridad: { select: { codigo: true } },
         fechaCreacion: true,
         solicitante: { select: { nombre: true } },
         mensajes: { orderBy: { fecha: 'desc' }, take: 1, select: { autorTipo: true, fecha: true } },
@@ -416,7 +428,12 @@ export class AsisTicketService {
       turnos.push({ role: 'user', content: 'Revisa mi caso.' });
     }
     const previos = hilo.filter((fila) => fila.autorTipo === 'AGENTE_IA').length;
-    const caso = `Caso ${ticket.numero}. Título: ${ticket.titulo}. Descripción: ${textoSinSecretos(descripcionDePersona(ticket.descripcion))}\n${indicacionDeTurno(previos)}`;
+    const impacto = textoDeImpacto({
+      puedeTrabajar: ticket.impactoPuedeTrabajar,
+      personas: ticket.impactoPersonas,
+      prioridad: ticket.prioridad?.codigo ?? null,
+    });
+    const caso = `Caso ${ticket.numero}. Título: ${ticket.titulo}. Descripción: ${textoSinSecretos(descripcionDePersona(ticket.descripcion))}\n${impacto}\n${indicacionDeTurno(previos)}`;
     const apoyo = textoDeConocimiento(
       buscarTemas(`${ticket.titulo} ${descripcionDePersona(ticket.descripcion)}`),
       false,
@@ -508,6 +525,9 @@ export class AsisTicketService {
         sedeId: true,
         empresaServidor: true,
         empresaCod: true,
+        impactoPuedeTrabajar: true,
+        impactoPersonas: true,
+        prioridad: { select: { codigo: true } },
         solicitante: { select: { nombre: true } },
       },
     });

@@ -9,7 +9,7 @@ Todo está reescrito con palabras propias (no copiado). Se carga en `apps/api/sr
 - Lentitud: soporte de Microsoft, «Tips to improve PC performance in Windows».
 - Pantalla azul: soporte de Microsoft, «Troubleshooting Windows unexpected restarts and stop code errors».
 - OneDrive y Teams: soporte de Microsoft, «Fix OneDrive sync problems».
-- Mesa de servicio, incidentes y solicitudes: AXELOS / ITIL 4 (service desk, incident management).
+- Mesa de servicio, incidentes y solicitudes: AXELOS / ITIL 4 (service desk, incident management). ASIS usa incidente, solicitud, problema, cambio, prioridad = impacto por urgencia, y escalamiento de N1 cuando el primer nivel no puede resolver o el área está detenida.
 - Frases de atención y comunicación clara: guías de atención al cliente (HubSpot, Trengo, CloudTalk).
 
 Cómo ampliarlo: agrega un tema a `TEMAS` con sus palabras, pasos sencillos (sin comandos) y pasos técnicos.

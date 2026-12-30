@@ -11,6 +11,9 @@ const ticketBase = {
   responsableId: null,
   solicitanteId: 'u1',
   solicitante: { nombre: 'Ana Pérez' },
+  impactoPuedeTrabajar: true,
+  impactoPersonas: 1,
+  prioridad: { codigo: 'BAJA' },
 };
 
 function montar(
@@ -107,8 +110,25 @@ describe('ASIS atiende un ticket', () => {
     expect(aviso?.usuarios).toEqual(['a1', 'a2']);
   });
 
-  it('un mantenimiento va directo a técnico sin consultar al modelo', async () => {
-    const { servicio, enviados, prisma } = montar({ ticket: { titulo: 'SOLICITUD DE MANTENIMIENTO PREVENTIVO' } });
+  it('con modelo, un mantenimiento se lee antes de decidir', async () => {
+    const { servicio, enviados } = montar({
+      ticket: { titulo: 'SOLICITUD DE MANTENIMIENTO PREVENTIVO' },
+      respuesta: 'DECISION: TECNICO',
+    });
+    await servicio.iniciar('u1', 't1');
+    await esperar();
+    await esperar();
+    expect(enviados).toHaveLength(1);
+    expect(JSON.stringify(enviados[0])).toContain('No preguntes cómo le afecta');
+    expect(JSON.stringify(enviados[0])).toContain('puede seguir trabajando');
+    expect(JSON.stringify(enviados[0])).toContain('Prioridad ya calculada: BAJA');
+  });
+
+  it('sin modelo, un mantenimiento va directo a técnico', async () => {
+    const { servicio, enviados, prisma } = montar({
+      modo: 'mock',
+      ticket: { titulo: 'SOLICITUD DE MANTENIMIENTO PREVENTIVO' },
+    });
     await servicio.iniciar('u1', 't1');
     await esperar();
     await esperar();
@@ -272,7 +292,10 @@ describe('esperas de ASIS', () => {
 
 describe('ASIS se presenta', () => {
   it('el primer mensaje empieza con el saludo, incluso cuando el caso va directo a un técnico', async () => {
-    const { servicio, mensajesCreados } = montar({ ticket: { descripcion: 'Necesito mantenimiento del equipo' } });
+    const { servicio, mensajesCreados } = montar({
+      modo: 'mock',
+      ticket: { descripcion: 'Necesito mantenimiento del equipo' },
+    });
     await servicio.iniciar('u1', 't1');
     await esperar();
     await esperar();

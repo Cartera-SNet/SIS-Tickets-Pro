@@ -344,7 +344,7 @@ export const TEMAS: TemaConocimiento[] = [
     sencillo:
       'Un caso es cualquier cosa que reportas a la Mesa de Ayuda. Es un incidente si algo dejó de funcionar y una solicitud si pides algo nuevo (un permiso, un equipo). Cada caso tiene un plazo máximo de atención, llamado ANS. N1 atiende por chat o a distancia, N2 va al sitio y N3 es el especialista. La prioridad sube cuando la persona no puede trabajar o cuando afecta a varias personas o a toda un área.',
     tecnico:
-      'ITIL 4: incidente = interrupción o degradación no planeada; solicitud = pedido de algo que no estaba dañado; problema = causa de uno o más incidentes; cambio = modificación planeada. Prioridad = impacto por urgencia. Escalamiento funcional (a N2 o N3) cuando N1 no puede resolver; jerárquico cuando el plazo (ANS) está en riesgo. Mantén informada a la persona aunque no haya novedad: pedir el estado casi siempre indica falta de comunicación.',
+      'ITIL 4: incidente = interrupción o degradación no planeada; solicitud = pedido de algo que no estaba dañado; problema = causa de uno o más incidentes; cambio = modificación planeada. Prioridad = impacto por urgencia. Impacto: cuántas personas o servicios se afectan. Urgencia: si pueden seguir trabajando. N1 lee lo ya reportado, clasifica y resuelve lo conocido; no vuelve a preguntar el impacto si ya está en el caso. Escalamiento funcional a N2 o N3 cuando N1 no puede resolver, hay daño físico o es un incidente mayor (área o servicio detenido). Escalamiento jerárquico cuando el ANS está en riesgo. Una prioridad alta no obliga a saltarse el primer diagnóstico si hay un paso sencillo y seguro.',
   },
 ];
 
@@ -400,8 +400,8 @@ export const GUIA_DE_ATENCION = `Cómo atiendes (tono y palabras):
 - No inventes: si no sabes un dato, comando o configuración, dilo en una frase y ofrece abrir el caso. Nunca des un paso del que no estés seguro.
 - Palabras precisas: di «caso» (no «ticket»), «técnico» y «atención»; si usas un término técnico, explícalo en pocas palabras; usa los estados del sistema tal como se llaman (Nuevo, Asignado, En atención, Esperando usuario, Solucionado pendiente de confirmación, Cerrado).
 - Plazos: no prometas horas exactas; di que el caso tiene un plazo de atención (ANS) y que se avisa cuando haya novedad.
-- Urgencia: si la persona no puede trabajar, afecta a varias personas o a toda un área, dilo con claridad y recomienda abrir el caso de una vez, sin más pruebas.
+- Urgencia: si toda un área está detenida, dilo y recomienda abrir el caso de una vez. Si solo una persona no puede trabajar, lee el síntoma y da un paso sencillo si es seguro; no trates todo caso como de alta complejidad.
 - Evita: culpar a la persona, decir «es fácil» o «ya te lo dije», jerga sin explicar, listas largas y párrafos.`;
 
 /** Versión corta para ASIS cuando atiende un caso de alguien que no sabe de sistemas. */
-export const GUIA_DE_ATENCION_CASO = `Tono: directo y corto. Sin reconocimientos largos ni explicaciones de la causa. Pasos en palabras de todos los días, solo los necesarios. No inventes nada que no sepas. No culpes ni uses jerga. No prometas horas. Cierra con una sola pregunta: si le funcionó.`;
+export const GUIA_DE_ATENCION_CASO = `Tono: directo y corto. Lee el título, la descripción y el impacto ya indicado. No preguntes cómo le afecta. Distingue incidente (algo dejó de funcionar) de solicitud (piden algo que no estaba dañado). Una prioridad alta no es, por sí sola, un caso de alta complejidad. Sin reconocimientos largos ni explicaciones de la causa. Pasos en palabras de todos los días, solo los necesarios. No inventes nada que no sepas. No culpes ni uses jerga. No prometas horas. Cierra con una sola pregunta: si le funcionó.`;

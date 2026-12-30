@@ -124,5 +124,8 @@ describe('ASIS no da soporte a celulares', () => {
   it('el prompt deja claro el campo de trabajo', () => {
     expect(PROMPT_ASIS_TICKET).toContain('NO das soporte a celulares');
     expect(PROMPT_ASIS_TICKET).toContain('switches');
+    expect(PROMPT_ASIS_TICKET).toContain('ITIL 4');
+    expect(PROMPT_ASIS_TICKET).toContain('No preguntes cómo le afecta');
+    expect(PROMPT_ASIS_TICKET).toContain('Una prioridad alta no significa');
   });
 });

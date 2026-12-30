@@ -3,6 +3,7 @@ import type { LlmProvider, MensajeLlm } from '../../adapters/contratos';
 import { LLM, OPCIONES_AGENTE, type OpcionesAgente } from '../../adapters/adaptadores.module';
 import { describirError, registrar } from '../../common/log/registro';
 import { PrismaService } from '../../prisma/prisma.service';
+import { impactoDesdeTexto } from '../tickets/ans';
 import { TicketsService } from '../tickets/tickets.service';
 import {
   PROMPT_EXPERTO,
@@ -361,14 +362,15 @@ export class AgenteService {
     if (!ubicacion || !categoria) {
       return null;
     }
+    const impacto = impactoDesdeTexto(texto);
     const creado = await this.tickets.crear(usuarioId, {
       categoriaId: categoria,
       titulo: texto.slice(0, 120),
       descripcion: texto,
       ubicacionId: ubicacion.id,
-      puedeTrabajar: false,
-      personas: 1,
-      areaCompleta: false,
+      puedeTrabajar: impacto.puedeTrabajar,
+      personas: impacto.personas,
+      areaCompleta: impacto.areaCompleta,
     });
     return creado.numero;
   }

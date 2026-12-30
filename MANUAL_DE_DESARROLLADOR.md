@@ -117,6 +117,8 @@ Los permisos viven en `packages/shared/src/index.ts` (`PERMISOS`, `PERMISOS_POR_
 
 `agente-ia/` y `tickets/asis-ticket*`. Debe ir directo al punto: máximo 60 palabras y 3 pasos en el chat del ticket, sin inventar; los textos base están en `agente-experto.ts` (`PROMPT_EXPERTO`), `conocimiento-ti.ts` y `asis-ticket.ts`. Los proveedores limitan `max_tokens` (`proveedores.ts`). Entrenamiento: `docs/asistente-conocimiento.md`.
 
+**Lectura e ITIL:** ASIS lee el título, la descripción y el impacto ya indicado («¿Cómo te afecta?» o lo que la persona contó en el chat). No vuelve a preguntar el impacto. Con modelo, lee el caso antes de mandarlo a un técnico; una prioridad alta no lo trata sola como alta complejidad. Si abre el caso desde el chat, `impactoDesdeTexto` (`tickets/ans.ts`) saca el impacto de la conversación: si no se dice que no puede trabajar, queda baja. Sin modelo, un pedido de mantenimiento u otro caso de la lista `requiereTecnicoDeEntrada` sigue yendo directo a un técnico.
+
 **Fotos de evidencia:** el personal de la IPS puede enviar una foto del fallo (equipo, red, impresora o mensaje de error) en el ticket, en el chat de ASIS (botón «Foto», con el modelo encendido) y por WhatsApp. ASIS la mira si hay modelo. «Mi pantalla» sigue pidiendo `AGENTE_PANTALLA=si`. Si el texto nombra datos de pacientes, la foto no se envía al modelo. La foto del chat y la de WhatsApp no se guardan; la del ticket sí, como evidencia. JPG o PNG, hasta 2,5 MB en WhatsApp.
 
 **Plazo de ASIS:** `AsisTicketService.vencerEsperas` corre dentro de `revisarPlazos`. Si ASIS no responde en 10 minutos (`MINUTOS_ESPERA_ASIS`) o la persona no contesta en 2 horas (`MINUTOS_ESPERA_PERSONA`), el caso pasa a `DERIVADO` y aparece en Asignación. Un error inesperado de ASIS también lo deriva. `derivar` solo cambia casos que siguen en `ATENDIENDO` y sin responsable.
@@ -151,6 +153,7 @@ Todo va a la tabla `historial` (sin migración): `usuario` (creación/rol/activo
 
 | Fecha | Cambio |
 |---|---|
+| 2026-12-30 | ASIS lee el caso y el impacto ya indicado, no pregunta «cómo te afecta» y no marca alta la prioridad de un caso abierto desde el chat si la persona puede seguir. Usa ITIL 4 para clasificar y dar el primer paso. Sin migración. |
 | 2026-12-30 | ASIS acepta fotos de evidencia del fallo de TI en el chat web y por WhatsApp. Una foto ya no se trata como dato de paciente; si el texto nombra un paciente, no se envía al modelo. Sin migración. |
 | 2026-12-29 | Las listas de empresas (Nuevo ticket, Usuarios, Nueva persona, Áreas e Inventario) salen separadas por servidor, con el servidor fijo arriba y buscador sin tildes (`ui/empresas-por-servidor.tsx`). Marcar dos veces seguidas un aviso como leído ya no da error 500. |
 | 2026-12-29 | Super administrador y administradores por sede: `victor.yepes` y `jogaza` ven todo; los demás administradores solo sus sedes (servidor + código) en todas las pantallas; «Cancelar ticket» con motivo reemplaza a «Borrar»; «Nueva persona» en Usuarios; inventario y áreas por sede. Migración `20261229170000_super_admin_y_sedes`. |
